@@ -321,6 +321,16 @@ type AudienceProbeBlock struct {
 	// Closed is true when this block's read observed the server closing that
 	// transport. Scenario.CompareClose turns it into a CloseMarker line.
 	Closed bool
+	// PulseBarrier is true when this block was captured by RunPulseWithBarrier
+	// (a "~dpclock pulse N" step paired with an "<ENTER>" barrier in one read).
+	PulseBarrier bool
+	// StartedAtCommandPrompt records whether the actor's connection ended its
+	// preceding read at a playing "> " prompt before RunPulseWithBarrier ran.
+	StartedAtCommandPrompt bool
+	// PreBarrierPromptConfirmed is true when the single-read output contained
+	// both a pre-barrier playing prompt after pulse prose and the trailing
+	// "<ENTER>" barrier prompt before the duplicate prompt was trimmed.
+	PreBarrierPromptConfirmed bool
 }
 
 // ParseScenario reads a sectioned scenario file:
@@ -1127,7 +1137,45 @@ func RunAudienceProbeWithOptions(primary Conn, peers map[string]Conn, probe []st
 
 func runAudienceProbe(primary Conn, peers map[string]Conn, probe []string, quiescence time.Duration, opts ProbeOptions) ([]AudienceProbeBlock, error) {
 	blocks := make([]AudienceProbeBlock, 0, len(probe)*(len(peers)+1))
-	for i, step := range probe {
+	for i := 0; i < len(probe); i++ {
+		step := probe[i]
+		// When an actor "~dpclock pulse N" step is immediately followed by an
+		// "<ENTER>" ("") barrier step, read the pair once through
+		// RunPulseWithBarrier so batch replay uses the exact same single-read
+		// barrier path as interactive lockstep and cannot split slow pulse
+		// output across the two steps.
+		if i+1 < len(probe) && probe[i+1] == "" {
+			if pulses, ok := bareActorPulseCount(step); ok {
+				mayClose := i+1 == len(probe)-1 || probe[i+2] == ReloginStep || probe[i+2] == RestartStep || probe[i+2] == CrashStep
+				pulseBlk, barrierBlk, err := RunPulseWithBarrier(primary, pulses, quiescence, opts.QuietMobs)
+				if err != nil {
+					return blocks, fmt.Errorf("probe step %d %q: %w", i+1, step, err)
+				}
+				pulseBlk.Command = step
+				blocks = append(blocks, pulseBlk)
+				peerBlocks, peerErr := readAudiencePeers(peers, step, i, quiescence, mayClose)
+				blocks = append(blocks, peerBlocks...)
+				if peerErr != nil {
+					return blocks, peerErr
+				}
+				if opts.AfterStep != nil {
+					opts.AfterStep(i, step)
+				}
+				var bBlk AudienceProbeBlock
+				if barrierBlk != nil {
+					bBlk = *barrierBlk
+				} else {
+					bBlk = AudienceProbeBlock{Command: "", Audience: "actor", Closed: connObservedClose(primary)}
+				}
+				blocks = append(blocks, bBlk)
+				blocks = append(blocks, emptyAudiencePeerBlocks(peers, "")...)
+				if opts.AfterStep != nil {
+					opts.AfterStep(i+1, "")
+				}
+				i++
+				continue
+			}
+		}
 		// The connection may close at the last step, or just before a relogin
 		// or restart (a quit that ends the session); either is the scenario's
 		// intent.
@@ -1139,6 +1187,41 @@ func runAudienceProbe(primary Conn, peers map[string]Conn, probe []string, quies
 		}
 	}
 	return blocks, nil
+}
+
+func bareActorPulseCount(step string) (int, bool) {
+	if strings.HasPrefix(step, "wait-prompt:") || strings.HasPrefix(step, "send:") {
+		return 0, false
+	}
+	trimmed := strings.TrimSpace(step)
+	if !strings.HasPrefix(trimmed, pulseControl) {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(trimmed, pulseControl)))
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+func emptyAudiencePeerBlocks(audience map[string]Conn, step string) []AudienceProbeBlock {
+	if len(audience) == 0 {
+		return nil
+	}
+	peerNames := make([]string, 0, len(audience))
+	for name := range audience {
+		peerNames = append(peerNames, name)
+	}
+	sort.Strings(peerNames)
+	out := make([]AudienceProbeBlock, 0, len(peerNames))
+	for _, name := range peerNames {
+		out = append(out, AudienceProbeBlock{
+			Command:  step,
+			Audience: name,
+			Closed:   connObservedClose(audience[name]),
+		})
+	}
+	return out
 }
 
 // RunSingleAudienceProbeStep executes one probe step against primary and its

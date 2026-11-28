@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -202,6 +203,9 @@ func CompareProbeBlock(scenario Scenario, oracleResult, goResult AudienceProbeBl
 		if hasGo && IsHollowPromptStep(oracleResult.Command, oracleResult.Audience, oracleRaw, goRaw, oracleBefore, goBefore, oracleBlock, goBlock) {
 			hollow = true
 		}
+		if hasGo && hasDeferredGoPulseFlush(goResult, goBefore) {
+			goBlock = WithCloseMarker(goBlock, false) + DeferredPulseFlushMarker + "\n"
+		}
 	}
 	label := oracleResult.Command
 	if len(scenario.Peers) > 0 {
@@ -219,6 +223,80 @@ func CompareProbeBlock(scenario Scenario, oracleResult, goResult AudienceProbeBl
 		Fingerprint: DiffFingerprint(diffText),
 		Hollow:      hollow,
 	}
+}
+
+// CloseMarker is appended by WithCloseMarker when CompareClose is active.
+// DeferredPulseFlushMarker is appended when a Go pulse+barrier read produced
+// player-visible prose without emitting Go's pre-barrier async prompt before
+// the "<ENTER>" barrier's prompt (catching any regression where Go holds pulse
+// output in pendingAsync until the next input line or drops DP-1307's async
+// prompt during PumpPulsesFrom).
+const DeferredPulseFlushMarker = "<DEFERRED_PULSE_FLUSH>"
+
+var decSaveRestoreCursor = regexp.MustCompile(`\x1b7[\s\S]*?\x1b8|\x1b\[s[\s\S]*?\x1b\[u`)
+
+func hasDeferredGoPulseFlush(goResult AudienceProbeBlock, goNormalizedBefore string) bool {
+	if !goResult.PulseBarrier || !goResult.StartedAtCommandPrompt || goResult.Closed {
+		return false
+	}
+	if !hasNonPromptProse(goNormalizedBefore) {
+		return false
+	}
+	stripped := decSaveRestoreCursor.ReplaceAllString(goResult.Output, "")
+	clean := ansiEscape.ReplaceAllString(stripped, "")
+	if !strings.HasSuffix(clean, "> ") {
+		// Ended in an editor, pager, or menu rather than a playing "> " prompt.
+		return false
+	}
+	return !goResult.PreBarrierPromptConfirmed
+}
+
+func hasNonPromptProse(normalized string) bool {
+	for line := range strings.SplitSeq(normalized, "\n") {
+		if !promptFramingLine(line) && line != CloseMarker {
+			return true
+		}
+	}
+	return false
+}
+
+// hasRepeatedTrailingCommandPrompt checks Go's synchronous pre-barrier flush
+// signature: when a playing session starts at "> ", PumpPulsesFrom flushes any
+// pulse output plus an async prompt P (ending in "> "), and TerminalLine("")
+// then appends the identical prompt P with no prose in between ("P" + "P" on
+// the final line, or two consecutive prompt-only lines).
+func hasRepeatedTrailingCommandPrompt(clean string) bool {
+	canon := strings.ReplaceAll(clean, "\r\n", "\n")
+	canon = strings.ReplaceAll(canon, "\n\r", "\n")
+	canon = strings.ReplaceAll(canon, "\r", "\n")
+	lines := strings.Split(canon, "\n")
+	if len(lines) == 0 {
+		return false
+	}
+	lastLine := lines[len(lines)-1]
+	// Check whether lastLine ends with P+P for some non-empty prompt P ending in "> ".
+	for idx := 0; idx < len(lastLine); idx++ {
+		rem := lastLine[idx:]
+		if len(rem)%2 != 0 || len(rem) < 4 {
+			continue
+		}
+		half := len(rem) / 2
+		p := rem[:half]
+		if strings.HasSuffix(p, "> ") && rem[half:] == p {
+			return true
+		}
+	}
+	// Fallback if a line break separated the two prompts: both of the last two
+	// non-empty lines must be standalone prompts ending in "> " with no prose.
+	if strings.HasSuffix(lastLine, "> ") && promptFramingLine(Normalize(lastLine)) {
+		for i := len(lines) - 2; i >= 0; i-- {
+			if lines[i] == "" {
+				continue
+			}
+			return strings.HasSuffix(lines[i], "> ") && promptFramingLine(Normalize(lines[i]))
+		}
+	}
+	return false
 }
 
 // WithCloseMarker appends the canonical closed-transport marker to a captured

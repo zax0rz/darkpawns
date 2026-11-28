@@ -92,6 +92,9 @@ func (c *CrashConn) Close() error { return c.current.Close() }
 // ObservedClose forwards the current transport's server-close observation.
 func (c *CrashConn) ObservedClose() bool { return connObservedClose(c.current) }
 
+// UnderlyingConn returns the active inner transport.
+func (c *CrashConn) UnderlyingConn() Conn { return c.current }
+
 // Crash SIGKILLs the engine behind the connection and waits for the process
 // to exit, closes the dead transport, restarts the engine on the same
 // disposable data directory and ports, then dials and logs in again.

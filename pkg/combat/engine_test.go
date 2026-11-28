@@ -530,6 +530,61 @@ func TestMobRedirect_JailGuardSubduesInsteadOfDamaging(t *testing.T) {
 	}
 }
 
+// TestMobRedirect_JailGuardSubduesOnMiss pins damage()'s jail arm with a
+// zero-damage swing. C nests the cart under no amount test at all
+// (src/fight.c:1368-1375): one_hit's miss arm calls damage(ch, victim, 0, w_type)
+// (src/fight.c:1806-1812), damage() arrests there, and the block sits above the
+// hit/miss message path, so the victim sees the cart and never the swing. A
+// port that gates the cart on a positive amount prints the miss line first and
+// arrests on a later round — an extra line and an extra round of draws (R1/R3).
+func TestMobRedirect_JailGuardSubduesOnMiss(t *testing.T) {
+	orig := GetCallbacks()
+	defer SetCallbacks(orig)
+
+	guard := &mockCombatant{
+		name:     "jail guard",
+		npc:      true,
+		room:     8117,
+		level:    30,
+		hp:       80,
+		maxHP:    100,
+		position: PosFighting,
+	}
+	victim := &mockCombatant{
+		name:     "Thief",
+		room:     8117,
+		level:    20,
+		hp:       50,
+		maxHP:    50,
+		position: PosFighting,
+	}
+
+	subdued := false
+	ce := NewCombatEngine()
+	ce.SetCallbacks(&GameCallbacks{
+		MobHasJailGuardSpec: func(bodyname Combatant) bool { return bodyname.GetName() == "jail guard" },
+		HasAffect:           func(Combatant, int) bool { return false },
+		HasAffectStr:        func(Combatant, string) bool { return false },
+		JailGuardSubdue: func(guardName, victimName Combatant) bool {
+			subdued = guardName.GetName() == "jail guard" && victimName.GetName() == "Thief"
+			return subdued
+		},
+	})
+	if err := ce.StartCombat(guard, victim); err != nil {
+		t.Fatalf("StartCombat failed: %v", err)
+	}
+
+	if !ce.ApplyMobDamageRedirectsForDamage(guard, victim, 0) {
+		t.Fatal("zero-damage swing must enter the jail guard redirect (src/fight.c:1368-1375)")
+	}
+	if !subdued {
+		t.Fatal("expected jail guard subdue callback on a miss")
+	}
+	if ce.IsFighting(guard) || ce.IsFighting(victim) {
+		t.Fatal("expected the jail guard intercept to clear combat")
+	}
+}
+
 func TestMobRedirect_JailGuardDoesNotSubdueInvisibleVictim(t *testing.T) {
 	orig := GetCallbacks()
 	defer SetCallbacks(orig)

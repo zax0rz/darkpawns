@@ -1,0 +1,344 @@
+package oraclediff
+
+import (
+	"bufio"
+	"io"
+	"net"
+	"strings"
+	"testing"
+	"time"
+)
+
+// startFakePulseServer simulates a DP_CLOCK engine over loopback TCP handling
+// an initial "look" (establishing a playing "> " prompt) followed by
+// "~dpclock pulse N" and the empty-line "<ENTER>" barrier. pulseDelay controls
+// how long pumping N pulses takes before pulseText + asyncPrompt are written;
+// if deferUntilBarrier is true, pulseText is held back until "<ENTER>" is read.
+func startFakePulseServer(t *testing.T, pulseDelay time.Duration, pulseText string, emitAsyncPrompt bool, deferUntilBarrier bool) *TCPConn {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() {
+		server, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer func() { _ = server.Close() }()
+		r := bufio.NewReader(server)
+
+		// Initial command ("look") puts the connection at a playing prompt.
+		if _, readErr := r.ReadString('\n'); readErr != nil {
+			return
+		}
+		_, _ = server.Write([]byte("Training Room\r\n[ Exits: north ]\r\n\r\n22H 100M 85V > "))
+
+		// Step 1: "~dpclock pulse N"
+		if _, readErr := r.ReadString('\n'); readErr != nil {
+			return
+		}
+		if pulseDelay > 0 {
+			time.Sleep(pulseDelay)
+		}
+		if !deferUntilBarrier && pulseText != "" {
+			out := "\r\n" + pulseText
+			if emitAsyncPrompt {
+				out += "\r\n22H 100M 85V > "
+			}
+			_, _ = server.Write([]byte(out))
+		}
+
+		// Step 2: "<ENTER>" ("") barrier
+		if _, readErr := r.ReadString('\n'); readErr != nil {
+			return
+		}
+		if deferUntilBarrier && pulseText != "" {
+			out := "\r\n" + pulseText
+			if emitAsyncPrompt {
+				out += "\r\n22H 100M 85V > "
+			}
+			_, _ = server.Write([]byte(out))
+		}
+		_, _ = server.Write([]byte("22H 100M 85V > "))
+		// Keep connection open until client closes, matching a live engine.
+		_, _ = io.Copy(io.Discard, r)
+	}()
+
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	conn := NewTCPConn(client)
+	conn.SetFirstByteWait(100 * time.Millisecond)
+	if err := conn.Send("look"); err != nil {
+		t.Fatalf("Send(look): %v", err)
+	}
+	if _, err := conn.ReadUntilPrompt(25*time.Millisecond, time.Second, "> ", 1); err != nil {
+		t.Fatalf("ReadUntilPrompt(look): %v", err)
+	}
+	return conn
+}
+
+// TestRunPulseWithBarrierLatePulseOutputDoesNotSplit reproduces the pre-flight
+// 630-pulse stop: on origin/main, pulses=100 raises firstByteWait to
+// 100*12ms = 1200ms, so a Go server that emits NPC movement at 1350ms misses
+// the first read and lands its bytes in the barrier block while C's bytes land
+// in the pulse block.
+func TestRunPulseWithBarrierLatePulseOutputDoesNotSplit(t *testing.T) {
+	oracleConn := startFakePulseServer(t, 20*time.Millisecond, "The instructor leaves north.\r\n", true, false)
+	goConn := startFakePulseServer(t, 1350*time.Millisecond, "The instructor leaves north.\r\n", true, false)
+
+	// Wrap Go in ReloginConn (#3095) to ensure wrapper forwarding works too.
+	wrappedGo := NewReloginConn(goConn, nil, nil, nil)
+
+	type res struct {
+		pulse   AudienceProbeBlock
+		barrier *AudienceProbeBlock
+		err     error
+	}
+	oracleCh := make(chan res, 1)
+	goCh := make(chan res, 1)
+
+	go func() {
+		p, b, err := RunPulseWithBarrier(oracleConn, 100, 25*time.Millisecond, false)
+		oracleCh <- res{p, b, err}
+	}()
+	go func() {
+		p, b, err := RunPulseWithBarrier(wrappedGo, 100, 25*time.Millisecond, false)
+		goCh <- res{p, b, err}
+	}()
+
+	oRes := <-oracleCh
+	gRes := <-goCh
+	if oRes.err != nil {
+		t.Fatalf("oracle RunPulseWithBarrier: %v", oRes.err)
+	}
+	if gRes.err != nil {
+		t.Fatalf("go RunPulseWithBarrier: %v", gRes.err)
+	}
+
+	scenario := Scenario{Name: "late-pulse-race"}
+	cmp := CompareProbeBlock(scenario, oRes.pulse, gRes.pulse, true, nil)
+	if cmp.Verdict != VerdictSame {
+		t.Fatalf("late pulse output split caused false divergence:\n%s", cmp.Diff.Diff)
+	}
+	if oRes.barrier != nil || gRes.barrier != nil {
+		var ob, gb AudienceProbeBlock
+		if oRes.barrier != nil {
+			ob = *oRes.barrier
+		}
+		if gRes.barrier != nil {
+			gb = *gRes.barrier
+		}
+		bCmp := CompareProbeBlock(scenario, ob, gb, gRes.barrier != nil, nil)
+		if bCmp.Verdict != VerdictSame {
+			t.Fatalf("barrier block diverged:\n%s", bCmp.Diff.Diff)
+		}
+	}
+}
+
+func TestBatchAudienceProbePulseFollowedByEnterDoesNotSplit(t *testing.T) {
+	oracleConn := startFakePulseServer(t, 20*time.Millisecond, "A cityguard leaves north.\r\n", true, false)
+	goConn := startFakePulseServer(t, 1350*time.Millisecond, "A cityguard leaves north.\r\n", true, false)
+
+	probe := []string{"~dpclock pulse 100", ""}
+	type res struct {
+		blocks []AudienceProbeBlock
+		err    error
+	}
+	oCh := make(chan res, 1)
+	gCh := make(chan res, 1)
+	go func() {
+		b, err := RunAudienceProbeWithOptions(oracleConn, nil, probe, 25*time.Millisecond, ProbeOptions{})
+		oCh <- res{b, err}
+	}()
+	go func() {
+		b, err := RunAudienceProbeWithOptions(goConn, nil, probe, 25*time.Millisecond, ProbeOptions{})
+		gCh <- res{b, err}
+	}()
+	oRes, gRes := <-oCh, <-gCh
+	if oRes.err != nil || gRes.err != nil {
+		t.Fatalf("RunAudienceProbeWithOptions errors: oracle=%v go=%v", oRes.err, gRes.err)
+	}
+	if len(oRes.blocks) != 2 || len(gRes.blocks) != 2 {
+		t.Fatalf("block counts: oracle=%d go=%d, want 2 each", len(oRes.blocks), len(gRes.blocks))
+	}
+	scenario := Scenario{Name: "batch-late-pulse-race"}
+	for i := range oRes.blocks {
+		cmp := CompareProbeBlock(scenario, oRes.blocks[i], gRes.blocks[i], true, nil)
+		if cmp.Verdict != VerdictSame {
+			t.Fatalf("step %d (%q) diverged:\n%s", i+1, oRes.blocks[i].Command, cmp.Diff.Diff)
+		}
+	}
+}
+
+func TestRunPulseWithBarrierQuiet630WaitDoesNotPayFirstByteTimeout(t *testing.T) {
+	conn := startFakePulseServer(t, 10*time.Millisecond, "", false, false)
+	start := time.Now()
+	_, _, err := RunPulseWithBarrier(conn, 630, 25*time.Millisecond, false)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("RunPulseWithBarrier: %v", err)
+	}
+	if elapsed >= time.Second {
+		t.Fatalf("quiet 630-pulse wait took %v (paid old 7.56s first-byte timeout); want < 1s", elapsed)
+	}
+}
+
+// TestRunPulseWithBarrierCatchesDeferredGoFlushAndMissingAsyncPrompt verifies
+// that merging pulse + "<ENTER>" into a single read does NOT hide a real
+// divergence where Go either holds pulse output until "<ENTER>" is read or
+// drops DP-1307's async prompt at the end of PumpPulsesFrom.
+func TestRunPulseWithBarrierCatchesDeferredGoFlushAndMissingAsyncPrompt(t *testing.T) {
+	t.Run("deferred_until_barrier", func(t *testing.T) {
+		oracleConn := startFakePulseServer(t, 10*time.Millisecond, "The instructor leaves north.\r\n", true, false)
+		// Buggy Go holds pulse output until "<ENTER>" arrives, emitting only 1 prompt.
+		goConn := startFakePulseServer(t, 10*time.Millisecond, "The instructor leaves north.\r\n", false, true)
+
+		oPulse, _, err := RunPulseWithBarrier(oracleConn, 100, 25*time.Millisecond, false)
+		if err != nil {
+			t.Fatalf("oracle: %v", err)
+		}
+		gPulse, _, err := RunPulseWithBarrier(goConn, 100, 25*time.Millisecond, false)
+		if err != nil {
+			t.Fatalf("go: %v", err)
+		}
+		cmp := CompareProbeBlock(Scenario{Name: "deferred-flush"}, oPulse, gPulse, true, nil)
+		if cmp.Verdict != VerdictDiverged || !strings.Contains(cmp.Diff.Diff, DeferredPulseFlushMarker) {
+			t.Fatalf("expected deferred Go pulse flush to diverge with %s; got verdict=%q diff:\n%s",
+				DeferredPulseFlushMarker, cmp.Verdict, cmp.Diff.Diff)
+		}
+	})
+
+	t.Run("missing_dp1307_async_prompt", func(t *testing.T) {
+		oracleConn := startFakePulseServer(t, 10*time.Millisecond, "The instructor leaves north.\r\n", true, false)
+		// Buggy Go flushes pulse text during PumpPulsesFrom without an async prompt.
+		goConn := startFakePulseServer(t, 10*time.Millisecond, "The instructor leaves north.\r\n", false, false)
+
+		oPulse, _, err := RunPulseWithBarrier(oracleConn, 100, 25*time.Millisecond, false)
+		if err != nil {
+			t.Fatalf("oracle: %v", err)
+		}
+		gPulse, _, err := RunPulseWithBarrier(goConn, 100, 25*time.Millisecond, false)
+		if err != nil {
+			t.Fatalf("go: %v", err)
+		}
+		cmp := CompareProbeBlock(Scenario{Name: "missing-async-prompt"}, oPulse, gPulse, true, nil)
+		if cmp.Verdict != VerdictDiverged || !strings.Contains(cmp.Diff.Diff, DeferredPulseFlushMarker) {
+			t.Fatalf("expected missing DP-1307 async prompt to diverge with %s; got verdict=%q diff:\n%s",
+				DeferredPulseFlushMarker, cmp.Verdict, cmp.Diff.Diff)
+		}
+	})
+}
+
+// TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier proves that
+// "<ENTER>" is not written to the socket until the server process has called
+// read() on "~dpclock pulse N\r\n", preventing C's process_input (src/comm.c:655)
+// from coalescing both lines and executing "<ENTER>" in dp_command_phase(0)
+// ahead of while(dp_seam_take()).
+func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	firstReadCh := make(chan string, 1)
+	go func() {
+		server, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer func() { _ = server.Close() }()
+
+		// Drain initial "look\r\n"
+		initBuf := make([]byte, 64)
+		_, _ = server.Read(initBuf)
+		_, _ = server.Write([]byte("Room\r\n\r\n20H 100M 85V > "))
+
+		// Simulate C sleeping 180ms in select() before calling read() in process_input.
+		time.Sleep(180 * time.Millisecond)
+		buf := make([]byte, 256)
+		n, readErr := server.Read(buf)
+		if readErr != nil {
+			return
+		}
+		firstReadCh <- string(buf[:n])
+
+		// Read the subsequent "<ENTER>" ("\r\n") and answer with prompt.
+		_, _ = server.Read(buf)
+		_, _ = server.Write([]byte("20H 100M 85V > "))
+	}()
+
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	conn := NewTCPConn(client)
+	if err := conn.Send("look"); err != nil {
+		t.Fatalf("Send(look): %v", err)
+	}
+	if _, err := conn.ReadUntilPrompt(25*time.Millisecond, time.Second, "> ", 1); err != nil {
+		t.Fatalf("ReadUntilPrompt(look): %v", err)
+	}
+
+	if _, _, err := RunPulseWithBarrier(conn, 40, 25*time.Millisecond, false); err != nil {
+		t.Fatalf("RunPulseWithBarrier: %v", err)
+	}
+
+	gotFirst := <-firstReadCh
+	if gotFirst != "~dpclock pulse 40\r\n" {
+		t.Fatalf("first server read coalesced barrier line: got %q, want strictly %q", gotFirst, "~dpclock pulse 40\r\n")
+	}
+}
+
+// TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately verifies that a
+// character dying to CON_MENU ("Make your choice: ") during a pulse wait does
+// not stall for PulseDrainTimeout waiting for "> ".
+func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() {
+		server, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer func() { _ = server.Close() }()
+		r := bufio.NewReader(server)
+		_, _ = r.ReadString('\n') // "~dpclock pulse 20"
+		_, _ = server.Write([]byte("\r\nYou are dead!  Sorry...\r\n\r\nWelcome to Dark Pawns!\r\n   Make your choice: "))
+		_, _ = r.ReadString('\n') // "<ENTER>"
+		_, _ = server.Write([]byte("\r\nWrong option.\r\n\r\n   Make your choice: "))
+	}()
+
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	conn := NewTCPConn(client)
+	start := time.Now()
+	blk, _, err := RunPulseWithBarrier(conn, 20, 25*time.Millisecond, false)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("RunPulseWithBarrier: %v", err)
+	}
+	if elapsed >= time.Second {
+		t.Fatalf("CON_MENU death barrier stalled for %v; want < 1s", elapsed)
+	}
+	if !strings.Contains(blk.Output, "You are dead!") || !strings.Contains(blk.Output, "Wrong option.") {
+		t.Fatalf("unexpected death+menu output: %q", blk.Output)
+	}
+}

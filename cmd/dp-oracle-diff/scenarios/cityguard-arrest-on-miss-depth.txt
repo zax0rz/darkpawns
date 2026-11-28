@@ -1,0 +1,86 @@
+# damage()'s jail-guard cart reads no swing amount: the block sits above the
+# hit/miss message path (src/fight.c:1368-1375 before 1547-1560) and one_hit's
+# miss arm calls damage(ch, victim, 0, w_type) (src/fight.c:1806-1812). A jail
+# guard whose swing MISSES still carts the PC away, and the victim never sees
+# that swing's bytes. A port that gates the cart on a positive amount prints the
+# miss line first and arrests on a later round — one extra line and one extra
+# round of draws (R1/R3).
+#
+# The vehicle is the 8060 wall guard (spec wall_guard_ns, one of the two specs
+# damage() carts for, src/fight.c:1370-1371); its exits are removed so its
+# wall-road patrol (lib/world/zon/80.zon:50,52) cannot walk it away.
+# depth-case: damage.jail-guard-arrest-on-miss
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 8060 1 8060 80
+replace-room-exits 8060 none
+
+[setup:oracle]
+Wallgod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Wallgod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:wallmage]
+Wallmage
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+M
+K
+Y
+<ENTER>
+1
+
+[setup:port:wallmage]
+Wallmage
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+M
+K
+Y
+<ENTER>
+1
+
+[warmup]
+set player Wallmage maxhit 5000
+set player Wallmage hit 5000
+set player Wallmage ac -100
+teleport Wallmage 8060
+
+[probe:wallmage]
+kill cityguard
+~dpclock pulse 70

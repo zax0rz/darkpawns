@@ -282,24 +282,27 @@ func (ce *CombatEngine) StartCombatFromMob(attacker, defender Combatant) error {
 // ApplyMobDamageRedirects exposes the damage() redirect seam to native mob
 // specials that call damage() directly rather than entering through a
 // one_hit() combat pair. C performs these redirects before applying the
-// caller-supplied damage amount (fight.c:1370-1440), so the game layer must
+// caller-supplied damage amount (fight.c:1368-1440), so the game layer must
 // use this same seam for direct fighter-special damage as well.
 func (ce *CombatEngine) ApplyMobDamageRedirects(attacker, defender Combatant) bool {
-	return ce.ApplyMobDamageRedirectsForDamage(attacker, defender, 1)
+	return ce.applyMobCombatRedirectsAfterJail(attacker, defender, nil)
 }
 
-// ApplyMobDamageRedirectsForDamage carries damage()'s amount gate into the
-// jail-guard arm. Charm and switcheroo redirects still run for zero damage;
-// C's jail cart is nested under `if (dam)` (src/fight.c:1369-1400).
-func (ce *CombatEngine) ApplyMobDamageRedirectsForDamage(attacker, defender Combatant, damage int) bool {
-	return ce.applyMobCombatRedirectsAfterJail(attacker, defender, damage, nil)
+// ApplyMobDamageRedirectsForDamage is ApplyMobDamageRedirects behind the
+// damage()-amount signature the game layer's interface declares. C's redirect
+// block never reads the incoming amount: damage() reaches the jail cart and
+// the charm/switcheroo scans for a miss (dam == 0) exactly as for a hit
+// (src/fight.c:1368-1440, called from one_hit's miss arm at
+// src/fight.c:1806-1812), so the amount is accepted and not consulted.
+func (ce *CombatEngine) ApplyMobDamageRedirectsForDamage(attacker, defender Combatant, _ int) bool {
+	return ce.applyMobCombatRedirectsAfterJail(attacker, defender, nil)
 }
 
 // ApplyMobDamageRedirectsAfterAttackerEnrollment preserves damage()'s command
 // order: the jail guard runs before set_fighting(ch), then the supplied
-// callback runs before charm and switcheroo redirects (src/fight.c:1370-1440).
-func (ce *CombatEngine) ApplyMobDamageRedirectsAfterAttackerEnrollment(attacker, defender Combatant, damage int, enrollAttacker func()) bool {
-	return ce.applyMobCombatRedirectsAfterJail(attacker, defender, damage, func() bool {
+// callback runs before charm and switcheroo redirects (src/fight.c:1368-1440).
+func (ce *CombatEngine) ApplyMobDamageRedirectsAfterAttackerEnrollment(attacker, defender Combatant, _ int, enrollAttacker func()) bool {
+	return ce.applyMobCombatRedirectsAfterJail(attacker, defender, func() bool {
 		if enrollAttacker != nil {
 			enrollAttacker()
 		}
@@ -1084,7 +1087,7 @@ func (ce *CombatEngine) performOneHitBody(pair *CombatPair) bool {
 			return true
 		}
 	}
-	if ce.applyMobCombatRedirectsAfterJail(attacker, defender, damage, afterJail) {
+	if ce.applyMobCombatRedirectsAfterJail(attacker, defender, afterJail) {
 		return true
 	}
 
@@ -1265,21 +1268,24 @@ func (ce *CombatEngine) handleSurvivingVictimState(attacker, defender Combatant,
 }
 
 // applyMobCombatRedirects ports the mob-initiated damage() redirects from
-// src/fight.c:1370-1440. These run before damage lands and may move the victim
+// src/fight.c:1368-1440. These run before damage lands and may move the victim
 // or retarget the attacker, causing this combat exchange to abort.
 func (ce *CombatEngine) applyMobCombatRedirects(attacker, defender Combatant) bool {
-	return ce.applyMobCombatRedirectsAfterJail(attacker, defender, 1, nil)
+	return ce.applyMobCombatRedirectsAfterJail(attacker, defender, nil)
 }
 
 // afterJail is exclusive to direct ranged hit entry; ordinary readers pass nil.
-func (ce *CombatEngine) applyMobCombatRedirectsAfterJail(attacker, defender Combatant, damage int, afterJail func() bool) bool {
+func (ce *CombatEngine) applyMobCombatRedirectsAfterJail(attacker, defender Combatant, afterJail func() bool) bool {
 	if !attacker.IsNPC() {
 		return false
 	}
 
 	// Jail guard intercept: city jail guards subdue eligible PCs instead of
-	// killing them, then cart them to jail.
-	if damage != 0 && !defender.IsNPC() &&
+	// killing them, then cart them to jail. C reads no damage amount here
+	// (src/fight.c:1368-1375): a guard whose swing MISSES still carts the PC
+	// away, and because the block sits above the hit/miss message path the
+	// victim never sees the swing's miss bytes (src/fight.c:1547-1560).
+	if !defender.IsNPC() &&
 		cbMobHasJailGuardSpec(attacker) &&
 		cbCanSee(attacker, defender) &&
 		attacker.GetHP() > attacker.GetMaxHP()/2 &&
