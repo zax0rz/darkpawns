@@ -33,6 +33,7 @@ type WSConn struct {
 	pendingEcho      string
 	firstByteWait    time.Duration
 	awaitingResponse bool
+	atCommandPrompt  bool
 	// chrome strips what the client writes about its own socket (see
 	// clientChrome); it names the URL, so it is built per connection.
 	chrome *strings.Replacer
@@ -87,11 +88,18 @@ func (c *WSConn) pump(r io.Reader) {
 
 // Send types line into the client and presses Enter.
 func (c *WSConn) Send(line string) error {
-	c.pendingEcho = line + "\r\n"
+	if c.awaitingResponse {
+		c.pendingEcho += line + "\r\n"
+	} else {
+		c.pendingEcho = line + "\r\n"
+	}
 	_, err := io.WriteString(c.stdin, line+"\n")
 	c.awaitingResponse = err == nil
 	return err
 }
+
+// AtCommandPrompt reports whether the previous read ended at a playing "> " prompt.
+func (c *WSConn) AtCommandPrompt() bool { return c.atCommandPrompt }
 
 // SetFirstByteWait separates response latency after Send from trailing silence.
 // Reads without a preceding Send (passive peers and drains) keep plain quiescence.
@@ -167,7 +175,9 @@ func (c *WSConn) take() string {
 	c.mu.Unlock()
 	out = strings.TrimPrefix(out, c.pendingEcho)
 	c.pendingEcho = ""
-	return c.chrome.Replace(out)
+	cleaned := c.chrome.Replace(out)
+	c.atCommandPrompt = strings.HasSuffix(ansiEscape.ReplaceAllString(cleaned, ""), "> ")
+	return cleaned
 }
 
 // clientChrome is what mud-client.js writes about its own socket, never game

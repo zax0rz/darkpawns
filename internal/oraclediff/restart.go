@@ -86,6 +86,9 @@ func (c *RestartConn) Close() error { return c.current.Close() }
 // same way ReloginConn does.
 func (c *RestartConn) ObservedClose() bool { return connObservedClose(c.current) }
 
+// UnderlyingConn returns the active inner transport.
+func (c *RestartConn) UnderlyingConn() Conn { return c.current }
+
 // Restart settles and closes the current transport, stops and starts the engine
 // behind it, then dials and logs in again. Output still queued on the old
 // transport (the tail of a quit, say) is kept at the head of the transcript, so
