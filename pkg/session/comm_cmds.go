@@ -37,6 +37,18 @@ func cmdTell(s *Session, args []string) error {
 	return nil
 }
 
+// cmdTellText preserves the raw argument remainder (do_tell half_chops the
+// target, then prints the rest verbatim; src/act.comm.c:901-931).
+func cmdTellText(s *Session, argument string) error {
+	target, message := splitCommunicationTarget(argument)
+	arg := target
+	if arg != "" && message != "" {
+		arg = target + " " + sanitizeMessage(message)
+	}
+	s.manager.world.DoTell(s.player, escapeTypedDollars(arg))
+	return nil
+}
+
 // cmdReply replies to the last person who told you.
 // Source: act.comm.c do_reply() lines 934-975
 func cmdReply(s *Session, args []string) error {
@@ -48,6 +60,13 @@ func cmdReply(s *Session, args []string) error {
 	return nil
 }
 
+// cmdReplyText preserves the raw argument (do_reply skip_spaces the
+// remainder, then perform_tell prints it verbatim; src/act.comm.c:934-975).
+func cmdReplyText(s *Session, argument string) error {
+	s.manager.world.DoReply(s.player, escapeTypedDollars(sanitizeMessage(argument)))
+	return nil
+}
+
 // ---------------------------------------------------------------------------
 // Shout / Gossip
 // ---------------------------------------------------------------------------
@@ -56,7 +75,13 @@ func cmdReply(s *Session, args []string) error {
 // channels. The world layer owns each channel's C-specific gates and fanout;
 // this command seam only preserves the shared sanitize path.
 func cmdChannel(s *Session, args []string, channel string) error {
-	message := escapeTypedDollars(sanitizeMessage(strings.Join(args, " ")))
+	return cmdChannelText(s, strings.Join(args, " "), channel)
+}
+
+// cmdChannelText sends a message through one channel preserving the raw
+// argument bytes (do_gen_comm prints it verbatim; src/act.comm.c:1146).
+func cmdChannelText(s *Session, argument string, channel string) error {
+	message := escapeTypedDollars(sanitizeMessage(argument))
 	s.manager.world.DoChannel(s.player, message, channel)
 	return nil
 }
@@ -92,6 +117,26 @@ func cmdEmote(s *Session, args []string) error {
 	// so only the sprintf'd "$n " prefix substitutes (src/act.wizard.c:149).
 	action := sanitizeMessage(strings.ReplaceAll(strings.Join(args, " "), "$", "$$"))
 
+	return printEmote(s, action)
+}
+
+// cmdEmoteText preserves the raw argument bytes (do_echo prints it
+// verbatim; src/act.wizard.c:130-151).
+func cmdEmoteText(s *Session, argument string) error {
+	if argument == "" {
+		s.Send("Yes.. but what?")
+		return nil
+	}
+	action := sanitizeMessage(strings.ReplaceAll(argument, "$", "$$"))
+	return printEmote(s, action)
+}
+
+// printEmote sends the do_echo action to the room (and the actor repeat).
+func printEmote(s *Session, action string) error {
+	if s.player.GetFlags()&(1<<game.PlrNoshout) != 0 || s.player.GetInt() == 0 {
+		s.Send("You try to express yourself but cannot!")
+		return nil
+	}
 	// src/act.wizard.c:144-151: room act first (including arena broadcast),
 	// then the actor's repeat preference. Shared Act renders for each recipient.
 	format := "$n " + action
@@ -112,6 +157,14 @@ func cmdSay(s *Session, args []string) error {
 	return nil
 }
 
+// cmdSayText preserves the raw argument bytes (do_say prints it verbatim;
+// src/act.comm.c:759).
+func cmdSayText(s *Session, argument string) error {
+	text := escapeTypedDollars(sanitizeMessage(argument))
+	s.manager.world.DoSay(s.player, text)
+	return nil
+}
+
 // ---------------------------------------------------------------------------
 // Think
 // ---------------------------------------------------------------------------
@@ -121,12 +174,7 @@ func cmdSay(s *Session, args []string) error {
 // Source: act.comm.c ACMD(do_think) lines 1356-1386
 func cmdThink(s *Session, args []string) error {
 	if len(args) == 0 {
-		// C do_think (src/act.comm.c:1362-1365): act(buf, FALSE, ch, 0, 0,
-		// TO_ROOM) — sleepers get nothing and act's $-codes substitute.
-		game.Act(s.manager.world, false, s.player, nil, nil, nil,
-			"$n thinks about life, the universe, and everything.", "", game.ToRoom)
-		s.Send("You think about life, the universe, and everything.")
-		return nil
+		return cmdThinkEmpty(s)
 	}
 
 	if s.player.GetFlags()&(1<<game.PlrNoshout) != 0 || s.player.GetInt() == 0 {
@@ -138,7 +186,23 @@ func cmdThink(s *Session, args []string) error {
 	// string, but C's input layer doubles typed $ signs first
 	// (src/comm.c:1968-1977), so only the sprintf'd "$n thinks..." prefix
 	// substitutes; Go mirrors the doubling on the message.
-	message := strings.ReplaceAll(strings.Join(args, " "), "$", "$$")
+	return cmdThinkMessage(s, strings.Join(args, " "))
+}
+
+// cmdThinkEmpty runs do_think's empty-argument arm (src/act.comm.c:1362-1365).
+func cmdThinkEmpty(s *Session) error {
+	// act(buf, FALSE, ch, 0, 0, TO_ROOM) — sleepers get nothing and act's
+	// $-codes substitute.
+	game.Act(s.manager.world, false, s.player, nil, nil, nil,
+		"$n thinks about life, the universe, and everything.", "", game.ToRoom)
+	s.Send("You think about life, the universe, and everything.")
+	return nil
+}
+
+// cmdThinkMessage prints the thought text (do_think verbatim; the caller
+// owns the empty and mute gates).
+func cmdThinkMessage(s *Session, message string) error {
+	message = strings.ReplaceAll(message, "$", "$$")
 	game.Act(s.manager.world, false, s.player, nil, nil, nil,
 		"$n thinks . o O ( "+message+" )", "", game.ToRoom)
 
@@ -148,6 +212,19 @@ func cmdThink(s *Session, args []string) error {
 		s.Send("Ok.\n\r")
 	}
 	return nil
+}
+
+// cmdThinkText preserves the raw argument bytes (do_think prints the
+// thought verbatim; src/act.comm.c:1356-1386).
+func cmdThinkText(s *Session, argument string) error {
+	if argument == "" {
+		return cmdThinkEmpty(s)
+	}
+	if s.player.GetFlags()&(1<<game.PlrNoshout) != 0 || s.player.GetInt() == 0 {
+		s.Send("You try to think aloud, but cannot!")
+		return nil
+	}
+	return cmdThinkMessage(s, argument)
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +344,13 @@ func cmdCTell(s *Session, args []string) error {
 	// gates inside the command path (act.comm.c:1451-1565). Keep those gates in
 	// the game layer so direct ExecCTell callers and player dispatch agree.
 	s.manager.world.ExecCTell(s.player, message)
+	return nil
+}
+
+// cmdCTellText preserves the raw argument remainder (do_ctell prints it
+// verbatim after skip_spaces; act.comm.c:1451-1565).
+func cmdCTellText(s *Session, argument string) error {
+	s.manager.world.ExecCTell(s.player, sanitizeMessage(argument))
 	return nil
 }
 

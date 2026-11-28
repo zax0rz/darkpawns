@@ -1020,8 +1020,12 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 	// interpreter's leading RNG draw belongs to the resolved command, not to
 	// the alias trigger itself.
 	if cmdStr != "" && allowAlias && s.player != nil && len(s.player.Aliases) > 0 {
+		// C's alias machinery works on the typed raw line (PF-193):
+		// prefer the untouched remainder when the typed line carried one.
 		fullInput := cmd
-		if len(args) > 0 {
+		if rawArgs != "" {
+			fullInput = cmdStr + " " + rawArgs
+		} else if len(args) > 0 {
 			fullInput = cmd + " " + strings.Join(args, " ")
 		}
 		if expanded, ok := game.ExpandAlias(s.player.Aliases, fullInput); ok {
@@ -1147,6 +1151,39 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 	}
 	if cmd == "send" {
 		return cmdSendText(s, args, rawArgs)
+	}
+	// do_say, do_tell, do_reply, do_echo and do_gen_comm print their argument
+	// verbatim (PF-193): prefer the raw argument text when the typed line
+	// carried one, keeping the tokenized Join for programmatic callers.
+	if cmd == "say" && rawArgs != "" {
+		return cmdSayText(s, rawArgs)
+	}
+	if cmd == "emote" && rawArgs != "" {
+		return cmdEmoteText(s, rawArgs)
+	}
+	if cmd == "tell" && rawArgs != "" {
+		return cmdTellText(s, rawArgs)
+	}
+	if cmd == "reply" && rawArgs != "" {
+		return cmdReplyText(s, rawArgs)
+	}
+	if cmd == "shout" && rawArgs != "" {
+		return cmdChannelText(s, rawArgs, "shout")
+	}
+	if cmd == "gossip" && rawArgs != "" {
+		return cmdChannelText(s, rawArgs, "gossip")
+	}
+	if cmd == "auction" && rawArgs != "" {
+		return cmdChannelText(s, rawArgs, "auction")
+	}
+	if cmd == "echo" && rawArgs != "" {
+		return cmdEchoText(s, rawArgs)
+	}
+	if cmd == "title" && rawArgs != "" {
+		return cmdTitleText(s, rawArgs)
+	}
+	if cmd == "alias" && rawArgs != "" {
+		return cmdAliasText(s, rawArgs)
 	}
 	if cmd == "set" {
 		return cmdSetText(s, args, rawArgs)
@@ -1331,7 +1368,15 @@ func runSpecials(ctx command.ExecutionContext, name string, args []string, rawAr
 	} else {
 		return false
 	}
-	arg := strings.Join(args, " ")
+	// C's argument reaches specials exactly as typed (post skip_spaces):
+	// prefer the raw remainder. Specials' gates (#3119's skipSpaces
+	// tracking) must see a trailing space the way C's do, e.g. "couch ".
+	// runSpecials derives arg from rawArgs when present; specialScriptText
+	// uses the same remainder for its line.
+	arg := rawArgs
+	if arg == "" {
+		arg = strings.Join(args, " ")
+	}
 	scriptText := specialScriptText(name, args, rawArgs)
 	// run_script's ch and me for the object oncmd sites: the acting player
 	// body, or nil for a switched mobile (C passes the acting character both

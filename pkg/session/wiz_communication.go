@@ -60,6 +60,24 @@ func cmdEcho(s *Session, args []string) error {
 	return nil
 }
 
+// cmdEchoText preserves the raw argument bytes (do_echo prints it
+// verbatim for SCMD_ECHO; src/act.wizard.c:130-151).
+func cmdEchoText(s *Session, msg string) error {
+	if msg == "" {
+		s.Send("Yes.. but what?")
+		return nil
+	}
+	msg = strings.ReplaceAll(msg, "$", "$$")
+	game.Act(s.manager.world, false, s.player, nil, nil, nil, msg, "", game.ToRoom)
+	slog.Warn("wizard echo", "by", s.player.Name, "room", s.player.RoomVNum, "message", msg)
+	if s.player.GetFlags()&(1<<uint(game.PrfNoRepeat)) != 0 {
+		s.Send("Okay.\r\n")
+	} else {
+		game.Act(s.manager.world, false, s.player, nil, nil, nil, msg, "", game.ToChar)
+	}
+	return nil
+}
+
 // ---------------------------------------------------------------------------
 // send — send message to another character (LVL_GOD)
 // ---------------------------------------------------------------------------

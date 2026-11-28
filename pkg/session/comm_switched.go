@@ -65,6 +65,10 @@ func cmdChannelBody(ctx command.ExecutionContext, args []string, channel string)
 		ctx.World.NPCGenCommCommand(mob, message, channel)
 		return nil
 	}
+	// Typed players print the raw remainder (do_gen_comm verbatim).
+	if ctx.RawArgs != "" {
+		return cmdChannelText(s, ctx.RawArgs, channel)
+	}
 	return cmdChannel(s, args, channel)
 }
 
@@ -84,6 +88,9 @@ func cmdAskBody(ctx command.ExecutionContext, args []string) error {
 	s := commandSessionFromContext(ctx)
 	mob, ok := ctx.Body.(*game.MobInstance)
 	if !ok {
+		if ctx.RawArgs != "" {
+			return cmdAskText(s, ctx.RawArgs)
+		}
 		return cmdAsk(s, args)
 	}
 	argument := contextArgument(ctx, args)
@@ -103,6 +110,9 @@ func cmdWhisperBody(ctx command.ExecutionContext, args []string) error {
 	s := commandSessionFromContext(ctx)
 	mob, ok := ctx.Body.(*game.MobInstance)
 	if !ok {
+		if ctx.RawArgs != "" {
+			return cmdWhisperText(s, ctx.RawArgs)
+		}
 		return cmdWhisper(s, args)
 	}
 	argument := contextArgument(ctx, args)
@@ -139,6 +149,9 @@ func cmdCTellBody(ctx command.ExecutionContext, args []string) error {
 		ctx.World.NPCCTellCommand(mob, message)
 		return nil
 	}
+	if ctx.RawArgs != "" {
+		return cmdCTellText(s, ctx.RawArgs)
+	}
 	return cmdCTell(s, args)
 }
 
@@ -155,6 +168,9 @@ func cmdThinkBody(ctx command.ExecutionContext, args []string) error {
 	s := commandSessionFromContext(ctx)
 	mob, ok := ctx.Body.(*game.MobInstance)
 	if !ok {
+		if ctx.RawArgs != "" {
+			return cmdThinkText(s, ctx.RawArgs)
+		}
 		return cmdThink(s, args)
 	}
 	argument := contextArgument(ctx, args)

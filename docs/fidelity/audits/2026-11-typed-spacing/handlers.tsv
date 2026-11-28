@@ -1,0 +1,103 @@
+go_site	command	c_handler	c_spacing	go_spacing	verdict
+pkg/session/comm_cmds.go:110	say	do_say src/act.comm.c:759 (prints argument+i verbatim across punctuation switch)	skips leading for emptiness, then prints raw	Join(args) " " → sanitizeMessage → DoSay; runs collapse, trailing drops	WRONG
+pkg/session/comm_cmds.go:58-61	channel base (shout, gossip, gratz, newbie, holler, auction all call cmdChannel)	do_gen_comm src/act.comm.c:1146 (sprintf with argument verbatim into channel text at :1266-1283)	prints raw	Join(args) " " → sanitizeMessage → DoChannel; runs collapse	WRONG
+pkg/session/comm_cmds.go:31-34	tell	do_tell src/act.comm.c:901 (half_chop: target token, remainder in buf2 to perform_tell)	remainder printed raw	Join(args) for target lookup; Join(args[1:]) for message; remainder collapses	WRONG
+pkg/session/comm_cmds.go:42-44	reply	do_reply src/act.comm.c:934 (skip_spaces, then perform_tell on whole argument)	skips leading, prints rest raw	Join(args) " " → DoReply; collapses and drops trailing	WRONG
+pkg/session/comm_cmds.go:79-93	emote	do_echo SCMD_EMOTE src/act.wizard.c:130 (sprintf "$n %s", argument at :149)	prints raw	Join(args) " " → ReplaceAll → Act format; collapses, drops trailing	WRONG
+pkg/session/comm_cmds.go:122-141	think	do_think src/act.comm.c:1356 (thought text printed verbatim at :1375-1390)	prints raw	Join(args) " " → Act format + own echo; collapses	WRONG
+pkg/session/comm_cmds.go:174-175	page	do_page src/act.comm.c:1107 (half_chop: target token, remainder buf2 printed verbatim at :1119)	remainder printed raw	Join(args) " " feeds cmdPageText; BUT the live typed path is cmdPageText via raw dispatch (commands.go:1186), this site is fallback-only	OK
+pkg/session/comm_cmds.go:264-265	ctell	do_ctell src/act.comm.c:1451 (skip_spaces, then channel text printed verbatim)	prints raw	Join(args) " " → sanitizeMessage → ExecCTell; collapses	WRONG
+pkg/session/act_comm.go:130-134	whisper	do_whisper family via DoSpecComm (src/act.comm.c:975-985)---target tokenized, message printed verbatim	message printed raw	Join(args) for target lookup; Join(args[1:]) for message into DoSpecComm; remainder collapses	WRONG
+pkg/session/act_comm.go:144-148	ask	do_ask (same DoSpecComm path; message verbatim)	message printed raw	Join(args) for target; Join(args[1:]) for message; collapses	WRONG
+pkg/session/act_comm.go:19-23	rsay	do_race_say src/act.comm.c:641 (C keeps internal spacing, strips leading only)	raw, leading-stripped	registered live path is cmdRaceSayBody (comm_switched.go) with ctx.RawArgs via contextArgument; this row is the fallback	OK
+pkg/session/act_comm.go:36-38	qsay	do_qcomm SCMD_QSAY src/act.comm.c:1325 (prints argument verbatim)	argument printed verbatim	registered live path is cmdQsayBody with ctx.RawArgs; fallback row	OK
+pkg/session/act_comm.go:64-66	qecho	do_qcomm SCMD_QECHO src/act.comm.c:1325	argument printed verbatim	live typed path is cmdQechoText via raw dispatch (commands.go:1183)	OK
+pkg/session/act_social.go:21	insult	do_insult src/act.social.c:153 (one_argument target token; only fixed room templates printed, argument text never printed)	target token looked up; fixed messages	Join(args) for the direct path lookup; no message text is echoed	OK
+pkg/session/act_social.go:74	alias	do_alias src/interpreter.c:981 (any_one_arg: alias token, repl remainder stored verbatim)	remainder stored, then echoed when expanded	Join(args[1:]) collapses the stored replacement (observable on next typed use and on the alias list)	WRONG
+pkg/session/commands.go:1334	runSpecials (every room/mob/obj special's arg)	special() src/interpreter.c:1407-1481 (skip_spaces then argument passed verbatim)	exact strcmp/strcasecmp/isname gates downstream	Join(args, " ") rebuilds arg; #3119 made gates trailing-strict, but collapsed text makes e.g. "couch " match though C fails	WRONG
+pkg/session/commands.go:1123	social argument	do_action src/act.social.c:102 (one_argument target token)	tokenized first	Join(args, " ") feeds DoAction which extractArgs the first token; identical after tokenization	OK
+pkg/session/commands.go:1012-1028	alias re-expansion fullInput	perform_complex_alias src/interpreter.c (expansion works on the typed raw line)	remainder substituted into replacements	Full input rebuilt as cmd + " " + Join(args); runs/trailing collapse before ExpandAlias substitutes	WRONG
+pkg/session/commands.go:788	withCharacterCommandArgs	—	n/a	prefers ctx.RawArgs, Join only when raw empty (programmatic)	OK
+pkg/session/commands.go:882	wrapGenWrite	—	n/a	prefers ctx.RawArgs, Join only when raw empty	OK
+pkg/session/commands.go:987	commandInputLine	—	editor/protocol reconstruction from tokens, not the typed path	existing reassembly choice (alias Editor not relevant to board)	OK
+pkg/session/commands.go:1505	use	do_use src/act.other.c:895 (half_chop arg token)	tokenized first	Join(args) → DoUse; tokenized downstream, identical	OK
+pkg/session/cmd_group.go:209	gtell	This row is the fallback; live path cmdGtellBody in comm_switched.go with ctx.RawArgs	raw	do_gsay src/act.comm.c:824 prints argument verbatim	OK
+pkg/session/cmd_group.go:12	cmdFollowBody/NONE	do_follow (name token)	tokenized	(not a spacing print)	OK
+pkg/session/cmd_group.go:20	cmdShadowBody	name-token	—	—	OK
+pkg/session/cmd_group.go:32	cmdGroup	group join/leave names	—	—	OK
+pkg/session/cmd_group.go:126	cmdUngroup	name token	—	—	OK
+pkg/session/combat_cmds.go:18-71	kill/hit	do_kill/do_hit (victim first token)	tokenized	Join(args) → game parse; identical	OK
+pkg/session/cmd_inventory.go:191-282	wear/remove/wield/hold/get/give/put/drop/junk/donate	ACMD do_* (each one_argument target + object prefix lookup)	tokenized then name lookup	Join(args) → DoX(game) parses; object/char tokens identical	OK
+pkg/session/cmd_info.go:1358-1557	where/help/whois	topic/name tokens (help also raw-dispatched at commands.go:1165)	tokenized	Join(args) → lookups; identical	OK
+pkg/session/consider.go:12-26	consider	do_consider src/act.informative.c:2330 (one_argument buf)	tokenized first	Join(args) → parseConsiderArgs; first token only, identical	OK
+pkg/session/door_cmds.go:9-30	open/close/lock/unlock/pick	do_gen_door src/act.movement.c:598 (two_arguments type/dir)	tokenized first	Join(args) → game-layer parse; tokenized, identical	OK
+pkg/session/eat_cmds.go:15	eat	do_eat src/act.item.c:1035 (one_argument arg)	tokenized first	Join(args) → actionEat; identical	OK
+pkg/session/eat_cmds.go:22	taste	do_eat variant (one_argument)	tokenized first	Join(args) → actionTaste; identical	OK
+pkg/session/eat_cmds.go:30	drink	do_drink src/act.item.c:895 (one_argument arg)	tokenized first	Join(args) → actionDrink; identical	OK
+pkg/session/eat_cmds.go:37	sip	do_drink variant (one_argument)	tokenized first	Join(args) → actionSip; identical	OK
+pkg/session/eat_cmds.go:107	quaff	do_use SCMD_QUAFF src/act.other.c:895 (half_chop arg)	tokenized first	Join(args[1:]) → generalDrink; tokenized, identical	OK
+pkg/session/use_cmds.go:15	recite	do_use SCMD_RECITE src/act.other.c:895 (half_chop arg)	tokenized first	Join(args) → DoRecite; tokenized, identical	OK
+pkg/session/cast_cmds.go:35	cast	do_cast (sscanf spell/victim tokens)	tokenized first	Join(args) → parseCastArgumentsForPowerWithArgument; tokenized, identical	OK
+pkg/session/cmd_movement.go:13	enter	do_enter (room word, see DoEnter oneArgument)	tokenized first	Join(args) → DoEnter(game) oneArguments the text; identical	OK
+pkg/session/cmd_account.go:11	prompt	prompt set (single option token gated by exact list)	token gate	Join(args) → cmdPrompt; single token, identical	OK
+pkg/session/cmd_combat_special.go:12	cmdOrder	do_order (one_argument follower order)	tokenized	Join(args[1:]) → order parse; identical	OK
+pkg/session/cmd_combat_special.go:142	cmdOrgasm	ACMD body (no meaningful argument)	ignored	Join(args); argument unused, identical	OK
+pkg/session/cmd_misc.go:17	cmdReport	do_report src/act.other.c:799 (argument unused, fixed summary printed)	ignored	Join(args) → ExecReport; identical	OK
+pkg/session/cmd_misc.go:24	cmdSplit	do_split (no argument)	ignored	Join(args) → ExecSplit; identical	OK
+pkg/session/cmd_misc.go:31	cmdWimpy	do_wimpy src/act.other.c:978 (one_argument arg)	tokenized first	Join(args) → ExecWimpy; identical	OK
+pkg/session/cmd_misc.go:38	cmdDisplay	do_display src/act.other.c:1024 (skip_spaces then whole-argument str_cmp vs on/all/off etc)	exact whole-arg gates	Join(args) → ExecDisplay/strings.TrimSpace switch; "on " matches in Go (trims), C fails	WRONG
+pkg/session/cmd_misc.go:46	cmdDns	do_dns src/act.wizard.c:3106 (half_chop arg1/arg2 host lookup)	tokenized first	Join(args) → ExecDns; identical	OK
+pkg/session/cmd_misc.go:54	cmdTransform	do_transform (arg option: one ll word)	tokenized	Join(args) → ExecTransform; identical	OK
+pkg/session/cmd_misc.go:61	cmdRide	do_ride (one_argument mount name)	tokenized	Join(args) → ExecRide; identical	OK
+pkg/session/cmd_misc.go:68	cmdDismount	do_dismount (no argument)	ignored	Join(args) → ExecDismount; identical	OK
+pkg/session/cmd_misc.go:75	cmdYank	do_yank (one_argument victim name)	tokenized	Join(args) → ExecYank; identical	OK
+pkg/session/cmd_misc.go:82	cmdPeek	do_peek (object token)	tokenized	Join(args) → ExecPeek; identical	OK
+pkg/session/cmd_misc.go:89	cmdRecall	do_recall (no argument; room fixed)	ignored	Join(args) → ExecRecall; identical	OK
+pkg/session/cmd_misc.go:96	cmdAppraise	do_appraise (one_argument target name)	tokenized	Join(args) → ExecAppraise; identical	OK
+pkg/session/cmd_misc.go:105	cmdScout	do_scout (one token)	tokenized	Join(args) → ExecScout; identical	OK
+pkg/session/cmd_misc.go:110	cmdPour	do_pour (two_arguments)	tokenized	Join(args) → ExecPour; identical	OK
+pkg/session/cmd_misc.go:117	cmdFill	do_fill (one token)	tokenized	Join(args) → ExecFill; identical	OK
+pkg/session/cmd_misc.go:124	cmdRoll	do_roll src/act.other.c:1927 (one_argument arg)	tokenized first	Join(args) → ExecRoll; identical	OK
+pkg/session/cmd_misc.go:131	cmdVisible	do_visible src/act.other.c:557 (argument not read for gating)	ignored	Join(args) → ExecVisible; identical	OK
+pkg/session/cmd_misc.go:138	cmdTrack	do_track (name token)	tokenized	Join(args) → ExecTrack; identical	OK
+pkg/session/cmd_misc.go:144	cmdInactive	do_inactive (no argument)	ignored	Join(args) → ExecInactive; identical	OK
+pkg/session/cmd_misc.go:151	cmdAuto	do_auto (argument ignored after listing)	ignored	Join(args) → ExecAuto; identical	OK
+pkg/session/cmd_misc.go:158	cmdAfk	do_afk (no argument)	ignored	Join(args) → ExecAfk; identical	OK
+pkg/session/cmd_misc.go:172	cmdClan	do_clan src/clan.c:1541 (half_chop subcommand + town name)	tokenized first	Join(args) → ExecClanCommand; subcommand token identical	OK
+pkg/session/cmd_misc.go:182	cmdHcontrol	do_hcontrol (house token)	tokenized	Join(args) → ExecHcontrol; identical	OK
+pkg/session/cmd_misc.go:188	cmdHouse	do_house (house token followed by half_chop)	tokenized first	Join(args) → ExecHouse; identical	OK
+pkg/session/cmd_misc.go:196	cmdBan	do_ban src/ban.c:132 (two_arguments flag + site)	tokenized first	Join(args) → ExecBan; identical	OK
+pkg/session/cmd_misc.go:205	cmdUnban	do_unban (single site token)	tokenized	Join(args) → ExecUnban; identical	OK
+pkg/session/cmd_misc.go:215	cmdWhod	do_whod (name prefix lookup)	tokenized	Join(args) → ExecWhod; identical	OK
+pkg/session/cmd_combat_special.go:142	cmdOrgasm	(duplicated above; this covers the site)	—	—	OK
+pkg/session/observation.go:22-82	look/read/examine/diagnose	do_look family src/act.informative.c:204 (half_chop arg token)	tokenized first	Join(args) → game parsers; identical	OK
+pkg/session/shop_cmds.go:365-567	buy/sell/value	do_buy/do_list_one/do_value (one_argument item token)	tokenized first	Join(args) → shopTransactionAmount; item token identical	OK
+pkg/session/string_cmd.go:161	cmdStringText	do_string raw-dispatch (boot block)	verbatim quad_arg text	complete raw dispatch at commands.go:1154; this row is the payload text carrier	OK
+pkg/session/informative_cmds.go:17	cmdTitle	do_title src/act.other.c:595 (title text printed verbatim and stored)	printed raw	Join(args) → ExecTitle; runs collapse in the stored title	WRONG
+pkg/session/luaedit.go:79	luaEditTwoArguments	do_luaedit src/luaedit.c:28 (two_arguments arg1 arg2)	tokenized first	OneArgument twice on the joined string; first-two tokens identical	OK
+pkg/session/map_cmds.go:186	cmdMapForBody	do_map src/mapcode.c:141 (argument never read)	ignored	Join(args) → argument unused	OK
+pkg/session/movement_cmds.go:28	cmdWake	do_wake src/act.movement.c:841 (one_argument arg)	tokenized first	Join(args) → ExecWake path; identical	OK
+pkg/session/olc_control.go:15	cmdOlc	do_olc (menu word token)	tokenized	Join(args) → control word; identical	OK
+pkg/session/session_login.go:362-404	routeDescriptorLine	editor line reconstruction for non-terminal clients	raw path (terminal editors use rawLine wire)	Join(args) path covers programmatic editors only	OK
+pkg/session/session_send.go:285	forwardSnoopInput	snoop forwarding re-dispatches the command words, not a game-echo of typed text	re-ingest of command words	Join(args) for the re-dispatched snooped line	OK
+pkg/session/wiz_communication.go:14	cmdGecho	do_gecho (raw dispatch at commands.go:1174)	raw	Join site is fallback	OK
+pkg/session/wiz_communication.go:40	cmdEcho	do_echo print branch (prints argument verbatim)	printed raw	Join(args) → DoEcho; collapses	WRONG
+pkg/session/wiz_communication.go:104	splitSendArgs	do_send (on success, the sent text is the given prompt)	written into COMMAND payload raw-ish	keeps two_arguments semantics	OK
+pkg/session/wiz_communication.go:128	cmdForce	do_force (raw dispatch at commands.go:1159)	raw	Join fallback	OK
+pkg/session/wiz_communication.go:347	cmdWiznet	do_wiznet (raw dispatch at commands.go:1162)	raw	Join fallback	OK
+pkg/session/wiz_info.go:702-708	poofin/poofout (raw dispatch at commands.go:1189)	raw (act.wizard.c:1721-1729)	raw dispatch text carriers	Join fallback	OK
+pkg/session/wiz_movement.go:12-456	goto/at/teleport/transfer/home	ACMD(act.wizard.c	do_goto/do_at/do_teleport use one_argument for vnum/word)	tokenized	OK
+pkg/session/wiz_object.go:26-206	load/purge	obj/vnum tokens (one_argument)	tokenized	Join(args) → Exec object parse; identical	OK
+pkg/session/wiz_player.go:19-376	restore (switch invis skillset actor)	numbers / one_argument name token	tokenized	Join(args) → ExecPlayer parse; identical	OK
+pkg/session/wiz_set.go:287	parseSetArgs (wiz set)	do_setvar (sscanf name value)	tokenized	Join(args) → set parse; identical	OK
+pkg/session/wiz_stats.go:17	cmdStat	do_stat src/act.wizard.c:995 (half_chop: subcommand+target tokens)	tokenized first	Join(args) → game parsers extract subcommand/token; identical	OK
+pkg/session/wiz_stats.go:1209	cmdVnum	secondary token (vnum lookup)	vnum token	Join(args[1:]); identical	OK
+pkg/session/wiz_system.go:297	cmdLast	last <name> token	capacity-stat token	Join(args) → ExecLast parse; identical	OK
+pkg/session/wiz_system.go:567	cmdReroll	reroll <name>	name token	—	OK
+pkg/session/wiz_system.go:588	cmdFreeze	freeze <name>	name token	Join(args) → ExecFreeze; identical	OK
+pkg/session/wiz_system.go:610	cmdPardon	pardon <name>	name token	Join(args) → ExecPardon; identical	OK
+pkg/session/wiz_system.go:628	cmdNotitle	notitle <name>	name token	Join(args) → Exec; identical	OK
+pkg/session/wiz_system.go:668	cmdNewbie	do_newbie (act.wizard.c: one_argument target token; starter items given)	target token	Join(args) → OneArgument; first token identical, nothing printed from the remainder	OK
+pkg/session/wiz_zone.go:25-270	zreset/zlist/rlist/olist/mlist/sysfile/sethunt	vnum/keyword tokens	tokenized	Join(args) → zone-list parse; identical	OK
+pkg/session/wizutil_body.go:14	mobWizutilBody	npc reachability for the wiz verbs	notes	Join(args) class n/a for reachability table	OK
+pkg/command/skill_commands.go:52	oneArgumentSkillTarget (target token shared by CmdTrip CmdRescue CmdDisembowel CmdShoot CmdSubdue CmdAmbush CmdSteal CmdCarve CmdCutthroat CmdStrike CmdCompare CmdFirstAid CmdDisarm CmdMold CmdBehead CmdBearhug CmdSmackheads CmdBite CmdTag CmdPoint CmdPalm cmdSpikeOrStake (23 sites across file))	ACMD do_trip/do_rescue/... (each one_argument victim/obj first word; none of the printed bytes is the typed argument)	remainder tokenized	Join(args) → oneArgumentSkillTarget/game parsers extract the victim/object token; printed bytes are fixed templates/skill messages of skill number	OK
