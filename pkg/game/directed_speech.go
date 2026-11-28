@@ -67,12 +67,14 @@ func deleteANSIControls(message string) string {
 }
 
 func splitDirectedSpeech(argument string) (string, string) {
-	argument = strings.TrimSpace(argument)
+	// C half_chop: first token, then the rest after skip_spaces. The
+	// remainder keeps its trailing spacing (PF-193).
+	argument = strings.TrimLeft(argument, " \t\r\n\v\f")
 	if argument == "" {
 		return "", ""
 	}
-	if split := strings.IndexAny(argument, " \t\r\n"); split >= 0 {
-		return argument[:split], strings.TrimSpace(argument[split:])
+	if split := strings.IndexAny(argument, " \t\r\n\v\f"); split >= 0 {
+		return argument[:split], strings.TrimLeft(argument[split:], " \t\r\n\v\f")
 	}
 	return argument, ""
 }
@@ -80,7 +82,9 @@ func splitDirectedSpeech(argument string) (string, string) {
 // DoSay implements C do_say, including mute, drunken speech, punctuation,
 // ANSI-control deletion, and norepeat behavior.
 func (w *World) DoSay(ch *Player, argument string) {
-	argument = strings.TrimSpace(argument)
+	// C skips leading spaces for the emptiness test, then echoes the raw
+	// argument (do_say switch also reads the raw trailing byte).
+	argument = skipSpaces(argument)
 	state := w.communicationEligibility(ch, nil)
 	if checkStupid(ch) {
 		communicationSend(ch, "You are too stupid to communicate with language!")
@@ -278,7 +282,8 @@ func (w *World) DoReply(ch *Player, argument string) {
 		communicationSend(ch, "You have no-one to reply to!")
 		return
 	}
-	argument = strings.TrimSpace(argument)
+	// C: skip_spaces, then the raw argument is echoed (do_reply).
+	argument = skipSpaces(argument)
 	if argument == "" {
 		communicationSend(ch, "What is your reply?")
 		return
