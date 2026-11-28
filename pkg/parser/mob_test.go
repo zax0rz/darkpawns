@@ -12,7 +12,7 @@ func TestParseMobFile_SingleBasic(t *testing.T) {
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.mob")
 
-	content := "#100\nkeyword~\nA small test mob~\nA small test mob stands here.\nThis is a detailed description.\n~\n0 0 0 0 0 0 0 0 -100 E\n1 20 0 5 10 20 1 4 2\n100 500\n8 3 0\n"
+	content := "#100\nkeyword~\nA small test mob~\nA small test mob stands here.\n~\nThis is a detailed description.\n~\n0 0 0 0 0 0 0 0 -100 E\n1 20 0 5 10 20 1 4 2\n100 500\n8 3 0\n"
 	if err := os.WriteFile(testFile, []byte(content), 0o644); err != nil {
 		t.Fatalf("write test file: %v", err)
 	}
@@ -34,8 +34,10 @@ func TestParseMobFile_SingleBasic(t *testing.T) {
 	if m.ShortDesc != "a small test mob" {
 		t.Errorf("expected short desc 'a small test mob', got %q", m.ShortDesc)
 	}
-	if m.LongDesc != "A small test mob stands here." {
-		t.Errorf("expected long desc 'A small test mob stands here.', got %q", m.LongDesc)
+	// fread_string keeps the line break before the standalone '~' as CRLF
+	// (src/db.c:2705-2717); the parser stores it as LF.
+	if m.LongDesc != "A small test mob stands here.\n" {
+		t.Errorf("expected long desc 'A small test mob stands here.\\n', got %q", m.LongDesc)
 	}
 	if m.DetailedDesc != "This is a detailed description.\n" {
 		t.Errorf("expected detailed desc 'This is a detailed description.\\n', got %q", m.DetailedDesc)
@@ -574,7 +576,7 @@ func TestParseMobFile_MultiLineDesc(t *testing.T) {
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.mob")
 
-	content := "#100\nmob~\nA mob~\nA mob stands here.\nLine two of desc.\nLine three.\n~\n0 0 0 7 E\n1 20 0 1d1+0 1d1+0\n0 0\n8 3 0\n"
+	content := "#100\nmob~\nA mob~\nA mob stands here.\n~\nLine two of desc.\nLine three.\n~\n0 0 0 7 E\n1 20 0 1d1+0 1d1+0\n0 0\n8 3 0\n"
 	if err := os.WriteFile(testFile, []byte(content), 0o644); err != nil {
 		t.Fatalf("write test file: %v", err)
 	}
@@ -582,9 +584,66 @@ func TestParseMobFile_MultiLineDesc(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
+	if expected := "A mob stands here.\n"; mobs[0].LongDesc != expected {
+		t.Errorf("expected long desc %q, got %q", expected, mobs[0].LongDesc)
+	}
 	expected := "Line two of desc.\nLine three.\n"
 	if mobs[0].DetailedDesc != expected {
 		t.Errorf("expected detailed desc %q, got %q", expected, mobs[0].DetailedDesc)
+	}
+}
+
+// fread_string reads a long description until the line that carries the '~',
+// so one may run to several lines: shipped mobs 19708 and 19712 have two
+// (lib/world/mob/197.mob). The parser used to keep the first line only and
+// fold the rest into the detailed description.
+func TestParseMobFile_MultiLineLongDesc(t *testing.T) {
+	cases := []struct {
+		name         string
+		long         string
+		wantLong     string
+		wantDetailed string
+	}{
+		{
+			name:         "two lines before a standalone tilde",
+			long:         "On a small pedestal sits an old book with arcane symbols written in gold\nleaf upon the binding.\n~\n",
+			wantLong:     "On a small pedestal sits an old book with arcane symbols written in gold\nleaf upon the binding.\n",
+			wantDetailed: "The book is quite old.\n",
+		},
+		{
+			name:         "the last line carries the tilde",
+			long:         "A mob stands here.~\n",
+			wantLong:     "A mob stands here.",
+			wantDetailed: "The book is quite old.\n",
+		},
+		{
+			name:         "empty",
+			long:         "~\n",
+			wantLong:     "",
+			wantDetailed: "The book is quite old.\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			testFile := filepath.Join(t.TempDir(), "test.mob")
+			content := "#19708\nbook old~\na book~\n" + tc.long + "The book is quite old.\n~\n0 0 0 0 0 0 0 0 0 E\n1 20 0 1d1+0 1d1+0\n0 0\n8 8 0\n"
+			if err := os.WriteFile(testFile, []byte(content), 0o644); err != nil {
+				t.Fatalf("write test file: %v", err)
+			}
+			mobs, err := ParseMobFile(testFile)
+			if err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			if len(mobs) != 1 {
+				t.Fatalf("expected 1 mob, got %d", len(mobs))
+			}
+			if mobs[0].LongDesc != tc.wantLong {
+				t.Errorf("long desc = %q, want %q", mobs[0].LongDesc, tc.wantLong)
+			}
+			if mobs[0].DetailedDesc != tc.wantDetailed {
+				t.Errorf("detailed desc = %q, want %q", mobs[0].DetailedDesc, tc.wantDetailed)
+			}
+		})
 	}
 }
 
@@ -931,7 +990,6 @@ func TestParseMobFile_TrailingSpaceTerminators(t *testing.T) {
 		"first~ \n" +
 		"A first mob~\n" +
 		"The first mob stands here.~ \n" +
-		"~ \n" +
 		"First detail line~ \n" +
 		"0 0 0 0 0 0 0 0 -100 E \n" +
 		"1 20 0 5 10 20 1 4 2\n" +
@@ -941,6 +999,7 @@ func TestParseMobFile_TrailingSpaceTerminators(t *testing.T) {
 		"second~\n" +
 		"A second mob~\n" +
 		"The second mob stands here.\n" +
+		"~\n" +
 		"Second detail.\n" +
 		"~\n" +
 		"0 0 0 0 0 0 0 0 -50 E\n" +

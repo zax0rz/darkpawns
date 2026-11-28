@@ -1,0 +1,54 @@
+# parse_mobile reads a mobile's long description with fread_string
+# (src/db.c:1299), which keeps every line until the line that carries the '~'
+# (src/db.c:2690-2744). Two shipped long descriptions run to two lines: 19708
+# (lib/world/mob/197.mob:110-111) and 19712. list_one_char sends it as stored
+# (src/act.informative.c:511-526).
+#
+# The port's mob parser read one line up to the tilde, so 19708 listed as its
+# first line only, and "leaf upon the binding." went into its detailed
+# description. Zone 197 loads it (lib/world/zon/197.zon:39); as with 9918, the
+# scenario spawns one into zone 80's reset, where the probe's room is.
+# An explicit spawn stays active under quiet-mobs, and 19708 is aggressive
+# (MOB_AGGRESSIVE, src/mobact.c:199-207), so the fixture clears that flag. Its
+# one affect is infravision, which prints nothing in a room look.
+# depth-case: look.mobile-long-description-two-lines
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 19708 1 8125 80
+clear-mob-flag 19708 AGGRESSIVE
+
+[setup:oracle]
+Booklooker
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Booklooker
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8125
+
+[probe]
+look

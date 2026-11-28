@@ -98,7 +98,7 @@ func (r *ObservationResult) literal(ch combat.Combatant, text string) {
 // (src/act.informative.c:805-811), an extra description (:1035, :1043, :1052,
 // :1063) or an exit's description (:858). send_to_char writes the stored
 // string as it is (src/comm.c:2335-2339), so C's bytes are its stored form
-// (cStoredForm). The framed literal line is used only where it is those bytes
+// (CStoredForm). The framed literal line is used only where it is those bytes
 // (framedWorldText).
 //
 // Any other string goes to the descriptor untouched: as it is stored when C's
@@ -106,7 +106,7 @@ func (r *ObservationResult) literal(ch combat.Combatant, text string) {
 // open for whatever it wrote next (a description whose last line carries the
 // tilde, src/db.c:2705-2710).
 func (r *ObservationResult) worldText(ch combat.Combatant, text string) {
-	body := cStoredForm(text)
+	body := CStoredForm(text)
 	if line, ok := framedWorldText(body); ok {
 		r.literal(ch, line)
 		return
@@ -382,9 +382,7 @@ func (w *World) observeRoom(ch combat.Combatant, room *parser.Room, ignoreBrief,
 		result.literal(ch, line)
 	}
 	result.bare(ch, yellow)
-	for _, line := range w.roomCharacterLines(ch, room, &view) {
-		result.literal(ch, line)
-	}
+	w.appendRoomCharacters(&result, ch, room, &view)
 	result.bare(ch, normal)
 	return result
 }
@@ -550,8 +548,10 @@ func listsHiddenBody(viewer combat.Combatant, body interface{}) bool {
 	return invis <= 0 || realLevel(viewer, nil) >= invis
 }
 
-func (w *World) roomCharacterLines(ch combat.Combatant, room *parser.Room, view *RoomView) []string {
-	var lines []string
+// appendRoomCharacters is list_char_to_char (src/act.informative.c:630-653):
+// each body's presence line (list_one_char, :494-626) and the act() lines
+// that follow it.
+func (w *World) appendRoomCharacters(result *ObservationResult, ch combat.Combatant, room *parser.Room, view *RoomView) {
 	for _, person := range w.COrderedRoomPeople(room.VNum) {
 		switch body := person.(type) {
 		case *MobInstance:
@@ -568,17 +568,30 @@ func (w *World) roomCharacterLines(ch combat.Combatant, room *parser.Room, view 
 			hidden := body.IsAffected(affHide)
 			if (!canSee(observationBodyActor(ch), body) || hidden) && !listsHiddenBody(ch, body) {
 				if hidden && observationBodyAffected(ch, affSenseLife) {
-					lines = append(lines, "You sense a hidden presence in the room.")
+					result.literal(ch, "You sense a hidden presence in the room.")
+				}
+				continue
+			}
+			// A mobile at its default position is one send_to_char of its long
+			// description (src/act.informative.c:511-526). C neither
+			// capitalizes it nor ends its line itself; 9918's begins "a cloven
+			// footed". Every other presence line is built and given one CRLF
+			// (src/act.informative.c:546-612).
+			if defaultPosition := mobAtDefaultPosition(body); defaultPosition {
+				line := mobDefaultPositionLine(body, ch)
+				result.worldText(ch, line)
+				view.Mobs = append(view.Mobs, normalizeObservationText(line))
+				for _, aura := range presenceAuras(body, true) {
+					result.literal(ch, aura)
 				}
 				continue
 			}
 			line := mobPresenceLine(body, ch)
-			if line == "" {
-				continue
-			}
-			lines = append(lines, line)
-			lines = append(lines, presenceAuras(body, body.Proto() != nil && body.Proto().LongDesc != "" && body.GetPosition() == body.Proto().DefaultPos)...)
+			result.literal(ch, line)
 			view.Mobs = append(view.Mobs, line)
+			for _, aura := range presenceAuras(body, false) {
+				result.literal(ch, aura)
+			}
 		case *Player:
 			if body == nil || combat.Combatant(body) == ch {
 				continue
@@ -586,17 +599,17 @@ func (w *World) roomCharacterLines(ch combat.Combatant, room *parser.Room, view 
 			hidden := body.IsAffected(affHide)
 			if (!canSee(observationBodyActor(ch), body) || hidden) && !listsHiddenBody(ch, body) {
 				if hidden && observationBodyAffected(ch, affSenseLife) {
-					lines = append(lines, "You sense a hidden presence in the room.")
+					result.literal(ch, "You sense a hidden presence in the room.")
 				}
 				continue
 			}
-			line := w.playerPresenceLine(body, ch)
-			lines = append(lines, line)
-			lines = append(lines, presenceAuras(body, false)...)
+			result.literal(ch, w.playerPresenceLine(body, ch))
+			for _, aura := range presenceAuras(body, false) {
+				result.literal(ch, aura)
+			}
 			view.Players = append(view.Players, body.GetName())
 		}
 	}
-	return lines
 }
 
 // DoLookTarget resolves room features and nearby objects in the authoritative
@@ -1430,24 +1443,37 @@ func (w *World) playerPresenceLine(player *Player, viewer combat.Combatant) stri
 	return buf
 }
 
-func mobPresenceLine(mob *MobInstance, viewer combat.Combatant) string {
-	if mob.Proto() != nil && mob.Proto().LongDesc != "" && mob.GetPosition() == mob.Proto().DefaultPos {
-		// list_one_char's default-position branch (act.informative.c:511-526).
-		prefix := ""
-		if mob.IsAffected(affInvisible) {
-			prefix = "*"
-		}
-		if observationBodyAffected(viewer, affDetectAlign) {
-			switch align := mob.GetAlignment(); {
-			case align <= -350:
-				prefix += "(Red Aura) "
-			case align >= 350:
-				prefix += "(Blue Aura) "
-			}
-		}
-		return prefix + normalizeObservationText(mob.Proto().LongDesc)
+// mobAtDefaultPosition reports the branch list_one_char takes for a mobile:
+// IS_NPC(i) && i->player.long_descr && GET_POS(i) == GET_DEFAULT_POS(i)
+// (src/act.informative.c:511).
+func mobAtDefaultPosition(mob *MobInstance) bool {
+	return mob.Proto() != nil && mob.Proto().LongDesc != "" && mob.GetPosition() == mob.Proto().DefaultPos
+}
+
+// mobDefaultPositionLine is list_one_char's default-position branch
+// (src/act.informative.c:511-526): the long description as it is stored,
+// behind the invisible marker and the alignment aura. It is what C hands
+// send_to_char, with no capital and no line ending of its own.
+func mobDefaultPositionLine(mob *MobInstance, viewer combat.Combatant) string {
+	prefix := ""
+	if mob.IsAffected(affInvisible) {
+		prefix = "*"
 	}
-	// The general branch (act.informative.c:546-611): CAP(short_descr).
+	if observationBodyAffected(viewer, affDetectAlign) {
+		switch align := mob.GetAlignment(); {
+		case align <= -350:
+			prefix += "(Red Aura) "
+		case align >= 350:
+			prefix += "(Blue Aura) "
+		}
+	}
+	return prefix + mob.Proto().LongDesc
+}
+
+// mobPresenceLine is list_one_char's general branch (act.informative.c:546-612)
+// for a mobile: CAP(short_descr), with the one CRLF that branch appends (:611)
+// supplied by the framed line.
+func mobPresenceLine(mob *MobInstance, viewer combat.Combatant) string {
 	buf := capitalize(mob.GetShortDesc()) + presenceTags(mob)
 	if mob.GetPosition() == posFighting {
 		buf += fightingPresence(mob.GetFightingBody(), viewer)
@@ -1619,13 +1645,13 @@ func writeRoomDescription(result *ObservationResult, ch combat.Combatant, room *
 // longer word too), taking in the character before the match and the
 // whitespace after it.
 //
-// The line breaks are C's (cStoredForm): fread_string keeps every whole line
+// The line breaks are C's (CStoredForm): fread_string keeps every whole line
 // of the world file as CRLF, where the parser keeps LF. C's scan for the
 // keyword's trailing whitespace stops at the CR, so when the keyword is the
 // description's last word the colour reset lands between that CR and the LF
 // (src/act.informative.c:2789-2796).
 func doDescription(description string, extras []parser.ExtraDesc, color bool) string {
-	description = cStoredForm(description)
+	description = CStoredForm(description)
 	var keywords []string
 	for _, ed := range extras {
 		keywords = append(keywords, strings.Fields(ed.Keywords)...)
@@ -1669,10 +1695,13 @@ func directionIndex(name string) int {
 	return -1
 }
 
-// cStoredForm is a world string as C's fread_string stored it. The parser keeps
-// each line break as LF; fread_string keeps it as CRLF (src/db.c:2705-2717).
-// Nothing else moves, so a lone CR inside a line stays the byte it was.
-func cStoredForm(text string) string {
+// CStoredForm is a world string as C stored it. The parser keeps each line
+// break as LF; fread_string keeps it as CRLF (src/db.c:2705-2717), as do the
+// port's own writers of a mobile's long description. Nothing else moves, so a
+// lone CR inside a line stays the byte it was. Exported for the callers that
+// print a stored string as C's send_to_char wrote it: do_stat_character's
+// "L-Des: " (src/act.wizard.c:733-734) and the medit menu (src/medit.c:633).
+func CStoredForm(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
 }
 

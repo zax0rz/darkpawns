@@ -322,36 +322,148 @@ func TestLookAtMobileKeepsDescriptionTrailingBlankLines(t *testing.T) {
 
 // list_one_char writes a mobile that stands at its default position with one
 // send_to_char of its long description (src/act.informative.c:511-526): no
-// capital, and the line breaks as fread_string stored them. Every shipped long
-// description ends in CRLF (src/db.c:1299, :2711-2716). The port's mob parser
-// reads the long description as one line up to the tilde and keeps no line
-// break (pkg/parser/mob.go:234-239), so the framed line is what ends it, and
-// the act() line after it starts a line of its own
-// (src/act.informative.c:536-537). worldText there left the line open and
-// joined them: 67 red scenarios in glm-world-text-targeted-1. Until the parser
-// keeps fread_string's string this site stays framed, and 9918's "a cloven
-// footed goat-like demon wanders around here." (lib/world/mob/99.mob:249) is
-// printed capitalized.
-func TestShippedMobLongDescriptionIsStoredWithoutItsLineBreak(t *testing.T) {
-	mobs, err := parser.ParseMobFile(filepath.Join(shippedLibWorld(t), "mob", "163.mob"))
-	if err != nil {
-		t.Fatalf("ParseMobFile(163.mob): %v", err)
+// capital, and the line breaks as the string is stored. The act() line after
+// it starts a line of its own (src/act.informative.c:528-543).
+func TestRoomLookMobileLongDescriptionIsWrittenAsCSendsIt(t *testing.T) {
+	cases := []struct {
+		name        string
+		long        string
+		sanctuary   bool
+		framed      bool // the framed line is C's bytes as well
+		want        string
+		wantLiteral string
+	}{
+		{
+			name:        "first letter lowercase",
+			long:        "a cloven footed goat-like demon wanders around here.\n",
+			want:        "a cloven footed goat-like demon wanders around here.\r\n",
+			wantLiteral: "a cloven footed goat-like demon wanders around here.\r\n",
+		},
+		{
+			name:        "trailing blank line",
+			long:        "A frog sits here.\n\n",
+			want:        "A frog sits here.\r\n\r\n",
+			wantLiteral: "A frog sits here.\r\n\r\n",
+		},
+		{
+			// C's next write continues the description's last line.
+			name:        "last line carries the tilde, then an act() line",
+			long:        "A frog sits here.",
+			sanctuary:   true,
+			want:        "A frog sits here....it glows with a bright light!\r\n",
+			wantLiteral: "A frog sits here.",
+		},
+		{
+			name:   "one line ending",
+			long:   "A frog sits here.\n",
+			framed: true,
+			want:   "A frog sits here.\r\n",
+		},
 	}
-	w, ch := newWorldTextWorld(t, &parser.World{
-		Rooms: []parser.Room{{VNum: 1001, Name: "Barracks"}},
-		Mobs:  mobs,
-	})
-	const long = "A grey outfitted guard trainee is here."
-	trainee, err := w.SpawnMob(16303, 1001)
-	if err != nil {
-		t.Fatalf("SpawnMob: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, ch := newWorldTextWorld(t, &parser.World{
+				Rooms: []parser.Room{{VNum: 1001, Name: "Pond"}},
+				Mobs: []parser.Mob{{
+					VNum: 9001, Keywords: "frog", ShortDesc: "a frog", LongDesc: tc.long,
+					Position: posStanding, DefaultPos: posStanding,
+				}},
+			})
+			mob, err := w.SpawnMob(9001, 1001)
+			if err != nil {
+				t.Fatalf("SpawnMob: %v", err)
+			}
+			if tc.sanctuary {
+				mob.SetAffected(affSanctuary)
+			}
+			checkWorldText(t, w, w.DoLookRoomAt(ch, 1001, true), "Pond\r\n"+tc.want, tc.wantLiteral)
+		})
 	}
-	if got := trainee.Proto().LongDesc; got != long {
-		t.Fatalf("parser stored %q, want the line without fread_string's CRLF %q", got, long)
+}
+
+// The shipped mob files, read by the shipped parser. parse_mobile reads the
+// long description with fread_string (src/db.c:1299), which keeps each line's
+// break until the line that carries the tilde (src/db.c:2705-2717): every
+// shipped long description ends with its break before a standalone '~', and
+// 19708's and 19712's run to two lines (lib/world/mob/197.mob:110-111,
+// :164-165). The parser used to keep one line and no break, folding the second
+// line of those two into the detailed description. 9918's begins in lowercase
+// (lib/world/mob/99.mob:249).
+func TestShippedMobLongDescriptionsReachTheLookAsStored(t *testing.T) {
+	var mobs []parser.Mob
+	for _, name := range []string{"99.mob", "163.mob", "197.mob"} {
+		parsed, err := parser.ParseMobFile(filepath.Join(shippedLibWorld(t), "mob", name))
+		if err != nil {
+			t.Fatalf("ParseMobFile(%s): %v", name, err)
+		}
+		mobs = append(mobs, parsed...)
 	}
-	trainee.SetAffected(affBlind)
-	checkWorldText(t, w, w.DoLookRoomAt(ch, 1001, true),
-		"Barracks\r\n"+long+"\r\n...he is groping around blindly!\r\n", "")
+	cases := []struct {
+		name     string
+		vnum     int
+		long     string // as the parser stores it: LF where fread_string has CRLF
+		detailed string
+		aura     string // the act() lines after it, src/act.informative.c:528-543
+		framed   bool   // the framed line is C's bytes as well
+	}{
+		{
+			name:     "ends with its line break",
+			vnum:     16303,
+			long:     "A grey outfitted guard trainee is here.\n",
+			detailed: "Dressed in a simple grey jumpsuit, this trainee looks a little confused as\nto what he's suppose to be doing.\n",
+			framed:   true,
+		},
+		{
+			name: "begins in lowercase",
+			vnum: 9918,
+			long: "a cloven footed goat-like demon wanders around here.\n",
+			detailed: "This creature has the head and legs of a goat and the torso and arms of a\n" +
+				"human.  It is covered in a coarse fur, growing especially thick at the legs and\n" +
+				"shoulders, and it has a tangled beard.  Its legs feature two knees apiece, the\n" +
+				"lower set of which bend backward just above its hooves.\n",
+		},
+		{
+			name:     "two lines",
+			vnum:     19708,
+			long:     "On a small pedestal sits an old book with arcane symbols written in gold\nleaf upon the binding.\n",
+			detailed: "The book is quite old, and you wonder what wisdom is contained therein.\n",
+			framed:   true,
+		},
+		{
+			// 19712 has AFF_SANCTUARY (lib/world/mob/197.mob:170).
+			name: "two lines, then the sanctuary line",
+			vnum: 19712,
+			long: "Old King Seilon glares at you.  You have invaded his space and trespassed where\nyou should not have.  He looks kind of pissed.\n",
+			detailed: "King Seilon is an OLD man, you wonder how he's managed to live this long!  Even\n" +
+				"though he's so old, however, he looks tougher than shoe leather.\n",
+			aura:   "...he glows with a bright light!\r\n",
+			framed: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, ch := newWorldTextWorld(t, &parser.World{
+				Rooms: []parser.Room{{VNum: 1001, Name: "Hall"}},
+				Mobs:  mobs,
+			})
+			mob, err := w.SpawnMob(tc.vnum, 1001)
+			if err != nil {
+				t.Fatalf("SpawnMob(%d): %v", tc.vnum, err)
+			}
+			if got := mob.Proto().LongDesc; got != tc.long {
+				t.Fatalf("parser stored the long description %q, want fread_string's string with LF breaks %q", got, tc.long)
+			}
+			if got := mob.Proto().DetailedDesc; got != tc.detailed {
+				t.Fatalf("parser stored the detailed description %q, want %q", got, tc.detailed)
+			}
+			want := strings.ReplaceAll(tc.long, "\n", "\r\n") + tc.aura
+			wantLiteral := ""
+			if !tc.framed {
+				wantLiteral = strings.ReplaceAll(tc.long, "\n", "\r\n")
+			}
+			checkWorldText(t, w, w.DoLookRoomAt(ch, 1001, true), "Hall\r\n"+want, wantLiteral)
+		})
+	}
 }
 
 // do_switch moves the wizard's descriptor to the mobile body
