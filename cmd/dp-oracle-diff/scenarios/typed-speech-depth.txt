@@ -1,0 +1,82 @@
+# End-to-end follow-on for PF-193 (the spaces a player typed): the say
+# family, channel variants, and text-setting commands echo their argument
+# verbatim in C. Each probe prints its punctuation variants; the witness
+# (typed-space-depth) leaves clerk, hcontrol and runSpecials paper trails
+# for the specials' gate, this covers the speech commands with peers.
+
+[fixture]
+empty-players
+quiet-mobs
+
+[setup:oracle]
+SpeechHero
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+SpeechHero
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:peer]
+SpeechPeer
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:peer]
+SpeechPeer
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 19658
+teleport SpeechPeer 19658
+
+[probe]
+newbie one  two   three
+tell SpeechPeer aliased  text
+reply returned  text
+whisper SpeechPeer quiet  words
+ask SpeechPeer every   one
+think hmm  hm
+echo / believe  that
+title The   Wanderer<SP><SP>
+display off<SP>
+alias l1 say welcome  back
+l1

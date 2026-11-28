@@ -1423,7 +1423,8 @@ func (s *Session) prependAliasedInputs(commands []string) {
 	inputs := make([]queuedInput, 0, len(commands)+len(s.inputQueue))
 	for _, command := range commands {
 		cmd, args := splitCommandInput(command)
-		inputs = append(inputs, queuedInput{cmd: cmd, args: args, aliased: true})
+		// The queued line keeps its typed spacing (PF-193).
+		inputs = append(inputs, queuedInput{cmd: cmd, args: args, rawArgs: CommandArgumentText(command), aliased: true})
 	}
 	inputs = append(inputs, s.inputQueue...)
 	s.inputQueue = inputs

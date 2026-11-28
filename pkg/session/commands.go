@@ -1039,6 +1039,9 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 						return nil
 					}
 					nextCmd, nextArgs := splitCommandInput(command)
+					// C's alias machinery preserves the replacement's spacing
+					// (PF-193): threaded as the raw remainder.
+					nextRawArgs := CommandArgumentText(command)
 					// C's perform_complex_alias pushes the expansion onto the
 					// descriptor input queue, so a later command is consumed by
 					// an editor an earlier one opened (comm.c:614-627). An
@@ -1049,7 +1052,7 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 						}
 						continue
 					}
-					if err := executeCommandRaw(s, nextCmd, nextArgs, false, ""); err != nil {
+					if err := executeCommandRaw(s, nextCmd, nextArgs, false, nextRawArgs); err != nil {
 						return err
 					}
 					// C processes the queued entries one per game-loop pass and
@@ -1063,7 +1066,9 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 				return nil
 			}
 			cmdStr, args = splitCommandInput(expanded[0])
-			rawArgs = ""
+			// The alias replay must see the replacement text as typed
+			// (PF-193), not the tokens it re-split into.
+			rawArgs = CommandArgumentText(expanded[0])
 			cmd = strings.ToLower(cmdStr)
 		}
 	}
