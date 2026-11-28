@@ -71,6 +71,7 @@ teleport SpeechPeer 19658
 [probe]
 newbie one  two   three
 tell SpeechPeer aliased  text
+send:peer tell SpeechHero ping
 reply returned  text
 whisper SpeechPeer quiet  words
 ask SpeechPeer every   one
