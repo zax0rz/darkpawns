@@ -160,7 +160,7 @@ func ParseMobFile(path string) ([]Mob, error) {
 	defer errlog.Close(file, "parse mob file", "path", path)
 
 	var mobs []Mob
-	lb := &lineBuffer{scanner: bufio.NewScanner(file)}
+	lb := &lineBuffer{scanner: newWorldScanner(file)}
 
 	for lb.Scan() {
 		line := strings.TrimSpace(lb.Text())
@@ -212,20 +212,21 @@ func readMobTildeLine(line string) string {
 }
 
 // readMobTildeString mirrors C's fread_string for a field that may span lines
-// (src/db.c:2690-2744): a line without a '~' keeps its line break, LF here and
-// CRLF in C, and the line that carries a '~' ends the string where the tilde
-// stands. The rest of that line is dropped, as fgets drops it.
+// (src/db.c:2690-2744): a line without a '~' keeps its line break (tildeLineBreak),
+// and the line that carries a '~' ends the string where the tilde stands. The
+// rest of that line is dropped, as fgets drops it.
 func readMobTildeString(lb *lineBuffer) string {
-	var lines []string
+	var text strings.Builder
 	for lb.Scan() {
 		line := lb.Text()
-		if idx := strings.IndexByte(line, '~'); idx >= 0 {
-			lines = append(lines, line[:idx])
+		if before, _, ok := strings.Cut(line, "~"); ok {
+			text.WriteString(before)
 			break
 		}
-		lines = append(lines, line)
+		text.WriteString(line)
+		text.WriteString(tildeLineBreak(line))
 	}
-	return strings.Join(lines, "\n")
+	return text.String()
 }
 
 func parseMob(lb *lineBuffer, vnum int) (Mob, string, error) {

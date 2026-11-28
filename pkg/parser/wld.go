@@ -118,7 +118,7 @@ func ParseWldFile(path string) ([]Room, error) {
 	defer errlog.Close(file, "parse world file", "path", path)
 
 	var rooms []Room
-	scanner := bufio.NewScanner(file)
+	scanner := newWorldScanner(file)
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -157,20 +157,24 @@ func ParseWldFile(path string) ([]Room, error) {
 	return rooms, nil
 }
 
-// readTildeString reads a ~-terminated string that may span multiple lines.
+// readTildeString reads a ~-terminated string that may span multiple lines,
+// as C's fread_string does (src/db.c:2690-2744): the first '~' ends the string
+// where it stands and the rest of that line is dropped, and every line before
+// it keeps its line break.
+//
+// World descriptions intentionally use leading spaces for first-line
+// indentation. C's fread_string preserves them; trimming each line made the Go
+// observation renderer incapable of reproducing room text.
 func readTildeString(scanner *bufio.Scanner) (string, error) {
-	var parts []string
+	var text strings.Builder
 	for scanner.Scan() {
-		// World descriptions intentionally use leading spaces for first-line
-		// indentation. C's fread_string preserves them; trimming each line made
-		// the Go observation renderer incapable of reproducing room text.
-		line := strings.TrimSuffix(scanner.Text(), "\r")
-		terminatorCandidate := strings.TrimRight(line, " \t")
-		if before, ok := strings.CutSuffix(terminatorCandidate, "~"); ok {
-			parts = append(parts, before)
-			return strings.Join(parts, "\n"), nil
+		line := scanner.Text()
+		if before, _, ok := strings.Cut(line, "~"); ok {
+			text.WriteString(before)
+			return text.String(), nil
 		}
-		parts = append(parts, line)
+		text.WriteString(line)
+		text.WriteString(tildeLineBreak(line))
 	}
 	return "", fmt.Errorf("unexpected EOF while reading ~-terminated string")
 }

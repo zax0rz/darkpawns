@@ -396,6 +396,10 @@ src/db.c:fread_string	pkg/game/look.go	doDescription	split
 src/db.c:fread_string	pkg/game/look.go	(ObservationResult).worldText	split
 src/db.c:fread_string	pkg/game/look.go	CStoredForm	split
 src/db.c:fread_string	pkg/parser/mob.go	readMobTildeString	split
+src/db.c:fread_string	pkg/game/look.go	(ObservationResult).stored	split
+src/db.c:fread_string	pkg/parser/obj.go	readObjTildeString	split
+src/db.c:fread_string	pkg/parser/wld.go	readTildeString	split
+src/db.c:fread_string	pkg/parser/world_scanner.go	newWorldScanner	split
 src/db.c:get_one_line	pkg/game/help.go	getOneLine	primary
 src/db.c:index_boot	pkg/game/help.go	(World).ReloadHelpTable	primary
 src/db.c:index_boot	pkg/game/help.go	LoadHelpFiles	split

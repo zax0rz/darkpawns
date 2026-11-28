@@ -167,6 +167,32 @@ func (r *ObservationResult) verbatim(ch combat.Combatant, text string) {
 	})
 }
 
+// stored queues a world string through the raw path, unless the text frame
+// could not carry it as it is. The frame makes every line break CRLF and
+// otherwise leaves the text alone, except that it turns a lone carriage return
+// into a line break (NormalizeCRLF, pkg/session/terminal.go). fread_string keeps
+// a line that is only a carriage return as CR CRLF (src/db.c:2711-2716): one
+// line break on a terminal, two through the frame. Six shipped detailed
+// descriptions begin with such a line. Those go to the descriptor untouched,
+// in C's spelling.
+func (r *ObservationResult) stored(ch combat.Combatant, text string) {
+	if hasLoneCarriageReturn(text) {
+		r.verbatim(ch, CStoredForm(text))
+		return
+	}
+	r.raw(ch, text)
+}
+
+// hasLoneCarriageReturn reports a CR that is not the first byte of a CRLF.
+func hasLoneCarriageReturn(text string) bool {
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\r' && (i+1 == len(text) || text[i+1] != '\n') {
+			return true
+		}
+	}
+	return false
+}
+
 // raw queues a block sent verbatim via SendMessage — bypassing act(), so it is
 // neither capitalized nor $-substituted. Mirrors C send_to_char for list output
 // (inventory / look-in container). Ordering is preserved with other messages.
@@ -687,10 +713,10 @@ func (w *World) DoLookTarget(ch combat.Combatant, arg string) ObservationResult 
 // Returns true when the line was merged and the caller must not emit it again.
 func appendLookedDescription(result *ObservationResult, ch combat.Combatant, description string, nextLine func() string) bool {
 	if descriptionEndsLine(description) {
-		result.raw(ch, description)
+		result.stored(ch, description)
 		return false
 	}
-	result.raw(ch, description+nextLine()+"\r\n")
+	result.stored(ch, description+nextLine()+"\r\n")
 	return true
 }
 
@@ -892,10 +918,15 @@ func (w *World) DoLookDirection(ch combat.Combatant, direction int) ObservationR
 	}
 	secret := strings.Contains(exit.Keywords, "secret")
 	revealSecret := roomHasFlagBit(room.Flags, 20)
-	if exit.ExitInfo&parser.ExitClosed != 0 && exit.Keywords != "" && (revealSecret || !secret) {
-		result.literal(ch, fmt.Sprintf("The %s is closed.", CFName(exit.Keywords)))
-	} else if exit.ExitInfo&parser.ExitClosed == 0 && exit.Keywords != "" && (revealSecret || !secret) {
-		result.literal(ch, fmt.Sprintf("The %s is open.", CFName(exit.Keywords)))
+	// look_in_direction sends a keyworded exit's state with one send_to_char,
+	// ended "\n\r" (src/act.informative.c:866-869, :877-880). The open line is
+	// for a door only: C asks for EX_ISDOOR there (:872). Sixteen shipped
+	// exits carry a keyword and no door, and listed as open.
+	switch {
+	case exit.ExitInfo&parser.ExitClosed != 0 && exit.Keywords != "" && (revealSecret || !secret):
+		result.bare(ch, fmt.Sprintf("The %s is closed.\n\r", CFName(exit.Keywords)))
+	case exit.ExitInfo&parser.ExitIsDoor != 0 && exit.ExitInfo&parser.ExitClosed == 0 && exit.Keywords != "" && (revealSecret || !secret):
+		result.bare(ch, fmt.Sprintf("The %s is open.\n\r", CFName(exit.Keywords)))
 	}
 	if secret && !revealSecret {
 		// C sends this one with an explicit \n\r, not the module's usual

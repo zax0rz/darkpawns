@@ -304,8 +304,10 @@ func (s *Session) meditShowMenuLocked() {
 		grn, nrm, yel, mob.Keywords)
 	fmt.Fprintf(&sb, "%s3%s) S-Desc: %s%s\r\n", grn, nrm, yel, mob.ShortDesc)
 	// medit_disp_menu prints GET_LDESC(mob) as stored (src/medit.c:633); its own
-	// line break, which fread_string and the editor keep, ends the line.
-	fmt.Fprintf(&sb, "%s4%s) L-Desc:-\r\n%s%s", grn, nrm, yel, game.CStoredForm(mob.LongDesc))
+	// line break, which fread_string and the editor keep, ends the line. The
+	// menu goes out as one text frame, so the field takes the editors' CRLF
+	// spelling (editorCRLF), like the detailed description after it.
+	fmt.Fprintf(&sb, "%s4%s) L-Desc:-\r\n%s%s", grn, nrm, yel, editorCRLF(mob.LongDesc))
 	fmt.Fprintf(&sb, "%s5%s) D-Desc:-\r\n%s%s", grn, nrm, yel, mob.DetailedDesc)
 	fmt.Fprintf(&sb, "%s6%s) Level:       [%s%4d%s],  %s7%s) Alignment:    [%s%4d%s]\r\n",
 		grn, nrm, cyn, mob.Level, nrm,

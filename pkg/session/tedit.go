@@ -486,6 +486,10 @@ func (s *Session) commitTextEditBufferLocked() {
 }
 
 func editorCRLF(text string) string {
+	// A line C stores as CR CRLF, a line that is only a carriage return
+	// (src/db.c:2711-2716), is the one line break it always showed as in the
+	// editors. The parser keeps its CR now; unfolded, it would be two.
+	text = strings.ReplaceAll(text, "\r\r\n", "\r\n")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\n\r", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")

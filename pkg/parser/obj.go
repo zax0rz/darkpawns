@@ -2,7 +2,6 @@
 package parser
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -103,7 +102,7 @@ func ParseObjFile(path string) ([]Obj, error) {
 	defer errlog.Close(file, "parse object file", "path", path)
 
 	var objs []Obj
-	lb := &lineBuffer{scanner: bufio.NewScanner(file)}
+	lb := &lineBuffer{scanner: newWorldScanner(file)}
 
 	for lb.Scan() {
 		line := strings.TrimSpace(lb.Text())
@@ -246,19 +245,21 @@ func parseObj(lb *lineBuffer, vnum int) (Obj, string, error) {
 			if lb.Scan() {
 				ed.Keywords = strings.TrimSuffix(lb.Text(), "~")
 			}
-			var descLines []string
+			// fread_string's rule again (src/db.c:2690-2744), in the LF spelling
+			// the room reader uses (readTildeString, wld.go).
+			var descText strings.Builder
 			for lb.Scan() {
 				descLine := lb.Text()
-				trimmed := strings.TrimRight(descLine, " \t")
-				if before, ok := strings.CutSuffix(trimmed, "~"); ok {
-					descLines = append(descLines, before)
+				if before, _, ok := strings.Cut(descLine, "~"); ok {
+					descText.WriteString(before)
 					break
 				}
-				descLines = append(descLines, descLine)
+				descText.WriteString(descLine)
+				descText.WriteString(tildeLineBreak(descLine))
 			}
 			// C's fread_string turns an empty tilde field into a NULL pointer
 			// (src/db.c:2736-2740); NewLoadedExtraDesc carries that presence.
-			ed = NewLoadedExtraDesc(ed.Keywords, strings.Join(descLines, "\n"))
+			ed = NewLoadedExtraDesc(ed.Keywords, descText.String())
 			obj.ExtraDescs = append(obj.ExtraDescs, ed)
 		}
 
@@ -300,12 +301,14 @@ func parseObj(lb *lineBuffer, vnum int) (Obj, string, error) {
 	return obj, nextLine, nil
 }
 
-// readObjTildeString mirrors C's fread_string: source newlines before the
-// terminating line become CRLF, while text after the first '~' is ignored.
+// readObjTildeString mirrors C's fread_string (src/db.c:2690-2744): source
+// newlines before the terminating line become CRLF, which is C's own storage,
+// while text after the first '~' is ignored. A line that is only a carriage
+// return is stored as CR CRLF, as fread_string keeps it (src/db.c:2711-2716).
 func readObjTildeString(lb *lineBuffer) (string, error) {
 	var result strings.Builder
 	for lb.Scan() {
-		line := strings.TrimSuffix(lb.Text(), "\r")
+		line := lb.Text()
 		if before, _, ok := strings.Cut(line, "~"); ok {
 			result.WriteString(before)
 			return result.String(), nil

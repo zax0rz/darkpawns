@@ -683,8 +683,12 @@ func (s *Session) sendStatRoom() {
 	}
 	s.Send(fmt.Sprintf("SpecProc: %s, Flags: %s\r\n", roomSpec, wizardRoomFlags(room.Flags)))
 	s.Send("Description:\r\n")
+	// do_stat_room sends the description with one send_to_char
+	// (src/act.wizard.c:437-438): as stored, so its own line breaks are the
+	// ones that reach the descriptor, and a description whose last line carries
+	// no break leaves the line open for what follows.
 	if room.Description != "" {
-		s.Send(strings.ReplaceAll(room.Description, "\n", "\r\n"))
+		s.sendLiteralText(game.CStoredForm(room.Description))
 	} else {
 		s.Send("  None.\r\n")
 	}
@@ -741,8 +745,9 @@ func (s *Session) sendStatRoom() {
 		s.sendLiteralText(fmt.Sprintf("Exit %s:  To: [%s], Key: [%5d], Keywrd: %s, Type: %s\r\n ",
 			colorWrap(fmt.Sprintf("%-5s", direction), ansiCyan, normal), target,
 			exit.Key, wizardExitKeyword(exit.Keywords), exitBits))
+		// The exit's description follows the same way (src/act.wizard.c:504-508).
 		if exit.Description != "" {
-			s.Send(strings.ReplaceAll(exit.Description, "\n", "\r\n"))
+			s.sendLiteralText(game.CStoredForm(exit.Description))
 		} else {
 			s.Send("  No exit description.\r\n")
 		}
