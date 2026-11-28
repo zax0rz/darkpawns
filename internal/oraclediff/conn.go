@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,40 @@ type Conn interface {
 	Send(line string) error
 	ReadUntilQuiescent(d time.Duration) (string, error)
 	Close() error
+}
+
+// connUnwrapper unwraps decorator connections (ReloginConn, RestartConn,
+// CrashConn) to reach transport-specific state on the active inner connection.
+type connUnwrapper interface {
+	UnderlyingConn() Conn
+}
+
+func unwrapConn(c Conn) Conn {
+	for c != nil {
+		u, ok := c.(connUnwrapper)
+		if !ok {
+			return c
+		}
+		next := u.UnderlyingConn()
+		if next == nil || next == c {
+			return c
+		}
+		c = next
+	}
+	return nil
+}
+
+// CommandPromptReporter reports whether a connection's most recent read ended
+// at an in-game command prompt ("> ").
+type CommandPromptReporter interface {
+	AtCommandPrompt() bool
+}
+
+func connAtCommandPrompt(c Conn) bool {
+	if r, ok := unwrapConn(c).(CommandPromptReporter); ok {
+		return r.AtCommandPrompt()
+	}
+	return false
 }
 
 // CloseReporter is implemented by transports that can report whether the
@@ -51,11 +87,15 @@ type TCPConn struct {
 	closed           bool
 	firstByteWait    time.Duration
 	awaitingResponse bool
+	atCommandPrompt  bool
 }
 
 func NewTCPConn(conn net.Conn) *TCPConn {
 	return &TCPConn{conn: conn, reader: bufio.NewReader(conn)}
 }
+
+// AtCommandPrompt reports whether the previous read ended at a playing "> " prompt.
+func (c *TCPConn) AtCommandPrompt() bool { return c.atCommandPrompt }
 
 // FirstByteWaiter is implemented by transports that separate first-response
 // latency from trailing quiescence.
@@ -87,11 +127,29 @@ type PromptWaiter interface {
 	ReadUntilPrompt(quiescence, maxWait time.Duration, suffix string, minCount int) (string, error)
 }
 
+// pulseBarrierPrompt is the internal sentinel suffix used by DrainPulseBarrier
+// and RunPulseWithBarrier to recognize any interactive prompt C's game loop or
+// nanny can emit once all queued DP_CLOCK pulses and the trailing empty-line
+// barrier have been processed:
+//   - "> "                 CON_PLAYING prompt (src/comm.c:1156, 1265)
+//   - "] "                 d->str string editor prompt (src/comm.c:1105)
+//   - " ]"                 d->showstr_count pager prompt (src/comm.c:1109-1121)
+//   - "Make your choice: " CON_MENU after death or extraction (src/handler.c:1173-1174, src/config.c:219)
+const pulseBarrierPrompt = "\x00pulse-barrier"
+
 func promptSatisfied(raw, suffix string, minCount int) bool {
 	if suffix == "" || minCount <= 0 {
 		return true
 	}
 	clean := ansiEscape.ReplaceAllString(raw, "")
+	if suffix == pulseBarrierPrompt {
+		for _, candidate := range []string{"> ", "] ", " ]", "Make your choice: "} {
+			if strings.HasSuffix(clean, candidate) {
+				return true
+			}
+		}
+		return false
+	}
 	return strings.HasSuffix(clean, suffix) && strings.Count(clean, suffix) >= minCount
 }
 
@@ -117,12 +175,7 @@ func PulseDrainTimeout(pulses int) time.Duration {
 
 // DrainPulseBarrier proves that an engine has drained every queued DP_CLOCK
 // pulse by sending an empty line ("", recorded in scenarios as "<ENTER>") and
-// waiting for the command prompt "> ". Both engines process the empty line
-// only after all queued pulses have completed synchronously:
-//   - C: game_loop drains dp_seam_take() before dp_command_phase pops t->input
-//     (src/comm.c:1899-1920, 2233).
-//   - Go: HandleClockControl runs GameLoop.PumpPulses(n) synchronously before
-//     the telnet reader goroutine reads the next line.
+// waiting for the barrier prompt.
 //
 // NOTE on C side effects: process_dpclock_control (src/comm.c:1899-1920) only
 // accepts "~dpclock pulse <count>" (1 <= count <= DP_CLOCK_MAX_PENDING) and
@@ -141,57 +194,266 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 	if err := c.Send(""); err != nil {
 		return "", err
 	}
-	out, err := readConnUntilPrompt(c, quiescence, PulseDrainTimeout(pulses), "> ", 1)
+	out, err := readConnUntilPrompt(c, quiescence, PulseDrainTimeout(pulses), pulseBarrierPrompt, 1)
 	if err != nil && errors.Is(err, io.EOF) {
 		return out, nil
 	}
 	return out, err
 }
 
-// RunPulseWithBarrier sends "~dpclock pulse N", waits long enough for any
-// live-world pulse output to arrive on both engines (preventing late Go output
-// from bleeding into the barrier read), and then sends an empty-line ("<ENTER>")
-// barrier and waits for the prompt "> " so both engines are guaranteed to have
-// drained all N queued pulses before returning. When the barrier is sent, it
-// is returned as a second AudienceProbeBlock so callers can compare it and
-// record "<ENTER>" in the scenario to keep lockstep and batch replay identical.
-func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, quietMobs bool) (AudienceProbeBlock, *AudienceProbeBlock, error) {
+// RunPulseWithBarrier executes a "~dpclock pulse N" wait followed by an
+// "<ENTER>" ("") barrier using a single prompt-bounded read:
+//
+//  1. Send "~dpclock pulse N".
+//  2. Wait until the server process has read that control line out of its
+//     socket receive buffer (awaitPulseControlRead). In C's game_loop
+//     (src/comm.c:655, 670, 736, 2188), process_input stops calling read() once
+//     a newline is seen, queues dp_pending_pulses += N, passes an empty
+//     dp_command_phase(0), and runs all N pulses in while(dp_seam_take())
+//     before the next game_loop pass reads "". Without this handoff, "" arriving
+//     in the same read() would be popped by dp_command_phase(0) ahead of the N
+//     pulses.
+//  3. Send "" ("<ENTER>") and read once until the barrier prompt with
+//     PulseDrainTimeout(pulses) as the bound.
+//
+// Reading once after the barrier eliminates both the race where slow live-world
+// pulse output arrived after an intermediate ReadUntilQuiescent deadline and the
+// multi-second first-byte timeout paid on every quiet pulse wait. Both lockstep
+// and batch replay of "~dpclock pulse N" followed by "<ENTER>" call this
+// function, keeping the pulse+barrier output in pulseBlk and returning an empty
+// barrierBlk so recorded step indices align 1-to-1 with the scenario file.
+func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (AudienceProbeBlock, *AudienceProbeBlock, error) {
+	startedAtCmd := connAtCommandPrompt(c)
 	stepLine := pulseControl + strconv.Itoa(pulses)
 	if err := c.Send(stepLine); err != nil {
 		return AudienceProbeBlock{}, nil, fmt.Errorf("send %q: %w", stepLine, err)
 	}
-	if waiter, ok := c.(FirstByteWaiter); ok && !quietMobs && pulses >= 100 {
-		prev := waiter.FirstByteWait()
-		pulseWait := min(time.Duration(pulses)*12*time.Millisecond, 60*time.Second)
-		if pulseWait > prev {
-			waiter.SetFirstByteWait(pulseWait)
-			defer waiter.SetFirstByteWait(prev)
+	drainBound := PulseDrainTimeout(pulses)
+	awaitPulseControlRead(c, min(drainBound, 5*time.Second))
+
+	var out string
+	var barrierSent bool
+	if !connObservedClose(c) {
+		if err := c.Send(""); err != nil {
+			return AudienceProbeBlock{}, nil, fmt.Errorf("send barrier after %q: %w", stepLine, err)
+		}
+		barrierSent = true
+		var readErr error
+		out, readErr = readConnUntilPrompt(c, quiescence, drainBound, pulseBarrierPrompt, 1)
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse barrier after %q: %w\noutput so far:\n%s", stepLine, readErr, out)
+		}
+	} else {
+		var readErr error
+		out, readErr = c.ReadUntilQuiescent(quiescence)
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return AudienceProbeBlock{}, nil, fmt.Errorf("read closed pulse %q: %w\noutput so far:\n%s", stepLine, readErr, out)
 		}
 	}
-	out, err := c.ReadUntilQuiescent(quiescence)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return AudienceProbeBlock{}, nil, fmt.Errorf("read after %q: %w\noutput so far:\n%s", stepLine, err, out)
-	}
+
+	closed := connObservedClose(c)
+	trimmedOut, preBarrierPrompt := trimDuplicateBarrierPrompt(out)
 	pulseBlk := AudienceProbeBlock{
-		Command:  stepLine,
-		Audience: "actor",
-		Output:   out,
-		Closed:   connObservedClose(c),
+		Command:                   stepLine,
+		Audience:                  "actor",
+		Output:                    trimmedOut,
+		Closed:                    closed,
+		PulseBarrier:              barrierSent,
+		StartedAtCommandPrompt:    startedAtCmd,
+		PreBarrierPromptConfirmed: preBarrierPrompt,
 	}
 	var barrierBlk *AudienceProbeBlock
-	if !connObservedClose(c) {
-		bOut, bErr := DrainPulseBarrier(c, pulses, quiescence)
-		if bErr != nil {
-			return AudienceProbeBlock{}, nil, fmt.Errorf("pulse barrier after %q: %w\noutput so far:\n%s", stepLine, bErr, out)
-		}
+	if barrierSent {
 		barrierBlk = &AudienceProbeBlock{
 			Command:  "",
 			Audience: "actor",
-			Output:   bOut,
-			Closed:   connObservedClose(c),
+			Output:   "",
+			Closed:   closed,
 		}
 	}
 	return pulseBlk, barrierBlk, nil
+}
+
+// trimDuplicateBarrierPrompt detects when a pulse+barrier read ends with two
+// consecutive playing prompts ("...P" + "P" where P ends in "> ", e.g. Go's
+// PumpPulsesFrom async prompt followed on the same line by TerminalLine("")'s
+// barrier prompt). It strips the duplicate second prompt so Normalize never sees
+// "<PROMPT> <PROMPT> " on one line, and reports preBarrierConfirmed=true so
+// CompareProbeBlock can still catch a Go regression that omitted the first prompt.
+func trimDuplicateBarrierPrompt(raw string) (trimmed string, preBarrierConfirmed bool) {
+	withoutInfobar := decSaveRestoreCursor.ReplaceAllString(raw, "")
+	clean := ansiEscape.ReplaceAllString(withoutInfobar, "")
+	if !hasRepeatedTrailingCommandPrompt(clean) {
+		return raw, false
+	}
+	// Strip the final prompt (everything after the second-to-last "> " on the
+	// trailing prompt run, keeping any trailing infobar cursor block intact).
+	lastGT := strings.LastIndex(withoutInfobar, "> ")
+	if lastGT <= 0 {
+		return raw, true
+	}
+	prevGT := strings.LastIndex(withoutInfobar[:lastGT], "> ")
+	if prevGT < 0 {
+		return raw, true
+	}
+	cutEnd := prevGT + len("> ")
+	// Preserve an ANSI SGR reset immediately attached to "> " if present.
+	if strings.HasPrefix(withoutInfobar[cutEnd:], "\x1b[0m") {
+		cutEnd += len("\x1b[0m")
+	}
+	return withoutInfobar[:cutEnd], true
+}
+
+// awaitPulseControlRead waits until the server process on the other end of a
+// loopback TCP connection has read the preceding "~dpclock pulse N\r\n" bytes
+// from its kernel receive buffer (client tx_queue == 0 and server rx_queue == 0
+// in /proc/net/tcp{,6}), or until maxWait elapses.
+func awaitPulseControlRead(c Conn, maxWait time.Duration) {
+	inner := unwrapConn(c)
+	if _, isWS := inner.(*WSConn); isWS {
+		time.Sleep(10 * time.Millisecond)
+		return
+	}
+	tc, ok := inner.(*TCPConn)
+	if !ok || tc == nil || tc.conn == nil {
+		return
+	}
+	tcpConn, ok := tc.conn.(*net.TCPConn)
+	if !ok {
+		// Synchronous in-memory net.Pipe connections block Write until Read.
+		return
+	}
+	laddr, lOK := tcpConn.LocalAddr().(*net.TCPAddr)
+	raddr, rOK := tcpConn.RemoteAddr().(*net.TCPAddr)
+	if !lOK || !rOK || !laddr.IP.IsLoopback() || !raddr.IP.IsLoopback() {
+		time.Sleep(120 * time.Millisecond)
+		return
+	}
+
+	deadline := time.Now().Add(maxWait)
+	sleepDur := 500 * time.Microsecond
+	for time.Now().Before(deadline) {
+		drained, supported := loopbackControlDrained(laddr.Port, raddr.Port)
+		if !supported {
+			// Non-Linux fallback: exceed one C OPT_USEC (100ms) select tick.
+			time.Sleep(120 * time.Millisecond)
+			return
+		}
+		if drained {
+			return
+		}
+		time.Sleep(sleepDur)
+		if sleepDur < 2*time.Millisecond {
+			sleepDur *= 2
+		}
+	}
+}
+
+// loopbackControlDrained inspects /proc/net/tcp and /proc/net/tcp6 for the
+// loopback connection clientPort <-> serverPort. It returns (true, true) once
+// the client socket's tx_queue is 0 and the server socket has either closed or
+// drained its rx_queue to 0 (meaning the server's read() copied the control
+// line into userspace). It returns (false, false) when /proc/net/tcp is not
+// available on the host.
+func loopbackControlDrained(clientPort, serverPort int) (drained, supported bool) {
+	var sawTable, sawClient, sawServer bool
+	var clientTx, serverRx int64
+	serverEstablished := false
+
+	for _, table := range []string{"tcp", "tcp6"} {
+		f, err := os.Open(filepath.Join("/proc/net", table)) // #nosec G304 -- fixed procfs paths
+		if err != nil {
+			continue
+		}
+		sawTable = true
+		sc := bufio.NewScanner(f)
+		lineNo := 0
+		for sc.Scan() {
+			lineNo++
+			if lineNo == 1 {
+				continue
+			}
+			fields := strings.Fields(sc.Text())
+			if len(fields) < 5 {
+				continue
+			}
+			lip, lport, lok := parseProcAddr(fields[1])
+			rip, rport, rok := parseProcAddr(fields[2])
+			if !lok || !rok || !isLoopbackProcIP(lip) || !isLoopbackProcIP(rip) {
+				continue
+			}
+			tx, rx, qok := parseProcQueues(fields[4])
+			if !qok {
+				continue
+			}
+			if lport == clientPort && rport == serverPort {
+				sawClient = true
+				clientTx = tx
+			} else if lport == serverPort && rport == clientPort {
+				sawServer = true
+				serverEstablished = fields[3] == "01"
+				serverRx = rx
+			}
+		}
+		_ = f.Close()
+	}
+	if !sawTable {
+		return false, false
+	}
+	if !sawClient {
+		// Connection already torn down.
+		return true, true
+	}
+	if clientTx > 0 {
+		return false, true
+	}
+	if !sawServer || !serverEstablished {
+		return true, true
+	}
+	return serverRx == 0, true
+}
+
+func parseProcAddr(s string) (hexIP string, port int, ok bool) {
+	ipPart, portPart, found := strings.Cut(s, ":")
+	if !found {
+		return "", 0, false
+	}
+	p, err := strconv.ParseInt(portPart, 16, 32)
+	if err != nil {
+		return "", 0, false
+	}
+	return ipPart, int(p), true
+}
+
+func isLoopbackProcIP(hexIP string) bool {
+	switch strings.ToUpper(hexIP) {
+	case "0100007F", // 127.0.0.1 (little-endian IPv4)
+		"7F000001",                         // 127.0.0.1 (big-endian IPv4)
+		"0000000000000000FFFF00000100007F", // ::ffff:127.0.0.1 (little-endian words)
+		"00000000000000000000FFFF7F000001", // ::ffff:127.0.0.1 (big-endian)
+		"00000000000000000000000001000000", // ::1 (little-endian words)
+		"00000000000000000000000000000001": // ::1 (big-endian)
+		return true
+	}
+	// Any 127.0.0.0/8 little-endian ends in "7F".
+	return len(hexIP) == 8 && strings.HasSuffix(strings.ToUpper(hexIP), "7F")
+}
+
+func parseProcQueues(s string) (tx, rx int64, ok bool) {
+	txHex, rxHex, found := strings.Cut(s, ":")
+	if !found {
+		return 0, 0, false
+	}
+	var err error
+	tx, err = strconv.ParseInt(txHex, 16, 64)
+	if err != nil {
+		return 0, 0, false
+	}
+	rx, err = strconv.ParseInt(rxHex, 16, 64)
+	if err != nil {
+		return 0, 0, false
+	}
+	return tx, rx, true
 }
 
 // SetFirstByteWait separates response latency after Send from trailing silence.
@@ -241,6 +503,11 @@ func (c *TCPConn) ReadUntilPrompt(d, maxWait time.Duration, suffix string, minCo
 
 func (c *TCPConn) readLoop(quiescence, maxWait time.Duration, suffix string, minCount int) (string, error) {
 	var out []byte
+	defer func() {
+		if len(out) > 0 {
+			c.atCommandPrompt = strings.HasSuffix(ansiEscape.ReplaceAllString(string(out), ""), "> ")
+		}
+	}()
 	waitDeadline := time.Now().Add(maxWait)
 	for {
 		deadline := waitDeadline
@@ -260,6 +527,7 @@ func (c *TCPConn) readLoop(quiescence, maxWait time.Duration, suffix string, min
 				// The server closed this transport. Remember it so an opted-in
 				// scenario can compare the disconnect itself (CloseMarker).
 				c.closed = true
+				c.atCommandPrompt = false
 				if len(out) > 0 {
 					return string(out), nil
 				}
