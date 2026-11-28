@@ -6,18 +6,32 @@
 # headbutt/parry/bash/berserk fires through the skill's subcmd=1 path — the
 # no-skill refusal prints and the move goes ahead anyway
 # (src/act.offensive.c:427-433, src/new_cmds.c:382-387,2344-2349,2140-2145) —
-# and the typed command is swallowed; on other rolls the command runs. The
-# pre-fix port delegated to the guard instead, handing the mob a free move on
-# the player's command. The mage attacks the guard itself (its ~210 HP
-# outlasts the probe; the mage gets a deep HP pool to outlast the
-# wait-clearing pulses), and 8060's exits are removed so the guard's wall
-# road patrol (lib/world/zon/80.zon:50,52) cannot walk it out of the room.
+# and the typed command is swallowed; on other rolls the command runs.
+#
+# The mage cannot fight the guard itself: damage() carts a PC to the holding
+# cell instead of damaging it when the attacker's spec is take_to_jail or
+# wall_guard_ns (src/fight.c:1368-1402), so `kill cityguard` in 8060 ends the
+# probe before any command is typed. The opponent is the zone's own horse
+# (mob 8021, the stand-in the switched-actor vehicle uses): no special, not
+# aggressive, not wimpy, 43-55 HP, and its 2-5 damage cannot outlast the mage's
+# 5000.
+#
+# Two fixture edits isolate the command arm and nothing else:
+#   * replace-room-exits 8060 none — the guard's wall-road patrol
+#     (lib/world/zon/80.zon:50,52) cannot walk it out of the room.
+#   * clear-mob-flag 8060 HELPER — MOB_HELPER (src/structs.h:259) would make
+#     the guard join any NPC-vs-PC fight it sees on its own PULSE_MOBILE
+#     (src/mobact.c:285-301). Its hit() then reaches damage()'s jail arm and
+#     carts the mage away for a reason E-034 is not about.
+# quiet-mobs keeps every other zone-80 reset out of the room.
 # depth-case: mob.wall-guard-fighter-typing-player
 
 [fixture]
 empty-players
 quiet-mobs
 spawn-mob 8060 1 8060 80
+spawn-mob 8021 1 8060 80
+clear-mob-flag 8060 HELPER
 replace-room-exits 8060 none
 
 [setup:oracle]
@@ -56,6 +70,7 @@ oraclepass
 N
 M
 H
+W
 M
 K
 Y
@@ -70,6 +85,7 @@ oraclepass
 N
 M
 H
+W
 M
 K
 Y
@@ -81,24 +97,25 @@ set player Wallmage maxhit 5000
 set player Wallmage hit 5000
 teleport Wallmage 8060
 
+# Each free move sets WAIT_STATE (fighter's subcmd path: 40 for bash, parry
+# success and berserk; 60 for headbutt and parry's miss), and only a pumped
+# pulse decrements it under DP_CLOCK, so every command is followed by a
+# 60-pulse pump. do_hit's own WAIT_STATE is PULSE_VIOLENCE+2 = 22.
 [probe:wallmage]
-kill cityguard
+kill horse
+~dpclock pulse 22
 emote wg-probe-1
-~dpclock pulse 70
+~dpclock pulse 60
 emote wg-probe-2
-~dpclock pulse 70
+~dpclock pulse 60
 emote wg-probe-3
-~dpclock pulse 70
+~dpclock pulse 60
 emote wg-probe-4
-~dpclock pulse 70
+~dpclock pulse 60
 emote wg-probe-5
-~dpclock pulse 70
+~dpclock pulse 60
 emote wg-probe-6
-~dpclock pulse 70
+~dpclock pulse 60
 emote wg-probe-7
-~dpclock pulse 70
+~dpclock pulse 60
 emote wg-probe-8
-~dpclock pulse 70
-emote wg-probe-9
-~dpclock pulse 70
-emote wg-probe-10

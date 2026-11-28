@@ -15,6 +15,7 @@ package game
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/zax0rz/darkpawns/pkg/dprng"
