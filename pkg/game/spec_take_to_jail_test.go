@@ -336,12 +336,22 @@ func TestSkillDamageSeamRunsFullJailGuardRedirect(t *testing.T) {
 	if err := w.AddPlayer(miss); err != nil {
 		t.Fatalf("AddPlayer miss: %v", err)
 	}
-	missHP := miss.GetHP()
+	// damage()'s jail cart reads no swing amount (src/fight.c:1368-1375), so a
+	// zero-damage call from a jail-spec mob carts the victim exactly like a
+	// 25-damage one: one_hit's miss arm reaches damage(ch, victim, 0, w_type)
+	// (src/fight.c:1806-1812) and the cart sits above the hit/miss message
+	// path (src/fight.c:1547-1560).
 	if w.ApplySkillDamageWithMessage(guard, miss, 0, SkillKickNum, nil) {
-		t.Fatal("zero damage should not become a jail-guard hit")
+		t.Fatal("jail guard redirect should return before applying damage")
 	}
-	if miss.GetRoomVNum() != 1001 || miss.GetHP() != missHP {
-		t.Fatalf("zero-damage guard path moved or damaged victim: room=%d hp=%d", miss.GetRoomVNum(), miss.GetHP())
+	if got := miss.GetRoomVNum(); got != 8118 {
+		t.Fatalf("zero-damage victim room = %d, want jail room 8118 (C reads no amount)", got)
+	}
+	if got := miss.GetHP(); got != 1 {
+		t.Fatalf("zero-damage victim HP = %d, want jail-guard floor 1", got)
+	}
+	if got := outputs[miss.GetName()]; !strings.Contains(got, "Jerking you to your feet, he carts you off to jail...") {
+		t.Fatalf("zero-damage victim transcript = %q, want C jail cart message", got)
 	}
 
 	if w.ApplySkillDamageWithMessage(guard, victim, 25, SkillKickNum, nil) {
