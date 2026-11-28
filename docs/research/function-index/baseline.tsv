@@ -497,6 +497,7 @@ src/fight.c:group_gain	pkg/game/party.go	(World).AwardMobKillXP	split
 src/fight.c:group_gain	pkg/game/party.go	(World).OrderedGroupFollowers	split
 src/fight.c:group_gain	pkg/game/party.go	(World).awardGroupKillGold	split
 src/fight.c:group_gain	pkg/game/party.go	combatAddGold	split
+src/fight.c:hit	pkg/combat/engine.go	(CombatEngine).ApplyMobDamageRedirectsForDamage	split
 src/fight.c:hit	pkg/combat/engine.go	(CombatEngine).PerformDeferredInitialAttack	primary
 src/fight.c:hit	pkg/combat/engine.go	(CombatEngine).PerformPendingBodySwing	split
 src/fight.c:hit	pkg/combat/engine.go	(CombatEngine).performOneHit	split
