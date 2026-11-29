@@ -36,7 +36,7 @@ ordinary census scenario, so the census replay is the proof.
 The window counts only clean hours, so every known divergence has to be
 fixed first, or it fires again every few sessions.
 
-| Item | Owner | State (2026-11-28, afternoon) |
+| Item | Owner | State (2026-11-29, evening) |
 |---|---|---|
 | Guild guards (#3097) | GLM-5.4 | merged |
 | Corpse attack type (#3106) | DeepSeek | merged |
@@ -46,14 +46,25 @@ fixed first, or it fires again every few sessions.
 | Iteration order, C order by default (#3101–#3104, #3114) | Neon | merged |
 | Toh seal, sobriety, C-claim sweep (#3112, #3113) | Kimi | merged |
 | Invented strings, Lua `raw_kill` (#3120) | Kimi | merged |
-| World text framing, trailing blank lines ([follow-up](../briefs/FOLLOWUP-2026-11-28-glm-world-text-framing.md)) | GLM-5.4 | in progress |
-| Wall guard `fighter(ch, ch)`, E-034 ([brief](../briefs/BRIEF-2026-11-28-wall-guard-fighter-player.md)) | Kimi | in progress |
-| Typed spacing, PF-193 ([brief](../briefs/BRIEF-2026-11-28-ember-typed-spacing.md)) | Ember | in progress |
-| **Pulse-wait read race in the harness** ([brief](../briefs/BRIEF-2026-11-28-pulse-barrier-read.md)): every 630-pulse rest can stop a session, and quiet waits cost 7.5s each | Neon (suggested) | brief written; **blocks the window** |
-| Data fixes in `dp-play-lab` (PR #3: runner overrides, sources, per-round combat, filters, row format, escalate, teacher transport, answer-blind cap, overwrite guard) | Sol, Luna | done on PR #3, not merged |
-| Progression that levels, round 2 ([follow-up](../briefs/FOLLOWUP-2026-11-28-play-lab-progression-round-2.md)): guild at level 1, class powers each round, loot and wear, C's `consider` arithmetic, per-mob memory | lab agent | brief written |
-| A real teacher model for `model` sessions | Zach | open |
-| Fill in the window brief's commands and known-bug list | Claude | after the above |
+| World text framing (#3123), mobile long descriptions (#3126) | GLM-5.4 | merged. PR 3, trailing blank lines (follow-up `FOLLOWUP-2026-11-28-glm-parser-and-door-lines.md`), waits for GLM on 2026-12-04; not a blocker unless the pre-flight hits it |
+| Wall guard `fighter(ch, ch)`, E-034 (#3124) | DeepSeek | merged |
+| Typed spacing, PF-193 (#3128) | Ember, finished by Claude | merged |
+| Pulse-wait read race in the harness (#3127) | Carbon | merged |
+| Play-lab stops from round 2: kick stunned line (#3134), skill names (#3135), draw tally counts FAIL rows (#3130), jail stand-in (#3131) | DeepSeek | merged |
+| Defender position at enrollment, NC-23 (#3136); switched level, NC-24 (#3133) | Neon | merged |
+| Mobile wander: specials, post-move steps, money cost (#3137) | Carbon, finished by Claude | merged |
+| Data fixes and progression round 2 (`dp-play-lab#3`), round 3 and Kir Drax'in starts (`#5`), the window clock (`#6`); the watcher (`#4`) | Sol; the watcher by Claude | merged |
+| Negative-HP prompt read as pulse text by the harness (#3138; the round 3 ninja stop) | Codex | in review |
+| Dogs greet mobs by name: `GET_NAME` re-resolve, 24 C sites, errata (brief `BRIEF-2026-11-29-deepseek-getname-reresolve.md`; the round 3 cleric stop) | DeepSeek | in progress |
+| Inventory in a dark room, 35 C sites (brief `BRIEF-2026-11-29-codex-dark-inventory.md`; found by the clock-fix run) | Luna | in progress |
+| **One clean pre-flight hour**: after the above merge, pin `main` and run the 60-minute 4-worker pre-flight; replay every stop and fix it or ledger it | Sol | after the above; **blocks the window** |
+| A real teacher model for `model` sessions | Zach | open; not needed for port evidence, so the first window can run with the stub |
+| Fill in the window brief's commands, pins and known-bug list | Claude | after the pre-flight hour |
+
+A divergence during the window doesn't end it. The runner keeps the replay and
+starts a new streak (`dp-play-lab#6`). So the window can start with bugs still
+undiscovered. It can't start with a known bug that stops sessions every few
+minutes.
 
 The data fixes don't touch the port, so they run in parallel with the rest.
 They have to land first anyway: without them, the window still produces port
