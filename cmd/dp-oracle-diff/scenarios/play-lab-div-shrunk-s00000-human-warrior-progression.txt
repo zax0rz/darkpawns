@@ -1,0 +1,182 @@
+# Lockstep differential play session: s00000-human-warrior-progression
+# character=Plaaaa race=human class=warrior sex=M hometown=Kir Drax'in seed=501 policy=progression goal=train_and_level
+
+[setup:oracle]
+Plaaaa
+Y
+oraclepass
+oraclepass
+Y
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaaaa
+Y
+oraclepass
+oraclepass
+Y
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[relogin:oracle]
+Plaaaa
+oraclepass
+<ENTER>
+1
+
+[relogin:port]
+Plaaaa
+oraclepass
+<ENTER>
+1
+
+[probe]
+look
+score
+inventory
+equipment
+wimpy 4
+wear all
+north
+east
+~dpclock pulse 40
+<ENTER>
+south
+west
+north
+north
+~dpclock pulse 40
+<ENTER>
+north
+east
+north
+practice
+practice kick
+practice kick
+practice kick
+practice kick
+south
+west
+south
+south
+~dpclock pulse 40
+<ENTER>
+west
+south
+open door south
+south
+~dpclock pulse 40
+<ENTER>
+consider recruit
+kill recruit
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+east
+consider recruit
+kill recruit
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
