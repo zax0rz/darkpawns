@@ -34,9 +34,6 @@ type CombatPair struct {
 	// protection block and the jail guard and before the charm/switcheroo
 	// draws (fight.c:1404-1408). A refused first swing enrols nobody.
 	DeferAttackerEnrollment bool
-	// DefenderNeedsStand retains the pending posture half of an eager initial
-	// enrollment. C performs both halves in damage(), src/fight.c:1443-1445.
-	DefenderNeedsStand bool
 	// AllowRetiredDefender admits a body C has flagged for extraction but not yet
 	// freed. extract_char only sets MOB_EXTRACT and counts the pending extraction
 	// (src/handler.c:1194-1209); the body stays in world[room].people until
@@ -367,17 +364,17 @@ func (ce *CombatEngine) startCombatOpt(attacker, defender Combatant, deferDefend
 		attacker.SetPosition(PosFighting)
 	}
 	ce.prependFighterLocked(attacker)
-	// The DEFENDER is NOT stood here. C's set_fighting(victim) runs inside
-	// damage() (fight.c:1443-1445), AFTER the opener's to-hit decision, so the
-	// to-hit reads the victim's pre-combat position — a sleeping victim is
-	// auto-hit (AWAKE(victim) is false), not stood into an awake miss. Go
-	// mirrors this by transitioning the victim to POS_FIGHTING at the damage
-	// point (performOneHit), gated on > POS_STUNNED like C. Only the fighting
-	// flag/target is set at entry so the round loop enrolls it. Mobile-special
-	// entry defers both operations until the damage-side path below.
-	defenderNeedsStand := !deferDefenderEnrollment && defender.GetFightingBody() == nil
-	if defenderNeedsStand {
+	// Mirror C set_fighting(victim, ch) (src/fight.c:207-225, :1443-1445):
+	// when enrolling an unfighting, unstunned defender directly, set both its
+	// FIGHTING pointer and POS_FIGHTING immediately. Synchronous hit() openers
+	// use PerformDeferredInitialAttack (which runs to-hit and prone-target
+	// damage before enrolling inside performOneHit), and post-damage callers
+	// (afterDamage=true) already ran damage()'s enrollment and update_pos.
+	if !deferDefenderEnrollment && defender.GetFightingBody() == nil {
 		defender.SetFightingBody(attacker)
+		if !afterDamage && defender.GetPosition() > PosStunned {
+			defender.SetPosition(PosFighting)
+		}
 	}
 	// The defender must be in combatOrder (C's combat_list) whenever it is
 	// fighting this attacker — even when its FIGHTING field was set before
@@ -395,7 +392,6 @@ func (ce *CombatEngine) startCombatOpt(attacker, defender Combatant, deferDefend
 		Defender:                defender,
 		Started:                 time.Now(),
 		DeferDefenderEnrollment: deferDefenderEnrollment,
-		DefenderNeedsStand:      defenderNeedsStand,
 		AllowRetiredDefender:    allowRetiredDefender,
 	}
 
@@ -1105,9 +1101,12 @@ func (ce *CombatEngine) performOneHitBody(pair *CombatPair) bool {
 	defenderEnrolled := false
 	if defender.GetFightingBody() == nil && defender.GetPosition() > PosStunned {
 		defender.SetFightingBody(attacker)
+		// C set_fighting(victim, ch) sets GET_POS(victim) = POS_FIGHTING right
+		// here in damage() (src/fight.c:207-225, :1443-1445), after one_hit has
+		// finished its to-hit and prone-victim damage multiplier.
+		defender.SetPosition(PosFighting)
 		ce.prependFighterLocked(defender)
 		pair.DeferDefenderEnrollment = false
-		pair.DefenderNeedsStand = true
 		defenderEnrolled = true
 		if ranged && attacker.GetFightingBody() == nil {
 			// C enrolls the awake victim even when the attacking mob is wounded.
@@ -1121,23 +1120,6 @@ func (ce *CombatEngine) performOneHitBody(pair *CombatPair) bool {
 	}
 	NotifyDamageAttackerHunt(attacker, defender)
 
-	// C set_fighting(victim) — which sets POS_FIGHTING — runs INSIDE damage(),
-	// after the to-hit decision AND after one_hit has finished computing damage
-	// (which itself reads the victim's pre-fight position for the prone-victim
-	// multiplier, fight.c:1857 dam *= 1 + (POS_FIGHTING - GET_POS(victim))/3).
-	// So the victim must keep its pre-combat position through BOTH the to-hit
-	// AWAKE check and the damage multiplier, and only stand at the damage point.
-	// Miss path: C still calls damage(ch,victim,0,...), so the victim stands on
-	// a miss too. Gate on > POS_STUNNED and !FIGHTING (src/fight.c:1443):
-	// a dying victim stays prone, and an existing fighter keeps its posture.
-	// DefenderNeedsStand is the pending posture half of initial Go enrollment.
-	standVictim := func() {
-		if defender.GetPosition() > PosStunned && (pair.DefenderNeedsStand || defender.GetFightingBody() == nil) {
-			defender.SetPosition(PosFighting)
-			pair.DefenderNeedsStand = false
-		}
-	}
-
 	// C damage() breaks the victim's following when the attacker IS the
 	// master (fight.c:1457-1458): stop_follower's charm branch announces
 	// "$n hates your guts!" to the master BEFORE the swing's message, on
@@ -1146,7 +1128,6 @@ func (ce *CombatEngine) performOneHitBody(pair *CombatPair) bool {
 	FadeHiddenAttacker(attacker)
 
 	if !hit {
-		standVictim()
 		if DamageBeforeMessage(attacker, defender, 0, callbacks) {
 			return true
 		}
@@ -1180,10 +1161,6 @@ func (ce *CombatEngine) performOneHitBody(pair *CombatPair) bool {
 	// retaliation). Pair state lost it there and every one-shot kill produced
 	// the generic "The corpse of X is lying here." (R1/R3).
 	damage = ApplyDamageModifiers(attacker, defender, damage)
-
-	// Stand the victim only now — after the prone-victim damage multiplier has
-	// been read against its pre-fight position (mirrors C set_fighting-in-damage).
-	standVictim()
 
 	defender.TakeDamage(damage)
 	rescued := DamageBeforeMessage(attacker, defender, damage, callbacks)
@@ -1349,23 +1326,16 @@ func (ce *CombatEngine) applyMobCombatRedirectsAfterJail(attacker, defender Comb
 
 func (ce *CombatEngine) redirectAttacker(attacker, target Combatant) bool {
 	ce.StopCombat(attacker)
-	if err := ce.StartCombat(attacker, target); err != nil {
-		// Only reachable via a concurrent re-engagement race: another
-		// goroutine started this attacker between StopCombat and StartCombat.
-		// The redirect did not happen, so let the original attack proceed
-		// instead of silently dropping the round (DP-1239).
+	// C's charm and switcheroo redirects call stop_fighting(ch) followed by
+	// hit(ch, vict, TYPE_UNDEFINED) (src/fight.c:1414-1416, :1435-1437).
+	// PerformDeferredInitialAttack preserves hit()'s pre-enrollment to-hit and
+	// prone-victim damage math before set_fighting runs inside damage().
+	if err := ce.PerformDeferredInitialAttack(attacker, target); err != nil {
 		slog.Warn("combat redirect failed, original attack proceeds",
 			"attacker", attacker.GetName(),
 			"target", target.GetName(),
 			"error", err)
 		return false
-	}
-	// C's redirect branches call hit(), not only set_fighting(). Preserve
-	// that synchronous opener before the normal combat round resumes.
-	if initial, ok := any(ce).(interface {
-		PerformInitialAttack(Combatant, Combatant) error
-	}); ok {
-		_ = initial.PerformInitialAttack(attacker, target)
 	}
 	return true
 }

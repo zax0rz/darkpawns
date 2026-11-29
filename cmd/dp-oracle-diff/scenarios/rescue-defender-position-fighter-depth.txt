@@ -1,0 +1,113 @@
+# depth-case: rescue.defender-position-fighter
+# C do_rescue calls set_fighting(ch, tmp_ch) and set_fighting(tmp_ch, ch)
+# (src/act.offensive.c:575-576; src/fight.c:207-225), immediately setting
+# GET_POS(tmp_ch) = POS_FIGHTING. On the next violence pulse, the rescued-from
+# fighter mob (troll 20020) runs before the rescuer in combat_list and enters
+# SPECIAL(fighter) (src/spec_procs.c:518), consuming Number(0,10). Deferring
+# defender standing via CombatPair.DefenderNeedsStand left the troll in
+# PosStanding and skipped SPECIAL(fighter) on that pulse (NC-23).
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 20020 1 8105 80
+replace-room-exits 8105 none
+
+[setup:oracle]
+Rescugod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Rescugod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:victim]
+Victimxo
+Y
+victimpass
+victimpass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:victim]
+Victimxo
+y
+victimpass
+victimpass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:rescuer]
+Rescugar
+Y
+rescuepass
+rescuepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:rescuer]
+Rescugar
+y
+rescuepass
+rescuepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+set Victimxo maxhit 5000
+set Victimxo hit 5000
+set Rescugar maxhit 5000
+set Rescugar hit 5000
+skillset Rescugar 'rescue' 100
+goto 8105
+transfer Victimxo
+transfer Rescugar
+force Victimxo kill troll
+
+[probe:rescuer]
+rescue victimxo
+~dpclock pulse 25
