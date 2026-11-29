@@ -91,6 +91,9 @@ src/act.informative.c:find_exdesc	pkg/game/live_strings.go	FindExtraDescIndex	pr
 src/act.informative.c:find_exdesc	pkg/game/world_oedit.go	(World).ClearLiveObjExtraDesc	split
 src/act.informative.c:find_exdesc	pkg/session/string_cmd.go	(Session).stringObjDeleteExtraDesc	split
 src/act.informative.c:list_char_to_char	pkg/game/look.go	listsHiddenBody	primary
+src/act.informative.c:list_char_to_char	pkg/game/look.go	(World).appendRoomCharacters	split
+src/act.informative.c:list_one_char	pkg/game/look.go	mobAtDefaultPosition	split
+src/act.informative.c:list_one_char	pkg/game/look.go	mobDefaultPositionLine	split
 src/act.informative.c:look_at_char	pkg/game/look.go	appendCharacterAffectLook	primary
 src/act.informative.c:look_at_room	pkg/game/look.go	(ObservationResult).bare	primary
 src/act.informative.c:look_at_room	pkg/game/look.go	(ObservationResult).worldText	split
@@ -249,6 +252,7 @@ src/act.wizard.c:do_shutdown	pkg/session/wiz_system.go	(Manager).forceAllSave	sp
 src/act.wizard.c:do_stat_character	pkg/session/wiz_stats.go	(Session).sendStatAffectLines	primary
 src/act.wizard.c:do_stat_character	pkg/session/wiz_stats.go	(Session).statColorGates	split
 src/act.wizard.c:do_stat_character	pkg/session/wiz_stats.go	wizardFollowerListOutput	split
+src/act.wizard.c:do_stat_character	pkg/game/look.go	CStoredForm	split
 src/act.wizard.c:do_stat_object	pkg/session/wiz_stats.go	(Session).statColorGates	primary
 src/act.wizard.c:do_stat_room	pkg/session/wiz_stats.go	(Session).statColorGates	primary
 src/act.wizard.c:do_stat_room	pkg/session/wiz_stats.go	wizardWrappedListOutput	split
@@ -392,7 +396,8 @@ src/db.c:fread_string	pkg/game/object.go	(ObjectInstance).ActionDescription	prim
 src/db.c:fread_string	pkg/parser/obj.go	NewLoadedExtraDesc	split
 src/db.c:fread_string	pkg/game/look.go	doDescription	split
 src/db.c:fread_string	pkg/game/look.go	(ObservationResult).worldText	split
-src/db.c:fread_string	pkg/game/look.go	cStoredForm	split
+src/db.c:fread_string	pkg/game/look.go	CStoredForm	split
+src/db.c:fread_string	pkg/parser/mob.go	readMobTildeString	split
 src/db.c:get_one_line	pkg/game/help.go	getOneLine	primary
 src/db.c:index_boot	pkg/game/help.go	(World).ReloadHelpTable	primary
 src/db.c:index_boot	pkg/game/help.go	LoadHelpFiles	split
@@ -740,6 +745,7 @@ src/mapcode.c:map	pkg/session/map_cmds.go	mapRecurse	primary
 src/medit.c:medit_disp_aff_flags	pkg/session/medit.go	(Session).meditShowAffFlagsLocked	primary
 src/medit.c:medit_disp_attack_types	pkg/session/medit.go	(Session).meditShowAttackTypesLocked	primary
 src/medit.c:medit_disp_menu	pkg/session/medit.go	(Session).meditShowMenuLocked	primary
+src/medit.c:medit_disp_menu	pkg/game/look.go	CStoredForm	split
 src/medit.c:medit_disp_mob_flags	pkg/session/medit.go	(Session).meditShowMobFlagsLocked	primary
 src/medit.c:medit_disp_positions	pkg/session/medit.go	(Session).meditShowPositionsLocked	primary
 src/medit.c:medit_disp_positions	pkg/session/medit.go	(Session).meditShowSexLocked	split

@@ -211,6 +211,23 @@ func readMobTildeLine(line string) string {
 	return line
 }
 
+// readMobTildeString mirrors C's fread_string for a field that may span lines
+// (src/db.c:2690-2744): a line without a '~' keeps its line break, LF here and
+// CRLF in C, and the line that carries a '~' ends the string where the tilde
+// stands. The rest of that line is dropped, as fgets drops it.
+func readMobTildeString(lb *lineBuffer) string {
+	var lines []string
+	for lb.Scan() {
+		line := lb.Text()
+		if idx := strings.IndexByte(line, '~'); idx >= 0 {
+			lines = append(lines, line[:idx])
+			break
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
+
 func parseMob(lb *lineBuffer, vnum int) (Mob, string, error) {
 	mob := Mob{VNum: vnum}
 	var nextLine string
@@ -231,32 +248,19 @@ func parseMob(lb *lineBuffer, vnum int) (Mob, string, error) {
 	// (src/db.c:1294-1298); cFixShortDescArticle ports that fix.
 	mob.ShortDesc = cFixShortDescArticle(mob.ShortDesc)
 
-	// Long description (ends with ~)
-	if !lb.Scan() {
-		return mob, "", fmt.Errorf("expected mob long desc")
-	}
-	longDesc := readMobTildeLine(lb.Text())
-	mob.LongDesc = longDesc
+	// Long description: fread_string (src/db.c:1299). Every shipped one ends
+	// with its line break, before a standalone '~'; 19708 and 19712 run to two
+	// lines.
+	mob.LongDesc = readMobTildeString(lb)
 
-	// The shipped world uses the canonical Diku form where a one-line long
-	// description is followed by a standalone '~'. Older fixture snippets in
-	// this parser's tests omit that delimiter and put the detailed description
-	// on the next line. Probe the next logical line so both forms remain
-	// readable, while an empty detailed description does not consume the flags
-	// line as prose.
+	// Detailed description: fread_string (src/db.c:1300). A fixture snippet
+	// may omit it and put the flags line here, which C would read as prose;
+	// leaving the line alone is the parser's one tolerance.
 	detailedPending := true
 	if !lb.Scan() {
 		return mob, "", fmt.Errorf("expected mob detailed description or flags")
 	}
 	next := lb.Text()
-	// C's fread_string (db.c) terminates on '~' anywhere in the line and
-	// tolerates trailing whitespace, so "~ " still closes the string.
-	if strings.TrimRight(next, " \t\r") == "~" {
-		if !lb.Scan() {
-			return mob, "", fmt.Errorf("expected mob detailed description or flags")
-		}
-		next = lb.Text()
-	}
 	if isMobFlagsLine(next) {
 		detailedPending = false
 	}
@@ -264,18 +268,7 @@ func parseMob(lb *lineBuffer, vnum int) (Mob, string, error) {
 
 	// Detailed description (ends with ~)
 	if detailedPending {
-		var descLines []string
-		for lb.Scan() {
-			line := lb.Text()
-			// Mirror readObjTildeString: '~' anywhere terminates, trailing
-			// whitespace after it is ignored (C fread_string semantics).
-			if idx := strings.IndexByte(line, '~'); idx >= 0 {
-				descLines = append(descLines, line[:idx])
-				break
-			}
-			descLines = append(descLines, line)
-		}
-		mob.DetailedDesc = strings.Join(descLines, "\n")
+		mob.DetailedDesc = readMobTildeString(lb)
 	}
 
 	// Action flags, affect flags, alignment, race (ends with E or S)

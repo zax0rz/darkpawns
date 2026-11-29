@@ -146,11 +146,15 @@ func (s *Session) sendStatMob(mob *game.MobInstance) {
 	s.sendStatMobLine(fmt.Sprintf("%s MOB '%s'  IDNum: [%5d], In room [%5d]",
 		wizardSexName(mob.GetSex()), mob.GetName(), 0, mob.GetRoomVNum()))
 	s.sendStatMobLine(fmt.Sprintf("Alias: %s, VNum: [%5d], RNum: [%5d]", proto.Keywords, proto.VNum, rnum))
-	longDesc := proto.LongDesc
-	if longDesc == "" {
-		longDesc = "<None>"
+	// do_stat_character sends "L-Des: " and the stored long description with one
+	// send_to_char (src/act.wizard.c:733-734): the string's own line break ends
+	// the line, and a NULL one prints "<None>\r\n". The parser and the port's
+	// editors keep that break (fread_string, src/db.c:2711-2716).
+	longDesc := "<None>\r\n"
+	if proto.LongDesc != "" {
+		longDesc = game.CStoredForm(proto.LongDesc)
 	}
-	s.sendStatMobLine("L-Des: " + longDesc)
+	s.sendLiteralText("L-Des: " + longDesc)
 	// C act.wizard.c:736-750 prints "Monster Class: " for an NPC and colours
 	// the level and experience exactly as it does for a PC, reading the live
 	// GET_EXP(k) — which create_mobile overwrites with 0 (src/new_cmds2.c:593).

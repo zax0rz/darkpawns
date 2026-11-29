@@ -284,17 +284,6 @@ func (s *Session) meditActLocked(actType int, format string) {
 	game.Act(s.manager.world, true, s.player, nil, nil, nil, format, "", actType)
 }
 
-// meditDisplayLongDesc mirrors C's fread_string output for the mob long
-// description: the stored string always ends with "\r\n" (the line's newline
-// is preserved before the "~" terminator). The Go parser strips it, so the
-// menu display restores it for byte fidelity.
-func meditDisplayLongDesc(longDesc string) string {
-	if !strings.HasSuffix(longDesc, "\r\n") {
-		return longDesc + "\r\n"
-	}
-	return longDesc
-}
-
 // meditShowMenuLocked renders medit_disp_menu (src/medit.c:611-678) byte for
 // byte, including get_char_cols colors and the field widths/precisions of
 // the C format strings. The zone-name lookup mirrors medit_setup_existing's
@@ -314,7 +303,9 @@ func (s *Session) meditShowMenuLocked() {
 		grn, nrm, yel, meditSexName(mob.Sex), nrm,
 		grn, nrm, yel, mob.Keywords)
 	fmt.Fprintf(&sb, "%s3%s) S-Desc: %s%s\r\n", grn, nrm, yel, mob.ShortDesc)
-	fmt.Fprintf(&sb, "%s4%s) L-Desc:-\r\n%s%s", grn, nrm, yel, meditDisplayLongDesc(mob.LongDesc))
+	// medit_disp_menu prints GET_LDESC(mob) as stored (src/medit.c:633); its own
+	// line break, which fread_string and the editor keep, ends the line.
+	fmt.Fprintf(&sb, "%s4%s) L-Desc:-\r\n%s%s", grn, nrm, yel, game.CStoredForm(mob.LongDesc))
 	fmt.Fprintf(&sb, "%s5%s) D-Desc:-\r\n%s%s", grn, nrm, yel, mob.DetailedDesc)
 	fmt.Fprintf(&sb, "%s6%s) Level:       [%s%4d%s],  %s7%s) Alignment:    [%s%4d%s]\r\n",
 		grn, nrm, cyn, mob.Level, nrm,
