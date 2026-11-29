@@ -195,3 +195,172 @@ func TestMobactAggr24UsesCOrderedRoomMobs(t *testing.T) {
 		}
 	}
 }
+
+func TestMobactDeadDuringMoveStillRunsMpSound(t *testing.T) {
+	// C's mobile_activity runs mp_sound(ch) on !number(0, 15) before check_dead(ch)
+	// at src/mobact.c:177. When dog 8063 wanders into a shopkeeper's room and is
+	// killed by mp_greet (src/mobprog.c:82-86), it remains in the room with
+	// MOB_EXTRACT set (src/handler.c:1194-1209) and still consumes mp_sound's
+	// IS_DOG number(0, 25) draw (src/mobprog.c:630-632) when number(0, 15) == 0.
+	parsed := &parser.World{
+		Rooms: []parser.Room{
+			{
+				VNum: 8107, Name: "Street", Zone: 80,
+				Exits: map[string]parser.Exit{"east": {ToRoom: 8014}},
+			},
+			{
+				VNum: 8014, Name: "Mage Guild Entrance", Zone: 80,
+				Exits: map[string]parser.Exit{"west": {ToRoom: 8107}},
+			},
+		},
+		Mobs: []parser.Mob{
+			{
+				VNum: 8014, Keywords: "guildmaster", ShortDesc: "the mage guildmaster", Level: 30,
+				HP:     parser.DiceRoll{Num: 1, Sides: 1, Plus: 500},
+				Damage: parser.DiceRoll{Num: 10, Sides: 10, Plus: 100},
+				THAC0:  1, Str: 18, Dex: 18, Int: 13, Wis: 13, Con: 13, Cha: 13,
+				ActionFlags: []string{"SENTINEL"},
+			},
+			{
+				VNum: 8063, Keywords: "warg", ShortDesc: "the hybrid warg", Level: 1,
+				HP: parser.DiceRoll{Num: 1, Sides: 1, Plus: 0},
+				AC: 100, ActionFlags: []string{"STAY_ZONE"},
+			},
+		},
+	}
+	newShopWorld := func(t *testing.T) *World {
+		t.Helper()
+		w, err := NewWorld(parsed)
+		if err != nil {
+			t.Fatalf("NewWorld: %v", err)
+		}
+		w.MessageSink = func(string, []byte) {}
+		ce := combat.NewCombatEngine()
+		ce.DeathFunc = w.HandleDeath
+		ce.SetCallbacks(w.WireCombatCallbacks())
+		combat.SetCallbacks(w.WireCombatCallbacks())
+		w.SetCombatEngine(ce)
+		t.Cleanup(func() { ce.Stop(); w.StopAITicker() })
+		return w
+	}
+
+	oldCB := combat.GetCallbacks()
+	t.Cleanup(func() { combat.SetCallbacks(oldCB) })
+
+	// Search for a deterministic seed where:
+	// - wander door roll number(0, 18) == 1 (east into 8014),
+	// - guildmaster's mp_greet attack kills warg (1 HP),
+	// - post-move sound roll number(0, 15) == 0 (entering MpSound -> number(0, 25)).
+	var chosenSeed uint32
+	var expectedAfterMpSound int
+	found := false
+	for s := uint32(1); s < 50000; s++ {
+		dprng.ResetStream(s)
+		if dprng.Number(0, 18) != 1 {
+			continue
+		}
+		testW := newShopWorld(t)
+		k, err := testW.SpawnMob(8014, 8014)
+		if err != nil {
+			t.Fatalf("SpawnMob keeper: %v", err)
+		}
+		k.SetStatus("standing")
+		dog, err := testW.SpawnMob(8063, 8107)
+		if err != nil {
+			t.Fatalf("SpawnMob dog: %v", err)
+		}
+		dog.SetStatus("standing")
+
+		dprng.ResetStream(s)
+		door := dprng.Number(0, 18)
+		testW.wanderMobWithDoor(dog, door)
+		if dog.IsAlive() {
+			continue
+		}
+		if dprng.Number(0, 15) != 0 {
+			continue
+		}
+		_ = dprng.Number(0, 25) // IS_DOG draw inside MpSound
+		expectedAfterMpSound = dprng.Number(0, 999999)
+		chosenSeed = s
+		found = true
+		break
+	}
+	if !found {
+		t.Fatal("failed to find seed where dog dies in mp_greet and rolls soundRoll == 0")
+	}
+
+	w := newShopWorld(t)
+	keeper, err := w.SpawnMob(8014, 8014)
+	if err != nil {
+		t.Fatalf("SpawnMob keeper: %v", err)
+	}
+	keeper.SetStatus("standing")
+	dog, err := w.SpawnMob(8063, 8107)
+	if err != nil {
+		t.Fatalf("SpawnMob dog: %v", err)
+	}
+	dog.SetStatus("standing")
+
+	dprng.ResetStream(chosenSeed)
+	w.mobileActivityForMob(dog)
+	if dog.IsAlive() {
+		t.Fatal("expected dog to be dead after shopkeeper mp_greet")
+	}
+	gotNext := dprng.Number(0, 999999)
+	if gotNext != expectedAfterMpSound {
+		t.Fatalf("stream sentinel after mobileActivityForMob = %d, want %d (MpSound number(0,25) skipped)", gotNext, expectedAfterMpSound)
+	}
+}
+
+func TestMobactScavengerPicksUpCreatedMoneyPile(t *testing.T) {
+	// C's create_money sets GET_OBJ_COST(obj) = amount (src/handler.c:1492), so
+	// MOB_SCAVENGER (max = 1, src/mobact.c:105-111) picks up piles of 2+ coins
+	// and leaves 1-coin piles alone.
+	w, _ := newRealPulseWorld(t, false,
+		parser.Mob{
+			VNum: 7900, Keywords: "anastatia", ShortDesc: "Anastatia", Level: 31,
+			HP:          parser.DiceRoll{Num: 1, Sides: 1, Plus: 500},
+			ActionFlags: []string{"SCAVENGER", "SENTINEL"},
+		},
+	)
+	scav, err := w.SpawnMob(7900, 1001)
+	if err != nil {
+		t.Fatalf("SpawnMob: %v", err)
+	}
+	scav.SetStatus("standing")
+
+	oneCoin := w.createMoneyObject(1)
+	if err := w.MoveObjectToRoom(oneCoin, 1001); err != nil {
+		t.Fatalf("MoveObjectToRoom(1): %v", err)
+	}
+	tenCoins := w.createMoneyObject(10)
+	if err := w.MoveObjectToRoom(tenCoins, 1001); err != nil {
+		t.Fatalf("MoveObjectToRoom(10): %v", err)
+	}
+
+	// Pick a seed where scavenger's number(0, 10) == 0.
+	var scavSeed uint32
+	for s := uint32(1); s < 1000; s++ {
+		dprng.ResetStream(s)
+		if dprng.Number(0, 10) == 0 {
+			scavSeed = s
+			break
+		}
+	}
+	if scavSeed == 0 {
+		t.Fatal("no scavenger seed found")
+	}
+
+	dprng.ResetStream(scavSeed)
+	w.mobileActivityForMob(scav)
+
+	roomItems := w.GetItemsInRoom(1001)
+	if len(roomItems) != 1 || roomItems[0] != oneCoin {
+		t.Fatalf("room items after scavenger pass = %v, want only 1-coin pile left", roomItems)
+	}
+	inv := scav.InventorySnapshot()
+	if len(inv) != 1 || inv[0] != tenCoins {
+		t.Fatalf("scavenger inventory = %v, want 10-coin pile", inv)
+	}
+}

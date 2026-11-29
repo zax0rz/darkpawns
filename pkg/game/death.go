@@ -1113,6 +1113,10 @@ func (w *World) createMoneyObject(amount int) *ObjectInstance {
 
 	typeFlag := ITEM_MONEY
 	values := [4]int{amount, 0, 0, 0}
+	// src/handler.c:1492 — GET_OBJ_COST(obj) = amount; scavengers test
+	// GET_OBJ_COST(obj) > max (max = 1, src/mobact.c:105-111), so money piles
+	// of 2+ coins must carry their coin count as GET_OBJ_COST.
+	cost := amount
 	// src/handler.c:1484-1486 — create_money zeroes the wear flags and then
 	// SET_BIT_AR(GET_OBJ_WEAR(obj), ITEM_WEAR_TAKE), so every money object is
 	// takeable. The prototype-less pile cannot carry that bit on a prototype.
@@ -1124,6 +1128,7 @@ func (w *World) createMoneyObject(amount int) *ObjectInstance {
 		Contains:          make([]*ObjectInstance, 0),
 		TypeFlagOverride:  &typeFlag,
 		ValuesOverride:    &values,
+		CostOverride:      &cost,
 		WearFlagsOverride: &wearFlags,
 		CustomData: map[string]any{
 			"is_money":     true,
