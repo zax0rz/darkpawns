@@ -45,9 +45,11 @@ var (
 	// stamp. Masked on the exact C shape only: an abbreviated month, a padded
 	// day or a wrong separator is a real format divergence and must still fail.
 	compileTimeStamp = regexp.MustCompile(`^Compile Time: (?:January|February|March|April|May|June|July|August|September|October|November|December) (?:[1-9]|[12][0-9]|3[01]), \d{4}   (?:[01][0-9]|2[0-3]):[0-5][0-9]$`)
-	vitalsPrompt     = regexp.MustCompile(`\b\d+H\s+\d+M\s+\d+V\s*>`)
-	promptOnly       = regexp.MustCompile(`^\s*(?:<PROMPT>|>)\s*$`)
-	promptPrefix     = regexp.MustCompile(`^> ?`)
+	// Hit points can be negative while a character is in the death sequence;
+	// the sign is part of this numeric prompt field just like the digits.
+	vitalsPrompt = regexp.MustCompile(`(^|\s)-?\d+H\s+\d+M\s+\d+V\s*>`)
+	promptOnly   = regexp.MustCompile(`^\s*(?:<PROMPT>|>)\s*$`)
+	promptPrefix = regexp.MustCompile(`^> ?`)
 	// C prints rolled ability scores at src/interpreter.c:2109-2110 and :2137-2138:
 	//   "  Str: %-13s Dex: %-13s Int: %-13s\r\n"
 	//   "  Wis: %-13s Con: %-13s Cha: %-13s\r\n"
@@ -126,7 +128,7 @@ func normalize(raw string, keepANSI bool) string {
 		lines[i] = lastDeathStamp.ReplaceAllString(lines[i], "${1}<WALL_CLOCK>${2}")
 		lines[i] = compileTimeStamp.ReplaceAllString(lines[i], "Compile Time: <COMPILE_TIME>")
 		lines[i] = playerSavedDates.ReplaceAllString(lines[i], "${1}<WALL_CLOCK>${2}<WALL_CLOCK>${3}")
-		lines[i] = vitalsPrompt.ReplaceAllString(lines[i], "<PROMPT>")
+		lines[i] = vitalsPrompt.ReplaceAllString(lines[i], "${1}<PROMPT>")
 		lines[i] = promptPrefix.ReplaceAllString(lines[i], "")
 	}
 

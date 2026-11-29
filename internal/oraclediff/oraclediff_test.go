@@ -55,6 +55,12 @@ func TestNormalizeKeepsPromptTokensButPreservesTextGreaterThan(t *testing.T) {
 	}
 }
 
+func TestNormalizeMasksNegativeHitPointsInVitalsPrompt(t *testing.T) {
+	if got, want := Normalize("-2H 100M 85V > "), "<PROMPT>\n"; got != want {
+		t.Fatalf("Normalize(negative vitals prompt) = %q, want %q", got, want)
+	}
+}
+
 func TestNormalizePreservesAutoExitIndentation(t *testing.T) {
 	raw := "Temple Infirmary\r\n [ Exits: north ]\r\n"
 	want := "Temple Infirmary\n [ Exits: north ]\n"

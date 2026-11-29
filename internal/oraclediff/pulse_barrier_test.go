@@ -236,6 +236,46 @@ func TestRunPulseWithBarrierCatchesDeferredGoFlushAndMissingAsyncPrompt(t *testi
 	})
 }
 
+func TestDeferredPulseFlushIgnoresNegativeVitalsPromptButKeepsProseGuard(t *testing.T) {
+	tests := []struct {
+		name        string
+		output      string
+		wantVerdict BlockVerdict
+		wantMarker  bool
+	}{
+		{
+			name:        "negative vitals prompt alone",
+			output:      "-2H 100M 85V > ",
+			wantVerdict: VerdictSame,
+		},
+		{
+			name:        "pulse prose before negative vitals prompt",
+			output:      "A new recruit barely hits you.\r\n-2H 100M 85V > ",
+			wantVerdict: VerdictDiverged,
+			wantMarker:  true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			block := AudienceProbeBlock{
+				Command:                   "~dpclock pulse 20",
+				Output:                    tc.output,
+				PulseBarrier:              true,
+				StartedAtCommandPrompt:    true,
+				PreBarrierPromptConfirmed: false,
+			}
+			cmp := CompareProbeBlock(Scenario{Name: "deferred-pulse-negative-vitals"}, block, block, true, nil)
+			if cmp.Verdict != tc.wantVerdict {
+				t.Fatalf("verdict = %q, want %q; diff:\n%s", cmp.Verdict, tc.wantVerdict, cmp.Diff.Diff)
+			}
+			gotMarker := strings.Contains(cmp.Diff.Diff, DeferredPulseFlushMarker)
+			if gotMarker != tc.wantMarker {
+				t.Fatalf("deferred flush marker present = %v, want %v; diff:\n%s", gotMarker, tc.wantMarker, cmp.Diff.Diff)
+			}
+		})
+	}
+}
+
 // TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier proves that
 // "<ENTER>" is not written to the socket until the server process has called
 // read() on "~dpclock pulse N\r\n", preventing C's process_input (src/comm.c:655)
