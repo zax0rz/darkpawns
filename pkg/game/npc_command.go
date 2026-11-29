@@ -326,7 +326,7 @@ func (w *World) npcCarriedVis(me *MobInstance, arg string) *ObjectInstance {
 		if !isnameWithAbbrevs(name, obj.GetKeywords()) {
 			continue
 		}
-		if !canSeeObject(me, obj) && obj.GetTypeFlag() != ITEM_LIGHT {
+		if !canSeeObjectInList(me, obj) {
 			continue
 		}
 		found++

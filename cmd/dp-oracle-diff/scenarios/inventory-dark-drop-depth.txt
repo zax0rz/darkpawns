@@ -1,0 +1,43 @@
+# Reduced from lockstep play session s00002-human-cleric-model, seed 3,
+# step 166. The full session walked to room 9605 and then typed `drop club`;
+# this fixture makes the level-1 cleric's starting room dark and keeps only
+# the state and command needed to preserve that divergence.
+# C get_obj_in_list_vis applies CAN_SEE_OBJ (or ITEM_LIGHT) to ch->carrying,
+# so the unlit mortal cannot find the club in darkness (src/handler.c:1328-1348).
+
+# depth-case: inventory.dark-carried-drop
+
+[fixture]
+quiet-mobs
+set-room-flag 8162 0 on
+
+[setup:oracle]
+Darkdrop
+Y
+oraclepass
+oraclepass
+Y
+M
+H
+C
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Darkdrop
+y
+oraclepass
+oraclepass
+Y
+M
+H
+C
+K
+Y
+<ENTER>
+1
+
+[probe]
+drop club

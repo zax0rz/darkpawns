@@ -819,22 +819,9 @@ func doGenDoor(w *World, ch *Player, argument string, scmd int) {
 		return
 	}
 
-	var obj *ObjectInstance
-	if ch.Inventory != nil {
-		for _, item := range ch.Inventory.Snapshot() {
-			if item != nil && canSeeObject(ch, item) && isnameWithAbbrevs(doorType, item.GetKeywords()) {
-				obj = item
-				break
-			}
-		}
-	}
+	obj, _ := w.ResolveObjectInInventory(ch, doorType)
 	if obj == nil {
-		for _, item := range w.GetItemsInRoom(ch.GetRoom()) {
-			if item != nil && canSeeObject(ch, item) && isnameWithAbbrevs(doorType, item.GetKeywords()) {
-				obj = item
-				break
-			}
-		}
+		obj, _ = w.ResolveObjectInRoom(ch, doorType)
 	}
 
 	door := -1
@@ -1391,21 +1378,14 @@ func (w *World) mobGenDoor(m *MobInstance, argument string, scmd int) {
 }
 
 // mobDoorObjectTarget is generic_find's FIND_OBJ_INV | FIND_OBJ_ROOM arm for
-// a mobile (src/act.movement.c:612): the first visible keyword match in the
-// mobile's carrying or the room, through the same CAN_SEE_OBJ the player
-// lane applies.
+// a mobile (src/act.movement.c:612): the first get_obj_in_list_vis match in
+// the mobile's carrying or the room, including the ITEM_LIGHT exception.
 func (w *World) mobDoorObjectTarget(m *MobInstance, doorType string) *ObjectInstance {
-	for _, obj := range m.InventorySnapshot() {
-		if obj != nil && canSeeObject(m, obj) && isnameWithAbbrevs(doorType, obj.GetKeywords()) {
-			return obj
-		}
+	obj, _ := w.ResolveObjectInInventory(m, doorType)
+	if obj == nil {
+		obj, _ = w.ResolveObjectInRoom(m, doorType)
 	}
-	for _, obj := range w.GetItemsInRoom(m.GetRoom()) {
-		if obj != nil && canSeeObject(m, obj) && isnameWithAbbrevs(doorType, obj.GetKeywords()) {
-			return obj
-		}
-	}
-	return nil
+	return obj
 }
 
 // findDoorMob is find_door (src/act.movement.c:370-421) for a mobile: with a

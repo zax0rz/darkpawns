@@ -388,18 +388,14 @@ func stealCoins(ch *Player, target combat.Combatant, percent int, chPronouns, vi
 func findCarriedItem(ch *Player, target combat.Combatant, itemName string) (*ObjectInstance, bool) {
 	switch target := target.(type) {
 	case *Player:
-		for _, item := range target.Inventory.FindItems("") {
-			if item != nil && isnameWithAbbrevs(itemName, item.GetKeywords()) && canSeeObject(ch, item) {
-				return item, true
-			}
+		if item := objInListVis(ch, itemName, target.Inventory.FindItems("")); item != nil {
+			return item, true
 		}
 	case *MobInstance:
 		target.mu.RLock()
 		defer target.mu.RUnlock()
-		for _, item := range target.Inventory {
-			if item != nil && isnameWithAbbrevs(itemName, item.GetKeywords()) && canSeeObject(ch, item) {
-				return item, true
-			}
+		if item := objInListVis(ch, itemName, target.Inventory); item != nil {
+			return item, true
 		}
 	}
 	return nil, false

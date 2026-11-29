@@ -364,7 +364,7 @@ func getObjInInvVis(ch *Player, arg string) *ObjectInstance {
 		if !isnameWithAbbrevs(name, obj.GetKeywords()) {
 			continue
 		}
-		if !canSeeObject(ch, obj) && obj.GetTypeFlag() != ITEM_LIGHT {
+		if !canSeeObjectInList(ch, obj) {
 			continue
 		}
 		found++
@@ -429,7 +429,7 @@ func (w *World) DoWear(ch *Player, arg string) {
 		}
 		found := false
 		for _, obj := range ch.Inventory.FindItems("") {
-			if !canSeeObject(ch, obj) || !isnameWithAbbrevs(keyword, obj.GetKeywords()) {
+			if !canSeeObjectInList(ch, obj) || !isnameWithAbbrevs(keyword, obj.GetKeywords()) {
 				continue
 			}
 			found = true

@@ -72,22 +72,11 @@ func getForMobile(ctx CharacterCommandContext, mob *MobInstance) {
 		return
 	}
 
-	var cont *ObjectInstance
-	mode := findObjRoom
-	for _, obj := range mob.InventorySnapshot() {
-		if canSeeObject(mob, obj) && isnameWithAbbrevs(arg2, obj.GetKeywords()) {
-			cont = obj
-			mode = findObjInv
-			break
-		}
-	}
-	if cont == nil {
-		for _, obj := range w.GetItemsInRoom(mob.GetRoomVNum()) {
-			if canSeeObject(mob, obj) && isnameWithAbbrevs(arg2, obj.GetKeywords()) {
-				cont = obj
-				break
-			}
-		}
+	cont, found := w.ResolveObjectInInventory(mob, arg2)
+	mode := findObjInv
+	if !found {
+		cont, _ = w.ResolveObjectInRoom(mob, arg2)
+		mode = findObjRoom
 	}
 	if cont == nil {
 		mobileSend(ctx, mob, fmt.Sprintf("You don't have %s %s.\r\n", an(arg2), arg2))
@@ -113,21 +102,20 @@ func getFromRoomMobile(ctx CharacterCommandContext, mob *MobInstance, arg string
 	}
 	items := ctx.World.GetItemsInRoom(mob.GetRoomVNum())
 	if dotmode == findIndiv {
-		for _, obj := range items {
-			if canSeeObject(mob, obj) && isnameWithAbbrevs(arg, obj.GetKeywords()) {
-				performGetFromRoomMobile(ctx, mob, obj)
-				return
-			}
+		if obj := objInListVis(mob, arg, items); obj != nil {
+			performGetFromRoomMobile(ctx, mob, obj)
+			return
 		}
 		mobileSend(ctx, mob, fmt.Sprintf("You don't see %s %s here.\r\n", an(arg), arg))
 		return
 	}
 	found := false
 	for _, obj := range items {
-		if canSeeObject(mob, obj) && (dotmode == findAll || isnameWithAbbrevs(keyword, obj.GetKeywords())) {
-			found = true
-			performGetFromRoomMobile(ctx, mob, obj)
+		if !canSeeObject(mob, obj) || (dotmode == findAlldot && !isnameWithAbbrevs(keyword, obj.GetKeywords())) {
+			continue
 		}
+		found = true
+		performGetFromRoomMobile(ctx, mob, obj)
 	}
 	if found {
 		return
@@ -146,11 +134,9 @@ func getFromContainerMobile(ctx CharacterCommandContext, mob *MobInstance, cont 
 	}
 	dotmode := findAllDots(arg)
 	if dotmode == findIndiv {
-		for _, obj := range cont.Contains {
-			if canSeeObject(mob, obj) && isnameWithAbbrevs(arg, obj.GetKeywords()) {
-				performGetFromContainerMobile(ctx, mob, obj, cont, mode)
-				return
-			}
+		if obj := objInListVis(mob, arg, cont.Contains); obj != nil {
+			performGetFromContainerMobile(ctx, mob, obj, cont, mode)
+			return
 		}
 		mobileActToChar(ctx, mob, cont, nil, fmt.Sprintf("There doesn't seem to be %s %s in $p.", an(arg), arg))
 		return
@@ -163,10 +149,11 @@ func getFromContainerMobile(ctx CharacterCommandContext, mob *MobInstance, cont 
 	items := append([]*ObjectInstance(nil), cont.Contains...)
 	found := false
 	for _, obj := range items {
-		if canSeeObject(mob, obj) && (dotmode == findAll || isnameWithAbbrevs(keyword, obj.GetKeywords())) {
-			found = true
-			performGetFromContainerMobile(ctx, mob, obj, cont, mode)
+		if !canSeeObject(mob, obj) || (dotmode == findAlldot && !isnameWithAbbrevs(keyword, obj.GetKeywords())) {
+			continue
 		}
+		found = true
+		performGetFromContainerMobile(ctx, mob, obj, cont, mode)
 	}
 	if found {
 		return
@@ -297,7 +284,7 @@ func dropForMobile(ctx CharacterCommandContext, mob *MobInstance) {
 		}
 		found := false
 		for _, obj := range items {
-			if isnameWithAbbrevs(keyword, obj.GetKeywords()) {
+			if canSeeObjectInList(mob, obj) && isnameWithAbbrevs(keyword, obj.GetKeywords()) {
 				performDropMobile(ctx, mob, obj)
 				found = true
 			}
@@ -307,11 +294,9 @@ func dropForMobile(ctx CharacterCommandContext, mob *MobInstance) {
 		}
 		return
 	}
-	for _, obj := range items {
-		if isnameWithAbbrevs(arg, obj.GetKeywords()) {
-			performDropMobile(ctx, mob, obj)
-			return
-		}
+	if obj := objInListVis(mob, arg, items); obj != nil {
+		performDropMobile(ctx, mob, obj)
+		return
 	}
 	mobileSend(ctx, mob, fmt.Sprintf("You don't seem to have %s %s.\r\n", an(arg), arg))
 }
