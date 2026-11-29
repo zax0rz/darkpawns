@@ -73,11 +73,11 @@ func improveSkillMessage(ch *Player, skill string) string {
 	percent += newpercent
 	ch.SetSkill(skill, percent)
 	if newpercent == 3 {
-		displayName := skill
-		if skill == SkillFleshAlter {
-			displayName = "flesh alter"
-		}
-		return fmt.Sprintf("Your skill in %s improves.\r\n", displayName)
+		// C prints spells[skill], not a storage key (src/act.other.c:1721):
+		// "Your skill in strike of revenge improves.", never "strike". The
+		// old flesh-alter special case was the one visible symptom of asking
+		// the key for its display text.
+		return fmt.Sprintf("Your skill in %s improves.\r\n", SkillDisplayName(skill))
 	}
 	return ""
 }

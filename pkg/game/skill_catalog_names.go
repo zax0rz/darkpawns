@@ -51,6 +51,40 @@ func SkillStorageName(num int) string {
 	return name
 }
 
+// catalogSkillDisplayNames inverts SkillStorageName: it maps a Go storage key
+// back to C's spells[] text. C prints that text wherever it names a skill a
+// player knows — improve_skill's "Your skill in %s improves." is spells[skill]
+// (src/act.other.c:1721) — so a key such as `strike` must read "strike of
+// revenge" (spells[155], src/spell_parser.c:180) and `kk_rin` must read
+// "kuji-kiri rin". Built once from the same generated table, so the display
+// cannot drift from the catalog that practice and skillset already use.
+var catalogSkillDisplayNames = func() map[string]string {
+	names := make(map[string]string, spells.SkillCatalogSize())
+	for num := 0; num < spells.SkillCatalogSize(); num++ {
+		display := spells.GetSpellName(num)
+		if display == "" {
+			continue
+		}
+		key := SkillStorageName(num)
+		// First number wins, matching SkillStorageName's single-key-per-entry
+		// shape; the catalog has no collisions today.
+		if _, seen := names[key]; !seen {
+			names[key] = display
+		}
+	}
+	return names
+}()
+
+// SkillDisplayName returns C's spells[] text for a Go skill key: the string
+// improve_skill, practice and every other player-facing skill name must print.
+// An unknown key is returned unchanged rather than guessed (R4).
+func SkillDisplayName(key string) string {
+	if display, ok := catalogSkillDisplayNames[key]; ok {
+		return display
+	}
+	return key
+}
+
 // canonicalSkillKey maps a saved skill name to the key handlers read. Saves
 // written before DP-1342 hold some skills under their catalog display name
 // ("tiger punch"); those load under the handler's key.

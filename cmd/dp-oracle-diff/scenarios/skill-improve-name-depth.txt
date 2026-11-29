@@ -1,0 +1,150 @@
+# C's improve_skill prints spells[skill], not a storage key (src/act.other.c:1721):
+# "Your skill in strike of revenge improves." — SKILL_STRIKE is 155 and
+# spells[155] is "strike of revenge" (src/spell_parser.c:180). The play lab caught
+# it on the ninja session (s00005 step 134); Go printed its storage key
+# ("strike") and only flesh alter had a special case.
+#
+# Vehicle: empty-players crowns the PRIMARY as God, which grants the mortal peer
+# the strike skill and maxes WIS+INT so C's number(1,200) improve gate always
+# passes (src/act.other.c:1716); the remaining 1-in-3 draw is what prints the
+# line, so the probe strikes until it lands. A level-1 strike deals
+# GET_LEVEL*0.65 = 0 damage, so the trainee survives every attempt.
+# depth-case: skill.improve-name-spells-array
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 16303 1 8105 80
+
+[setup:oracle]
+Strikegod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Strikegod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:namemortal]
+Strikemortal
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+north
+east
+south
+east
+
+[setup:port:namemortal]
+Strikemortal
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+north
+east
+south
+east
+
+[warmup]
+skillset Strikemortal 'strike' 90
+set player Strikemortal wis 100
+set player Strikemortal int 100
+set player Strikemortal maxhit 5000
+set player Strikemortal hit 5000
+
+[probe:namemortal]
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
+strike trainee
+~dpclock pulse 22
