@@ -157,7 +157,7 @@ func TestCommandGateCascadeFrozenAndSwitchedBeforePosition(t *testing.T) {
 		s := makeCommandTestSession(t, m, "wizard", LVL_IMMORT, 1001)
 		s.player.SetPosition(combat.PosSleeping)
 		s.isSwitched = true
-		s.switchedOriginalLevel = LVL_IMMORT
+		s.switchedOriginal = s.player
 		s.switchedMob = registerMob(t, m, 2001, 1001)
 		if s.switchedMob.GetLevel() >= LVL_IMMORT {
 			t.Fatalf("fixture mob level = %d, want below immortal", s.switchedMob.GetLevel())
@@ -180,7 +180,7 @@ func TestCommandGateCascadeFrozenAndSwitchedBeforePosition(t *testing.T) {
 		m := makeTestManagerWithMobs(t)
 		s := makeCommandTestSession(t, m, "wizard", LVL_IMMORT, 1001)
 		s.isSwitched = true
-		s.switchedOriginalLevel = LVL_IMMORT
+		s.switchedOriginal = s.player
 		s.switchedMob = registerMob(t, m, 2001, 1001)
 		s.switchedMob.SetLevel(LVL_IMMORT)
 
