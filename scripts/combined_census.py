@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import time
 
-from claims_census import GOOD, atomic, draw_line, draw_parity, read_results, summarize
+from claims_census import GOOD, atomic, draw_line, draw_parity, failed_draws, read_results, summarize
 
 
 def scenario_cost(path):
@@ -227,8 +227,9 @@ def main():
         # claimed (seed, scenario) pair, which is the multi-seed measurement.
         full_rows = {pair: final[pair] for pair in final if pair[0] == 1 and pair[1] in full}
         claim_rows = {pair: final[pair] for pair in claims}
-        print(draw_line("full", full_rows) + " | " + draw_line("claims", claim_rows)
-              .removeprefix("oracle-draw-parity: "), flush=True)
+        failed = failed_draws(run)
+        print(draw_line("full", full_rows, failed) + " | " +
+              draw_line("claims", claim_rows, failed).removeprefix("oracle-draw-parity: "), flush=True)
     return 1 if outcome == "NOT_CLEAN" else 0
 
 
