@@ -15,15 +15,18 @@ import (
 
 // cmdTitle sets the player's title, matching C do_title() (src/act.other.c:595-620).
 func cmdTitle(s *Session, args []string) error {
+	return cmdTitleText(s, strings.Join(args, " "))
+}
+
+// cmdTitleText preserves the raw argument bytes (do_title stores and echoes
+// the title verbatim; src/act.other.c:595-620).
+func cmdTitleText(s *Session, title string) error {
 	if s.player == nil {
 		return nil
 	}
 
-	// Recover the full argument, then apply C's preprocessing. The live C
-	// command path preserves doubled dollars on the direct send_to_char title
-	// acknowledgement, so do not collapse them here.
-	title := strings.Join(args, " ")
-	title = strings.TrimSpace(title)
+	// C preprocessing: doubled dollars preserved, delete_ansi_controls
+	// runs, but no trimming (a trailing space becomes part of the title).
 	title = game.DeleteANSIControls(title)
 
 	switch {

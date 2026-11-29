@@ -34,10 +34,11 @@ func cmdWimpy(ctx command.ExecutionContext, args []string) error {
 	return nil
 }
 
-// cmdDisplay sets display preferences.
+// cmdDisplay sets display preferences. do_display exact-compares the raw
+// remainder (src/act.other.c:1024), so the untouched text is required.
 func cmdDisplay(ctx command.ExecutionContext, args []string) error {
 	player, mob := executionBodyParts(ctx)
-	ctx.World.ExecDisplay(player, mob, strings.Join(args, " "))
+	ctx.World.ExecDisplay(player, mob, contextArgument(ctx, args))
 	return nil
 }
 

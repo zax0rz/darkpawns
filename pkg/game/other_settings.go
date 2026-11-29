@@ -72,7 +72,9 @@ func (w *World) doDisplay(ch *Player, me *MobInstance, cmd string, arg string) b
 		return true
 	}
 
-	arg = strings.TrimSpace(arg)
+	// C: skip_spaces strips leading whitespace only, so a trailing space stays
+	// in the str_cmp gates (src/act.other.c:1033-1040).
+	arg = skipSpaces(arg)
 
 	if arg == "" {
 		ch.SendMessage("Usage: prompt { H | M | V | T | F | all | none }\r\n")

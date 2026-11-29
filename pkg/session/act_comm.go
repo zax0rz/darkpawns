@@ -136,6 +136,16 @@ func cmdWhisper(s *Session, args []string) error {
 	return nil
 }
 
+// cmdWhisperText preserves the raw argument (the message is printed
+// verbatim; the world splits the target from it).
+func cmdWhisperText(s *Session, argument string) error {
+	if target, message := splitCommunicationTarget(argument); target != "" {
+		argument = target + " " + sanitizeMessage(message)
+	}
+	s.manager.world.DoSpecComm(s.player, escapeTypedDollars(argument), false)
+	return nil
+}
+
 // ---------------------------------------------------------------------------
 // Ask
 // ---------------------------------------------------------------------------
@@ -145,6 +155,15 @@ func cmdAsk(s *Session, args []string) error {
 	argument := strings.Join(args, " ")
 	if len(args) >= 2 {
 		argument = args[0] + " " + sanitizeMessage(strings.Join(args[1:], " "))
+	}
+	s.manager.world.DoSpecComm(s.player, escapeTypedDollars(argument), true)
+	return nil
+}
+
+// cmdAskText preserves the raw argument (the message is printed verbatim).
+func cmdAskText(s *Session, argument string) error {
+	if target, message := splitCommunicationTarget(argument); target != "" {
+		argument = target + " " + sanitizeMessage(message)
 	}
 	s.manager.world.DoSpecComm(s.player, escapeTypedDollars(argument), true)
 	return nil

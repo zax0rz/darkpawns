@@ -8,6 +8,7 @@ src/act.comm.c:do_gen_comm	pkg/game/npc_command.go	(World).NPCGossipCommand	spli
 src/act.comm.c:do_gen_comm	pkg/session/comm_cmds.go	cmdAuction	split
 src/act.comm.c:do_gen_comm	pkg/session/comm_cmds.go	cmdGossip	split
 src/act.comm.c:do_gen_comm	pkg/session/comm_cmds.go	cmdShout	split
+src/act.comm.c:do_gen_comm	pkg/session/comm_cmds.go	cmdChannelText	split
 src/act.comm.c:do_gsay	pkg/session/cmd_group.go	cmdGtell	primary
 src/act.comm.c:do_page	pkg/session/comm_cmds.go	cmdPage	primary
 src/act.comm.c:do_race_say	pkg/session/act_comm.go	cmdRaceSay	primary
@@ -15,14 +16,18 @@ src/act.comm.c:do_reply	pkg/game/reply_body.go	(World).doMobReply	primary
 src/act.comm.c:do_reply	pkg/game/reply_body.go	(World).mobReplyToTeller	split
 src/act.comm.c:do_reply	pkg/game/reply_body.go	CharacterReply	split
 src/act.comm.c:do_reply	pkg/session/comm_cmds.go	cmdReply	split
+src/act.comm.c:do_reply	pkg/session/comm_cmds.go	cmdReplyText	split
 src/act.comm.c:do_say	pkg/game/shop_npc.go	(World).shopNpcSay	primary
 src/act.comm.c:do_say	pkg/session/comm_cmds.go	cmdSay	split
+src/act.comm.c:do_say	pkg/session/comm_cmds.go	cmdSayText	split
 src/act.comm.c:do_tell	pkg/game/shop_npc.go	(World).shopNpcTell	primary
 src/act.comm.c:do_tell	pkg/game/spec_procs2.go	remorterTell	split
 src/act.comm.c:do_tell	pkg/game/spec_procs3.go	conSellerTell	split
 src/act.comm.c:do_tell	pkg/game/world_scriptable.go	(WorldScriptableAdapter).SendTell	split
 src/act.comm.c:do_tell	pkg/session/comm_cmds.go	cmdTell	split
 src/act.comm.c:do_think	pkg/session/comm_cmds.go	cmdThink	primary
+src/act.comm.c:do_think	pkg/session/comm_cmds.go	cmdThinkEmpty	split
+src/act.comm.c:do_think	pkg/session/comm_cmds.go	cmdThinkText	split
 src/act.comm.c:do_write	pkg/game/act_write.go	(World).DoWrite	primary
 src/act.comm.c:do_write	pkg/game/act_write.go	CharacterWrite	split
 src/act.comm.c:do_write	pkg/game/object.go	(ObjectInstance).ActionDescription	split
@@ -182,6 +187,7 @@ src/act.offensive.c:do_shoot	pkg/game/world_object.go	CFName	split
 src/act.offensive.c:do_subdue	pkg/command/skill_commands.go	CmdSubdue	primary
 src/act.other.c:do_dismount	pkg/game/character_command.go	CharacterDismount	primary
 src/act.other.c:do_display	pkg/session/cmd_account.go	cmdPrompt	primary
+src/act.other.c:do_display	pkg/session/cmd_misc.go	cmdDisplay	split
 src/act.other.c:do_gen_write	pkg/session/cmd_account.go	cmdPrompt	primary
 src/act.other.c:do_group	pkg/game/group.go	(World).GroupCommand	primary
 src/act.other.c:do_group	pkg/game/group.go	(World).followersOfInRoom	split
@@ -206,6 +212,7 @@ src/act.other.c:do_steal	pkg/game/skill_actor_steal.go	CharacterSteal	primary
 src/act.other.c:do_steal	pkg/game/skill_stealth.go	DoSteal	split
 src/act.other.c:do_steal	pkg/game/skill_stealth.go	stealEquippedTransferLocked	split
 src/act.other.c:do_title	pkg/session/informative_cmds.go	cmdTitle	primary
+src/act.other.c:do_title	pkg/session/informative_cmds.go	cmdTitleText	split
 src/act.other.c:do_transform	pkg/game/effective_attributes.go	(Player).applySpellUnequipWipe	primary
 src/act.other.c:do_ungroup	pkg/session/cmd_group.go	cmdUngroup	primary
 src/act.other.c:do_use	pkg/game/item_equipment.go	(World).HeldItemVis	primary
@@ -227,6 +234,8 @@ src/act.wizard.c:do_checkload	pkg/game/world_zone.go	(World).ReadDisposableMob	p
 src/act.wizard.c:do_checkload	pkg/game/world_zone.go	(World).ReadDisposableObject	split
 src/act.wizard.c:do_dns	pkg/game/dns.go	(World).ExecDns	primary
 src/act.wizard.c:do_echo	pkg/session/comm_cmds.go	cmdEmote	primary
+src/act.wizard.c:do_echo	pkg/session/comm_cmds.go	cmdEmoteText	split
+src/act.wizard.c:do_echo	pkg/session/wiz_communication.go	cmdEchoText	split
 src/act.wizard.c:do_force	pkg/session/wiz_communication.go	cmdForce	primary
 src/act.wizard.c:do_force	pkg/session/wiz_communication.go	cmdForceText	split
 src/act.wizard.c:do_force	pkg/session/wiz_communication.go	forceAll	split
@@ -1210,3 +1219,4 @@ src/whod.c:whod_loop	pkg/session/whod_listener.go	whodRequestHost	split
 src/comm.c:process_input	pkg/session/comm_cmds.go	escapeTypedDollars	split
 src/comm.c:perform_act	pkg/session/comm_cmds.go	escapeTypedDollars	split
 src/act.comm.c:do_tell	pkg/session/comm_cmds.go	escapeTypedDollars	split
+src/act.comm.c:do_tell	pkg/session/comm_cmds.go	cmdTellText	split

@@ -1020,8 +1020,12 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 	// interpreter's leading RNG draw belongs to the resolved command, not to
 	// the alias trigger itself.
 	if cmdStr != "" && allowAlias && s.player != nil && len(s.player.Aliases) > 0 {
+		// C's alias machinery works on the typed raw line (PF-193):
+		// prefer the untouched remainder when the typed line carried one.
 		fullInput := cmd
-		if len(args) > 0 {
+		if rawArgs != "" {
+			fullInput = cmdStr + " " + rawArgs
+		} else if len(args) > 0 {
 			fullInput = cmd + " " + strings.Join(args, " ")
 		}
 		if expanded, ok := game.ExpandAlias(s.player.Aliases, fullInput); ok {
@@ -1035,6 +1039,9 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 						return nil
 					}
 					nextCmd, nextArgs := splitCommandInput(command)
+					// C's alias machinery preserves the replacement's spacing
+					// (PF-193): threaded as the raw remainder.
+					nextRawArgs := CommandArgumentText(command)
 					// C's perform_complex_alias pushes the expansion onto the
 					// descriptor input queue, so a later command is consumed by
 					// an editor an earlier one opened (comm.c:614-627). An
@@ -1045,7 +1052,7 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 						}
 						continue
 					}
-					if err := executeCommandRaw(s, nextCmd, nextArgs, false, ""); err != nil {
+					if err := executeCommandRaw(s, nextCmd, nextArgs, false, nextRawArgs); err != nil {
 						return err
 					}
 					// C processes the queued entries one per game-loop pass and
@@ -1059,7 +1066,9 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 				return nil
 			}
 			cmdStr, args = splitCommandInput(expanded[0])
-			rawArgs = ""
+			// The alias replay must see the replacement text as typed
+			// (PF-193), not the tokens it re-split into.
+			rawArgs = CommandArgumentText(expanded[0])
 			cmd = strings.ToLower(cmdStr)
 		}
 	}
@@ -1148,6 +1157,45 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 	if cmd == "send" {
 		return cmdSendText(s, args, rawArgs)
 	}
+	// do_say, do_tell, do_reply, do_echo and do_gen_comm print their argument
+	// verbatim (PF-193): prefer the raw argument text when the typed line
+	// carried one, keeping the tokenized Join for programmatic callers.
+	// These lanes speak as s.player, so they run only when the session's own
+	// player is the body. A session switched into a mobile speaks through the
+	// mobile's actor handler (entry.Execute), which already reads ctx.RawArgs.
+	// C's $n is the switched body ch (do_say act(buf, ..., ch, ..., TO_ROOM),
+	// src/act.comm.c:801; perform_tell, :876-878), never the immortal.
+	ownRawLine := rawArgs != "" && bodyIsSessionPlayer(ctx, s)
+	if cmd == "say" && ownRawLine {
+		return cmdSayText(s, rawArgs)
+	}
+	if cmd == "emote" && ownRawLine {
+		return cmdEmoteText(s, rawArgs)
+	}
+	if cmd == "tell" && ownRawLine {
+		return cmdTellText(s, rawArgs)
+	}
+	if cmd == "reply" && ownRawLine {
+		return cmdReplyText(s, rawArgs)
+	}
+	if cmd == "shout" && ownRawLine {
+		return cmdChannelText(s, rawArgs, "shout")
+	}
+	if cmd == "gossip" && ownRawLine {
+		return cmdChannelText(s, rawArgs, "gossip")
+	}
+	if cmd == "auction" && ownRawLine {
+		return cmdChannelText(s, rawArgs, "auction")
+	}
+	if cmd == "echo" && ownRawLine {
+		return cmdEchoText(s, rawArgs)
+	}
+	if cmd == "title" && ownRawLine {
+		return cmdTitleText(s, rawArgs)
+	}
+	if cmd == "alias" && ownRawLine {
+		return cmdAliasText(s, rawArgs)
+	}
 	if cmd == "set" {
 		return cmdSetText(s, args, rawArgs)
 	}
@@ -1209,6 +1257,16 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 	// Descriptor-owned operations still use ctx.Session; body-aware handlers and
 	// actor adapters use ctx.Body.
 	return entry.Execute(ctx, cmd, args)
+}
+
+// bodyIsSessionPlayer reports whether the command's body is the session's
+// own player, not a mobile the session is switched into.
+func bodyIsSessionPlayer(ctx command.ExecutionContext, s *Session) bool {
+	if ctx.Body == nil {
+		return true
+	}
+	player, ok := ctx.Body.(*game.Player)
+	return ok && player == s.player
 }
 
 // commandLevel returns the level the C ladder searches and gates with
@@ -1331,7 +1389,15 @@ func runSpecials(ctx command.ExecutionContext, name string, args []string, rawAr
 	} else {
 		return false
 	}
-	arg := strings.Join(args, " ")
+	// C's argument reaches specials exactly as typed (post skip_spaces):
+	// prefer the raw remainder. Specials' gates (#3119's skipSpaces
+	// tracking) must see a trailing space the way C's do, e.g. "couch ".
+	// runSpecials derives arg from rawArgs when present; specialScriptText
+	// uses the same remainder for its line.
+	arg := rawArgs
+	if arg == "" {
+		arg = strings.Join(args, " ")
+	}
 	scriptText := specialScriptText(name, args, rawArgs)
 	// run_script's ch and me for the object oncmd sites: the acting player
 	// body, or nil for a switched mobile (C passes the acting character both

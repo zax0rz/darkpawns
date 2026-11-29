@@ -231,6 +231,17 @@ func TestDoDisplay(t *testing.T) {
 		}
 	})
 
+	// do_display exact-compares the raw remainder, so a trailing space fails
+	// every keyword and lands in the letters arm with the bits cleared
+	// (src/act.other.c:1033-1071); Go must not trim it back.
+	t.Run("trailing space misses the keyword", func(t *testing.T) {
+		w, ch, _ := newDonateTestWorld(t)
+		w.doDisplay(ch, nil, "display", "on ")
+		if ch.GetFlags()&(1<<PrfDisphp) != 0 {
+			t.Errorf("on: PrfDisphp should be cleared like C")
+		}
+	})
+
 	t.Run("letters set only named bits and reply Okay", func(t *testing.T) {
 		w, ch, lastMsg := newDonateTestWorld(t)
 		w.doDisplay(ch, nil, "display", "hm")
