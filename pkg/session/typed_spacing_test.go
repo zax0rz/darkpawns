@@ -226,3 +226,40 @@ func TestCmdAliasTextStoresReplacementSpacing(t *testing.T) {
 		t.Errorf("alias list = %q, want the stored spacing", got)
 	}
 }
+
+// A session switched into a mobile speaks as the mobile: C's $n is the
+// switched body ch (do_say act(buf, ..., ch, ..., TO_ROOM), src/act.comm.c:801;
+// perform_tell, :876-878). The raw-text lanes speak as s.player, so they must
+// not run for a switched body (full census on 977f54361: 15 switched-body
+// scenarios printed the immortal's name).
+func TestSwitchedBodySayAndTellSpeakAsTheMobile(t *testing.T) {
+	m := makeTestManagerWithMobs(t)
+	actor := makeCommandTestSession(t, m, "Switcher", 34, 1001)
+	peer := makeCommandTestSession(t, m, "Peer", 5, 1001)
+	for _, s := range []*Session{actor, peer} {
+		s.player.Stats.Int = 10
+		s.player.Stats.Wis = 10
+		s.player.CopyBaseAttributes()
+		registerInWorld(t, s)
+	}
+	rat := registerMob(t, m, 2004, 1001)
+	rat.Intel, rat.Wis = 10, 10 // past do_say's too-stupid gate (act.comm.c:766-771)
+	rat.CopyBaseAttributes()
+	actor.isSwitched, actor.switchedMob, actor.switchedOriginal = true, rat, actor.player
+	var heard strings.Builder
+	m.world.MessageSink = func(_ string, message []byte) { heard.Write(message) }
+
+	for _, tc := range []struct{ cmd, raw, want string }{
+		{"say", "hello  there", "A rat says, 'hello  there'"},
+		{"tell", "Peer quiet  words", "A rat tells you, 'quiet  words'"},
+	} {
+		if err := executeCommandRaw(actor, tc.cmd, strings.Fields(tc.raw), false, tc.raw); err != nil {
+			t.Fatalf("%s: %v", tc.cmd, err)
+		}
+		got := heard.String() + strings.Join(drainSessionText(t, peer), "")
+		heard.Reset()
+		if strings.Contains(got, "Switcher") || !strings.Contains(got, tc.want) {
+			t.Errorf("%s from a switched rat reached the peer as %q, want %q", tc.cmd, got, tc.want)
+		}
+	}
+}

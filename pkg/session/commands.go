@@ -1160,34 +1160,40 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 	// do_say, do_tell, do_reply, do_echo and do_gen_comm print their argument
 	// verbatim (PF-193): prefer the raw argument text when the typed line
 	// carried one, keeping the tokenized Join for programmatic callers.
-	if cmd == "say" && rawArgs != "" {
+	// These lanes speak as s.player, so they run only when the session's own
+	// player is the body. A session switched into a mobile speaks through the
+	// mobile's actor handler (entry.Execute), which already reads ctx.RawArgs.
+	// C's $n is the switched body ch (do_say act(buf, ..., ch, ..., TO_ROOM),
+	// src/act.comm.c:801; perform_tell, :876-878), never the immortal.
+	ownRawLine := rawArgs != "" && bodyIsSessionPlayer(ctx, s)
+	if cmd == "say" && ownRawLine {
 		return cmdSayText(s, rawArgs)
 	}
-	if cmd == "emote" && rawArgs != "" {
+	if cmd == "emote" && ownRawLine {
 		return cmdEmoteText(s, rawArgs)
 	}
-	if cmd == "tell" && rawArgs != "" {
+	if cmd == "tell" && ownRawLine {
 		return cmdTellText(s, rawArgs)
 	}
-	if cmd == "reply" && rawArgs != "" {
+	if cmd == "reply" && ownRawLine {
 		return cmdReplyText(s, rawArgs)
 	}
-	if cmd == "shout" && rawArgs != "" {
+	if cmd == "shout" && ownRawLine {
 		return cmdChannelText(s, rawArgs, "shout")
 	}
-	if cmd == "gossip" && rawArgs != "" {
+	if cmd == "gossip" && ownRawLine {
 		return cmdChannelText(s, rawArgs, "gossip")
 	}
-	if cmd == "auction" && rawArgs != "" {
+	if cmd == "auction" && ownRawLine {
 		return cmdChannelText(s, rawArgs, "auction")
 	}
-	if cmd == "echo" && rawArgs != "" {
+	if cmd == "echo" && ownRawLine {
 		return cmdEchoText(s, rawArgs)
 	}
-	if cmd == "title" && rawArgs != "" {
+	if cmd == "title" && ownRawLine {
 		return cmdTitleText(s, rawArgs)
 	}
-	if cmd == "alias" && rawArgs != "" {
+	if cmd == "alias" && ownRawLine {
 		return cmdAliasText(s, rawArgs)
 	}
 	if cmd == "set" {
@@ -1251,6 +1257,16 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 	// Descriptor-owned operations still use ctx.Session; body-aware handlers and
 	// actor adapters use ctx.Body.
 	return entry.Execute(ctx, cmd, args)
+}
+
+// bodyIsSessionPlayer reports whether the command's body is the session's
+// own player, not a mobile the session is switched into.
+func bodyIsSessionPlayer(ctx command.ExecutionContext, s *Session) bool {
+	if ctx.Body == nil {
+		return true
+	}
+	player, ok := ctx.Body.(*game.Player)
+	return ok && player == s.player
 }
 
 // commandLevel returns the level the C ladder searches and gates with
