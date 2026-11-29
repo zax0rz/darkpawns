@@ -75,20 +75,9 @@ func (w *World) npcPutDirect(me *MobInstance, argument string) CharacterCommandR
 		return CharacterCommandHandled
 	}
 
-	var container *ObjectInstance
-	for _, object := range me.InventorySnapshot() {
-		if object != nil && canSeeObject(me, object) && isnameWithAbbrevs(containerArg, object.GetKeywords()) {
-			container = object
-			break
-		}
-	}
+	container := w.npcCarriedVis(me, containerArg)
 	if container == nil {
-		for _, object := range w.GetItemsInRoom(me.GetRoomVNum()) {
-			if object != nil && canSeeObject(me, object) && isnameWithAbbrevs(containerArg, object.GetKeywords()) {
-				container = object
-				break
-			}
-		}
+		container, _ = w.ResolveObjectInRoom(me, containerArg)
 	}
 	if container == nil {
 		private("You don't see " + an(containerArg) + " " + containerArg + " here.\r\n")
@@ -103,13 +92,7 @@ func (w *World) npcPutDirect(me *MobInstance, argument string) CharacterCommandR
 		return CharacterCommandHandled
 	}
 	if itemMode == findIndiv {
-		var object *ObjectInstance
-		for _, carried := range me.InventorySnapshot() {
-			if carried != nil && canSeeObject(me, carried) && isnameWithAbbrevs(itemArg, carried.GetKeywords()) {
-				object = carried
-				break
-			}
-		}
+		object := w.npcCarriedVis(me, itemArg)
 		if object == nil {
 			private("You aren't carrying " + an(itemArg) + " " + itemArg + ".\r\n")
 			return CharacterCommandHandled
@@ -161,13 +144,7 @@ func (w *World) npcWearAtDirect(me *MobInstance, argument string, where int, ver
 		me.SendMessage(verb + " what?\r\n")
 		return CharacterCommandHandled
 	}
-	var object *ObjectInstance
-	for _, carried := range me.InventorySnapshot() {
-		if carried != nil && canSeeObject(me, carried) && isnameWithAbbrevs(item, carried.GetKeywords()) {
-			object = carried
-			break
-		}
-	}
+	object := w.npcCarriedVis(me, item)
 	if object == nil {
 		me.SendMessage("You don't seem to have " + an(item) + " " + item + ".\r\n")
 		return CharacterCommandHandled
@@ -182,13 +159,7 @@ func (w *World) npcGrabDirect(me *MobInstance, argument string) CharacterCommand
 		me.SendMessage("Hold what?\r\n")
 		return CharacterCommandHandled
 	}
-	var object *ObjectInstance
-	for _, carried := range me.InventorySnapshot() {
-		if carried != nil && canSeeObject(me, carried) && isnameWithAbbrevs(item, carried.GetKeywords()) {
-			object = carried
-			break
-		}
-	}
+	object := w.npcCarriedVis(me, item)
 	if object == nil {
 		me.SendMessage("You don't seem to have " + an(item) + " " + item + ".\r\n")
 		return CharacterCommandHandled
@@ -276,8 +247,26 @@ func (w *World) npcWearDirect(me *MobInstance, argument string) CharacterCommand
 	itemsWorn := 0
 	keyword := strings.TrimPrefix(itemArg, "all.")
 	found := false
-	for _, item := range me.InventorySnapshot() {
-		if item == nil || !canSeeObject(me, item) || (dotmode == findAlldot && !isnameWithAbbrevs(keyword, item.GetKeywords())) || (dotmode == findIndiv && !isnameWithAbbrevs(itemArg, item.GetKeywords())) {
+	items := me.InventorySnapshot()
+	if dotmode == findIndiv {
+		item := w.npcCarriedVis(me, itemArg)
+		if item == nil {
+			me.SendMessage("You don't seem to have " + an(itemArg) + " " + itemArg + ".\r\n")
+			return CharacterCommandHandled
+		}
+		items = []*ObjectInstance{item}
+	}
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		if dotmode == findAll && !canSeeObject(me, item) {
+			continue
+		}
+		if dotmode != findAll && !canSeeObjectInList(me, item) {
+			continue
+		}
+		if (dotmode == findAlldot && !isnameWithAbbrevs(keyword, item.GetKeywords())) || (dotmode == findIndiv && !isnameWithAbbrevs(itemArg, item.GetKeywords())) {
 			continue
 		}
 		found = true

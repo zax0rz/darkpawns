@@ -41,7 +41,7 @@ func (w *World) DoDrink(ch *Player, me *MobInstance, cmd, arg string, subcmd int
 	item := getObjInInvVis(ch, arg1)
 	onGround := false
 	if item == nil {
-		item = w.findObjectInRoomByName(ch.GetRoomVNum(), arg1)
+		item, _ = w.ResolveObjectInRoom(ch, arg1)
 		if item != nil {
 			onGround = true
 		}
@@ -355,7 +355,7 @@ func (w *World) DoPour(ch *Player, me *MobInstance, cmd, arg string, subcmd int)
 			Act(nil, false, ch, nil, toObj, nil, "What do you want to fill $p from?", "", ToChar)
 			return
 		}
-		fromObj = w.findObjectInRoomByName(ch.GetRoomVNum(), arg2)
+		fromObj, _ = w.ResolveObjectInRoom(ch, arg2)
 		if fromObj == nil {
 			ch.SendMessage(fmt.Sprintf("There doesn't seem to be %s %s here.\r\n", an(arg2), arg2))
 			return
@@ -482,18 +482,6 @@ func twoArguments(s string) (string, string) {
 	first, rest := oneArgument(s)
 	second, _ := oneArgument(rest)
 	return first, second
-}
-
-// findObjectInRoomByName locates an object in the room by keyword, mirroring
-// C get_obj_in_list_vis (isname_with_abbrevs). C does not match short
-// descriptions here, so neither do we (R4).
-func (w *World) findObjectInRoomByName(roomVNum int, name string) *ObjectInstance {
-	for _, obj := range w.GetItemsInRoom(roomVNum) {
-		if isnameWithAbbrevs(name, obj.GetKeywords()) {
-			return obj
-		}
-	}
-	return nil
 }
 
 // setDrinkconName prepends the liquid's keyword name to the container's KEYWORD

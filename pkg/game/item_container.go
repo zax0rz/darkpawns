@@ -52,30 +52,9 @@ func (w *World) doPut(ch *Player, me *MobInstance, cmd, arg string) bool {
 	}
 
 	// Find container in inventory or room
-	var cont *ObjectInstance
-	for _, obj := range ch.Inventory.Snapshot() {
-		if isnameWithAbbrevs(arg2, obj.GetKeywords()) {
-			cont = obj
-			break
-		}
-	}
-	if cont == nil {
-		room := w.GetRoomInWorld(ch.GetRoomVNum())
-		if room != nil {
-			// GetItemsInRoom snapshots under w.mu. Iterating the live
-			// w.roomItems slice here was an unsynchronized map read against
-			// the w.mu-held writers (drop/give/put, corpse placement, zone
-			// resets): Go reports that as an unrecoverable "concurrent map
-			// read and map write" throw, which no recover guard can contain,
-			// so one player's `put` could kill the whole process (VULN-019
-			// class). GetRoomVNum also replaces the raw RoomVNum field read.
-			for _, obj := range w.GetItemsInRoom(ch.GetRoomVNum()) {
-				if isnameWithAbbrevs(arg2, obj.GetKeywords()) {
-					cont = obj
-					break
-				}
-			}
-		}
+	cont, found := w.ResolveObjectInInventory(ch, arg2)
+	if !found {
+		cont, _ = w.ResolveObjectInRoom(ch, arg2)
 	}
 	if cont == nil {
 		ch.SendMessage(fmt.Sprintf("You don't see %s %s here.\r\n", an(arg2), arg2))
@@ -91,13 +70,7 @@ func (w *World) doPut(ch *Player, me *MobInstance, cmd, arg string) bool {
 	}
 
 	if objDotmode == findIndiv {
-		var obj *ObjectInstance
-		for _, o := range ch.Inventory.Snapshot() {
-			if isnameWithAbbrevs(arg1, o.GetKeywords()) {
-				obj = o
-				break
-			}
-		}
+		obj := getObjInInvVis(ch, arg1)
 		if obj == nil {
 			ch.SendMessage(fmt.Sprintf("You aren't carrying %s %s.\r\n", an(arg1), arg1))
 			return true

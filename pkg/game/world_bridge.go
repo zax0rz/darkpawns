@@ -679,7 +679,7 @@ func objInListVis(viewer Actor, name string, list []*ObjectInstance) *ObjectInst
 		if !isnameWithAbbrevs(arg, obj.GetKeywords()) {
 			continue
 		}
-		if !canSeeObject(viewer, obj) && obj.GetTypeFlag() != ITEM_LIGHT {
+		if !canSeeObjectInList(viewer, obj) {
 			continue
 		}
 		found++
@@ -688,6 +688,14 @@ func objInListVis(viewer Actor, name string, list []*ObjectInstance) *ObjectInst
 		}
 	}
 	return nil
+}
+
+// canSeeObjectInList is get_obj_in_list_vis's object visibility gate
+// (handler.c:1339-1340): CAN_SEE_OBJ or ITEM_LIGHT. The light exception is
+// local to this list lookup; bulk command loops that use CAN_SEE_OBJ call
+// canSeeObject directly.
+func canSeeObjectInList(viewer Actor, obj *ObjectInstance) bool {
+	return obj != nil && (canSeeObject(viewer, obj) || obj.GetTypeFlag() == ITEM_LIGHT)
 }
 
 // carriedList and wornBySlot are ch->carrying and GET_EQ(ch, 0..NUM_WEARS-1)

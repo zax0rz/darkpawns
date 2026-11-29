@@ -105,6 +105,21 @@ func TestCanSeeObjectDarkRoom(t *testing.T) {
 	if CanSeeObject(observer, obj) {
 		t.Fatal("dark room revealed an object")
 	}
+	if got := objInListVis(observer, "probe", []*ObjectInstance{obj}); got != nil {
+		t.Fatal("dark room list lookup revealed an ordinary object")
+	}
+
+	light := NewObjectInstance(newTransferItem(9406, "a probe lamp", "probe lamp", 0).Prototype, 1001)
+	light.Prototype.TypeFlag = ITEM_LIGHT
+	if got := objInListVis(observer, "probe", []*ObjectInstance{light}); got != light {
+		t.Fatal("dark room list lookup did not preserve the ITEM_LIGHT exception")
+	}
+	observer.SetAffect(affBlind, true)
+	if got := objInListVis(observer, "probe", []*ObjectInstance{light}); got != light {
+		t.Fatal("blind list lookup did not preserve the ITEM_LIGHT exception")
+	}
+	observer.SetAffect(affBlind, false)
+
 	observer.SetAffect(affInfravision, true)
 	if !CanSeeObject(observer, obj) {
 		t.Fatal("infravision did not reveal the object")

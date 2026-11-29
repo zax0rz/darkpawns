@@ -1499,13 +1499,7 @@ func specElementsLoadCylinders(w *World, ch *Player, me *MobInstance, cmd string
 	if arg1 == "" {
 		return true
 	}
-	var dropped *ObjectInstance
-	for _, item := range w.GetItemsInRoom(ch.GetRoomVNum()) {
-		if item != nil && canSeeObject(ch, item) && isnameWithAbbrevs(arg1, item.GetKeywords()) {
-			dropped = item
-			break
-		}
-	}
+	dropped := objInListVis(ch, arg1, w.GetItemsInRoom(ch.GetRoomVNum()))
 	if dropped == nil {
 		return true
 	}

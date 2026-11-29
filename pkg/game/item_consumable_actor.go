@@ -30,22 +30,11 @@ func drinkForMobile(ctx CharacterCommandContext, mob *MobInstance, subcmd int) {
 		mobileSend(ctx, mob, "Drink from what?\r\n")
 		return
 	}
-	var item *ObjectInstance
-	for _, candidate := range mob.InventorySnapshot() {
-		if canSeeObject(mob, candidate) && isnameWithAbbrevs(arg, candidate.GetKeywords()) {
-			item = candidate
-			break
-		}
-	}
+	item := objInListVis(mob, arg, mob.InventorySnapshot())
 	onGround := false
 	if item == nil {
-		for _, candidate := range ctx.World.GetItemsInRoom(mob.GetRoomVNum()) {
-			if canSeeObject(mob, candidate) && isnameWithAbbrevs(arg, candidate.GetKeywords()) {
-				item = candidate
-				onGround = true
-				break
-			}
-		}
+		item = objInListVis(mob, arg, ctx.World.GetItemsInRoom(mob.GetRoomVNum()))
+		onGround = item != nil
 	}
 	if item == nil {
 		mobileActToChar(ctx, mob, nil, nil, "You can't find it!")
@@ -143,21 +132,10 @@ func eatForMobile(ctx CharacterCommandContext, mob *MobInstance, subcmd int) {
 		mobileSend(ctx, mob, "Eat what?\r\n")
 		return
 	}
-	var item *ObjectInstance
-	for _, candidate := range mob.InventorySnapshot() {
-		if canSeeObject(mob, candidate) && isnameWithAbbrevs(arg, candidate.GetKeywords()) {
-			item = candidate
-			break
-		}
-	}
+	item := objInListVis(mob, arg, mob.InventorySnapshot())
 	found := item != nil
 	if !found && mob.IsAffected(affWerewolf) {
-		for _, candidate := range ctx.World.GetItemsInRoom(mob.GetRoomVNum()) {
-			if canSeeObject(mob, candidate) && isnameWithAbbrevs(arg, candidate.GetKeywords()) {
-				item = candidate
-				break
-			}
-		}
+		item = objInListVis(mob, arg, ctx.World.GetItemsInRoom(mob.GetRoomVNum()))
 	}
 	if item == nil {
 		mobileSend(ctx, mob, fmt.Sprintf("You don't seem to have %s %s.\r\n", an(arg), arg))

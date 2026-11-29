@@ -240,13 +240,7 @@ func specElementsMinionBody(w *World, me *MobInstance) {
 		return
 	}
 	for _, keyword := range []string{"talisman", "element", "earth", "fire", "water", "air"} {
-		var match *ObjectInstance
-		for _, obj := range me.Inventory {
-			if obj != nil && canSeeObject(me, obj) && isnameWithAbbrevs(keyword, obj.GetKeywords()) {
-				match = obj
-				break
-			}
-		}
+		match := objInListVis(me, keyword, me.InventorySnapshot())
 		if match == nil {
 			continue
 		}

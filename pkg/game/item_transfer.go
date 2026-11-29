@@ -113,11 +113,9 @@ func (w *World) getFromContainer(ch *Player, cont *ObjectInstance, arg string, m
 
 	dotmode := findAllDots(arg)
 	if dotmode == findIndiv {
-		for _, obj := range cont.Contains {
-			if isnameWithAbbrevs(arg, obj.GetKeywords()) && canSeeObject(ch, obj) {
-				w.performGetFromContainer(ch, obj, cont, mode)
-				return
-			}
+		if obj := objInListVis(ch, arg, cont.Contains); obj != nil {
+			w.performGetFromContainer(ch, obj, cont, mode)
+			return
 		}
 		w.actToChar(ch, fmt.Sprintf("There doesn't seem to be %s %s in $p.", an(arg), arg), cont, nil)
 		return
@@ -132,10 +130,11 @@ func (w *World) getFromContainer(ch *Player, cont *ObjectInstance, arg string, m
 	items := append([]*ObjectInstance(nil), cont.Contains...)
 	found := false
 	for _, obj := range items {
-		if canSeeObject(ch, obj) && (dotmode == findAll || isnameWithAbbrevs(keyword, obj.GetKeywords())) {
-			found = true
-			w.performGetFromContainer(ch, obj, cont, mode)
+		if !canSeeObject(ch, obj) || (dotmode == findAlldot && !isnameWithAbbrevs(keyword, obj.GetKeywords())) {
+			continue
 		}
+		found = true
+		w.performGetFromContainer(ch, obj, cont, mode)
 	}
 	if found {
 		return
@@ -186,11 +185,9 @@ func (w *World) getFromRoom(ch *Player, arg string, quiet bool) {
 	dotmode := findAllDots(arg)
 	items := w.GetItemsInRoom(ch.GetRoom()) // snapshot copy under w.mu (VULN-019)
 	if dotmode == findIndiv {
-		for _, obj := range items {
-			if isnameWithAbbrevs(arg, obj.GetKeywords()) && canSeeObject(ch, obj) {
-				w.performGetFromRoom(ch, obj, quiet)
-				return
-			}
+		if obj := objInListVis(ch, arg, items); obj != nil {
+			w.performGetFromRoom(ch, obj, quiet)
+			return
 		}
 		ch.SendMessage(fmt.Sprintf("You don't see %s %s here.\r\n", an(arg), arg))
 		return
@@ -203,10 +200,11 @@ func (w *World) getFromRoom(ch *Player, arg string, quiet bool) {
 	}
 	found := false
 	for _, obj := range items {
-		if canSeeObject(ch, obj) && (dotmode == findAll || isnameWithAbbrevs(keyword, obj.GetKeywords())) {
-			found = true
-			w.performGetFromRoom(ch, obj, quiet)
+		if !canSeeObject(ch, obj) || (dotmode == findAlldot && !isnameWithAbbrevs(keyword, obj.GetKeywords())) {
+			continue
 		}
+		found = true
+		w.performGetFromRoom(ch, obj, quiet)
 	}
 	if found {
 		return
@@ -290,25 +288,11 @@ func (w *World) doGet(ch *Player, me *MobInstance, cmd, arg string) bool {
 		return true
 	}
 
-	var cont *ObjectInstance
-	mode := findObjRoom
-	for _, obj := range ch.Inventory.Snapshot() {
-		if isnameWithAbbrevs(arg2, obj.GetKeywords()) {
-			cont = obj
-			mode = findObjInv
-			break
-		}
-	}
-	if cont == nil {
-		room := w.GetRoomInWorld(ch.GetRoomVNum())
-		if room != nil {
-			for _, obj := range w.GetItemsInRoom(ch.GetRoom()) { // snapshot (VULN-019)
-				if isnameWithAbbrevs(arg2, obj.GetKeywords()) {
-					cont = obj
-					break
-				}
-			}
-		}
+	cont, found := w.ResolveObjectInInventory(ch, arg2)
+	mode := findObjInv
+	if !found {
+		cont, _ = w.ResolveObjectInRoom(ch, arg2)
+		mode = findObjRoom
 	}
 	if cont == nil {
 		ch.SendMessage(fmt.Sprintf("You don't have %s %s.\r\n", an(arg2), arg2))
@@ -412,7 +396,7 @@ func (w *World) doDrop(ch *Player, me *MobInstance, cmd, arg string) bool {
 		items := ch.Inventory.Snapshot()
 		found := false
 		for _, obj := range items {
-			if isnameWithAbbrevs(keyword, obj.GetKeywords()) {
+			if canSeeObjectInList(ch, obj) && isnameWithAbbrevs(keyword, obj.GetKeywords()) {
 				w.performDropNamed(ch, obj, sname)
 				found = true
 			}
@@ -424,13 +408,7 @@ func (w *World) doDrop(ch *Player, me *MobInstance, cmd, arg string) bool {
 	}
 
 	// Individual drop
-	var obj *ObjectInstance
-	for _, o := range ch.Inventory.Snapshot() {
-		if isnameWithAbbrevs(arg1, o.GetKeywords()) {
-			obj = o
-			break
-		}
-	}
+	obj := getObjInInvVis(ch, arg1)
 	if obj == nil {
 		ch.SendMessage(fmt.Sprintf("You don't seem to have %s %s.\r\n", an(arg1), arg1))
 		return true
@@ -649,13 +627,7 @@ func (w *World) doGive(ch *Player, me *MobInstance, cmd, arg string) bool {
 	dotmode := findAllDots(arg1)
 
 	if dotmode == findIndiv {
-		var obj *ObjectInstance
-		for _, o := range ch.Inventory.Snapshot() {
-			if isnameWithAbbrevs(arg1, o.GetKeywords()) {
-				obj = o
-				break
-			}
-		}
+		obj := getObjInInvVis(ch, arg1)
 		if obj == nil {
 			ch.SendMessage(fmt.Sprintf("You don't seem to have %s %s.\r\n", an(arg1), arg1))
 			return true

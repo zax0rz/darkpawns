@@ -1727,14 +1727,10 @@ func specEqThief(w *World, ch *Player, me *MobInstance, cmd string, arg string) 
 		if len(me.Inventory) > 0 && me.Inventory[0].GetTypeFlag() == ITEM_CONTAINER {
 			w.NPCCommandDirect(me, "get", "all.black "+me.Inventory[0].GetKeywords())
 		}
-		for _, obj := range me.Inventory {
-			if !canSeeObject(me, obj) || !isnameWithAbbrevs("black", obj.GetKeywords()) {
-				continue
-			}
+		if obj := objInListVis(me, "black", me.InventorySnapshot()); obj != nil {
 			Act(nil, false, me, nil, obj, nil, "You junk $p. It vanishes in a puff of smoke!", "", ToChar)
 			Act(w, true, me, nil, obj, nil, "$n junks $p. It vanishes in a puff of smoke!", "", ToRoom)
 			w.ExtractObject(obj, me.GetRoomVNum())
-			break
 		}
 		return true
 	}
