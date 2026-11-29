@@ -94,12 +94,42 @@ class CombinedTest(unittest.TestCase):
             self.assertIn(' draw=1 ', (run/'full-summary.txt').read_text())
             self.assertIn(' draw=2 ', (run/'claims-summary.txt').read_text())
             self.assertEqual(claims_census.draw_line('claims', {p: initial[p] for p in claims}),
-                             'oracle-draw-parity: claims pairs=2 seeds=1,2 draw_divergent=2')
+                             'oracle-draw-parity: claims pairs=2 seeds=1,2 draw_divergent=2 '
+                             'draw_divergent_failed=0')
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'CENSUS_DRAW_PARITY': '0'}):
             run = Path(tmp)
             gate.project(run, {'a'}, set(), {(1, 'a'): ('PASS', '1')}, {}, 1)
             self.assertNotIn('draw=', (run/'full-summary.txt').read_text())
             self.assertFalse((run/'draw-results.tsv').exists())
+
+    def test_failed_rows_that_also_diverged_in_draws_are_counted(self):
+        # A content FAIL (exit 3) outranks the draw verdict (exit 5), so such a
+        # row never becomes a DRAW row. The worker's <scenario>.draw_divergent
+        # sidecar is the only record that the row also diverged in draws; the
+        # second field must count it and the first must not.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'CENSUS_DRAW_PARITY': '1'}):
+            run = Path(tmp)
+            for seed, name, flag in ((1, 'alpha', '1'), (1, 'beta', '0'), (2, 'alpha', '1')):
+                results = run/f'seed{seed}'/'initial-logs'/'attempt.combined'/'results'
+                results.mkdir(parents=True, exist_ok=True)
+                (results/f'{name}.draw_divergent').write_text(flag + '\n')
+            rows = {(1, 'alpha'): ('FAIL', '4'), (1, 'beta'): ('FAIL', '5'),
+                    (2, 'alpha'): ('PASS', '6'), (2, 'beta'): ('DRAW', '7')}
+            failed = claims_census.failed_draws(run)
+            # Only FAIL rows count: seed 2 alpha diverged but passed on bytes.
+            self.assertEqual(failed, {(1, 'alpha'), (2, 'alpha')})
+            self.assertEqual(claims_census.draw_line('full', rows, failed),
+                             'oracle-draw-parity: full pairs=4 seeds=1,2 '
+                             'draw_divergent=1 draw_divergent_failed=1')
+            # Without the sidecars the field is 0 even with FAIL rows present.
+            self.assertEqual(claims_census.draw_line('full', rows),
+                             'oracle-draw-parity: full pairs=4 seeds=1,2 '
+                             'draw_divergent=1 draw_divergent_failed=0')
+            # A recheck-log sidecar is a different attempt's evidence.
+            recheck = run/'seed1'/'recheck-logs'/'attempt.combined'/'results'
+            recheck.mkdir(parents=True)
+            (recheck/'beta.draw_divergent').write_text('1\n')
+            self.assertEqual(claims_census.failed_draws(run, 'recheck'), {(1, 'beta')})
 
     def test_rechecks_only_infrastructure_once(self):
         pairs = [(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b'), (2, 'c')]
@@ -169,8 +199,29 @@ printf '%s %s\\n' "$kind" "$name"
             run = next(p for p in (Path(tmp)/'runs').glob('*/draws'))
             summary = (run/'summary.txt').read_text()
             self.assertIn('full=CLEAN claims=CLEAN', summary)
-            self.assertIn('oracle-draw-parity: full pairs=2 seeds=1 draw_divergent=0 | claims pairs=2 seeds=1,2 draw_divergent=1', summary)
+            self.assertIn('oracle-draw-parity: full pairs=2 seeds=1 draw_divergent=0 draw_divergent_failed=0 | '
+                          'claims pairs=2 seeds=1,2 draw_divergent=1 draw_divergent_failed=0', summary)
             self.assertEqual((run/'draw-results.tsv').read_text(), 'DRAW\talpha\t2\t1\n')
+            # A row that fails on bytes AND diverges in draws is a FAIL row (exit 3
+            # outranks exit 5), so it never reaches the DRAW tally. Its worker
+            # sidecar must surface it in the second field, end to end through the
+            # wrappers and into summary.txt.
+            worker.write_text('''#!/bin/sh
+name=${1%.txt}
+kind=PASS
+[ "$seed" = 2 ] && kind=FAIL
+printf '%s\t%s\t1\n' "$kind" "$name" > "$result_dir/$name"
+printf '1\n' > "$result_dir/$name.draw_divergent"
+printf '%s %s\n' "$kind" "$name"
+''')
+            start = subprocess.run([script, 'start', '--combined', '--draw-parity', '--name', 'drawfail', '--jobs', '2'], env=env, capture_output=True, text=True)
+            self.assertEqual(start.returncode, 0, start.stderr)
+            wait = subprocess.run([script, 'wait', '--max-seconds', '10'], env=env, capture_output=True, text=True)
+            self.assertEqual(wait.returncode, 1, wait.stdout + wait.stderr)
+            run = next(p for p in (Path(tmp)/'runs').glob('*/drawfail'))
+            self.assertIn('oracle-draw-parity: full pairs=2 seeds=1 draw_divergent=0 draw_divergent_failed=0 | '
+                          'claims pairs=2 seeds=1,2 draw_divergent=0 draw_divergent_failed=1',
+                          (run/'summary.txt').read_text())
 
     def test_fail_closed_results(self):
         with tempfile.TemporaryDirectory() as tmp:

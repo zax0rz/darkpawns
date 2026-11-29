@@ -20,12 +20,40 @@ def draw_parity():
     return os.environ.get("CENSUS_DRAW_PARITY") == "1"
 
 
-def draw_line(label, rows):
-    """The draw-parity tally for a projection: rows keyed by (seed, name)."""
+def failed_draws(directory, suffix="initial"):
+    """Pairs whose retained result sidecar says the row failed on bytes AND
+    diverged in draws.
+
+    oracle_regression.sh classifies a scenario by its first divergent verdict: a
+    content FAIL (exit 3) outranks the draw verdict (exit 5), so such a row never
+    becomes a DRAW row and a DRAW-only tally cannot see it (see
+    oracle_regression_worker.sh's write_result). The worker writes
+    `<scenario>.draw_divergent` next to every result for exactly this count, and
+    both drivers keep those results under `<run>/seed<N>/<suffix>-logs/`.
+    """
+    found = set()
+    for path in Path(directory).glob(f"seed*/{suffix}-logs/*/results/*.draw_divergent"):
+        if path.read_text().strip() != "1":
+            continue
+        seed = path.parents[3].name
+        if not seed.startswith("seed") or not seed.removeprefix("seed").isdigit():
+            raise ValueError(f"unexpected draw sidecar path: {path}")
+        found.add((int(seed.removeprefix("seed")), path.name.removesuffix(".draw_divergent")))
+    return found
+
+
+def draw_line(label, rows, failed=()):
+    """The draw-parity tally for a projection: rows keyed by (seed, name).
+
+    `failed` names rows that failed on bytes and also diverged in draws (see
+    failed_draws). They are counted in the second field and never in the first:
+    a row is one or the other, and only the first means "bytes matched".
+    """
     draws = sorted(pair for pair, (kind, _) in rows.items() if kind == "DRAW")
+    missed = sum(1 for pair in failed if pair in rows and rows[pair][0] == "FAIL")
     seeds = sorted({seed for seed, _ in rows})
     return (f"oracle-draw-parity: {label} pairs={len(rows)} seeds={','.join(map(str, seeds))} "
-            f"draw_divergent={len(draws)}")
+            f"draw_divergent={len(draws)} draw_divergent_failed={missed}")
 
 
 def atomic(path, text):
@@ -127,7 +155,7 @@ def main():
     (run / "claims-summary.txt").write_text(summarize(all_rows, "all", time.monotonic()-started) + "\n")
     (run / "claims-verdict").write_text(verdict + "\n")
     if draw_parity():
-        print(draw_line("claims", all_rows), flush=True)
+        print(draw_line("claims", all_rows, failed_draws(run)), flush=True)
     return 1 if verdict == "NOT_CLEAN" else 0
 
 

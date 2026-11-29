@@ -51,12 +51,22 @@ main() {
 		local elapsed=$(( $(date +%s) - started_at ))
 		local hollow=0
 		local probe_setup_refusals=0
+		# A content FAIL can carry a draw mismatch too: --draw-parity still
+		# runs and prints its own verdict, but exit 3 (content) outranks exit 5
+		# (draws), so the row lands on FAIL and the aggregate would never see
+		# the mismatch. Record it beside the result for every kind, so the
+		# summary can count failing rows that also diverged in draws.
+		local draw_divergent=0
 		if [[ -n "${attempt_log:-}" && -f "$attempt_log" ]]; then
 			hollow=$(awk -F '[=\t]' '/^hollow-prompt-steps\tcount=/ { val = $3 } END { print (val == "" ? 0 : val) }' "$attempt_log")
 			probe_setup_refusals=$(awk -F '[=\t]' '/^probe-setup-refusals\tcount=/ { val = $3 } END { print (val == "" ? 0 : val) }' "$attempt_log")
+			if grep -q $'^draw-parity\tMISMATCH' "$attempt_log"; then
+				draw_divergent=1
+			fi
 		fi
 		printf '%s\n' "$hollow" >"$result_dir/$scenario.hollow"
 		printf '%s\n' "$probe_setup_refusals" >"$result_dir/$scenario.probe_setup_refusals"
+		printf '%s\n' "$draw_divergent" >"$result_dir/$scenario.draw_divergent"
 		if [[ -n "$status" ]]; then
 			printf '%s\t%s\t%s\t%s\n' "$kind" "$scenario" "$elapsed" "$status" >"$result_dir/$scenario"
 		else

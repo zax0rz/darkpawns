@@ -206,7 +206,15 @@ Corpus-wide: add `--draw-parity` to any census: full, `--scenarios`, `--claims`,
 `--combined`. A reproduced exit 5 is a `DRAW` row. It is byte-clean, so it never changes a
 verdict. It is counted on its own `oracle-draw-parity:` line in `summary.txt` and listed
 in `draw-results.tsv`, and the per-scenario `draw-parity MISMATCH` lines name their `scenario=` and `seed=`
-(in `census.log` for a full or targeted run, and in `seedN/initial.log` for `--claims` and `--combined`). With `--combined`, the line reports both projections:
+(in `census.log` for a full or targeted run, and in `seedN/initial.log` for `--claims` and `--combined`).
+
+The line's `draw_divergent=` counts `DRAW` rows only. A scenario that diverges in **bytes and
+draws** is a `FAIL` row — exit 3 outranks exit 5 — so it is counted by the second field,
+`draw_divergent_failed=`, and, in a full or targeted run, named by a `FAIL_DRAW` line in
+`census.log`. The two numbers are disjoint (a row is one or the other) and neither changes the
+byte verdict. The count comes from the worker's retained `results/<scenario>.draw_divergent`
+sidecar, so `--claims` and `--combined` carry the same field on each projection. With
+`--combined`, the line reports both projections:
 
     oracle-draw-parity: full pairs=1171 seeds=1 draw_divergent=32 | claims pairs=3277 seeds=1,2,3,5,8 draw_divergent=…
 
