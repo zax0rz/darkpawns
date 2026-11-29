@@ -172,6 +172,13 @@ func (w *World) ApplySkillDamage(attacker, victim any, dam, attackType int) bool
 func (w *World) ApplySkillDamageWithMessage(attacker, victim any, dam, attackType int, message func(int)) bool {
 	killer := combatantFromInterface(attacker)
 	victimC := combatantFromInterface(victim)
+	// damage() refuses an already-dead victim before anything else
+	// (src/fight.c:1317-1325). The seam needs the same guard now that it runs
+	// the position tail for a zero-damage call: without it a stray zero would
+	// re-emit the POS_DEAD bytes and re-enter the death pipeline.
+	if victimC != nil && victimC.GetPosition() <= combat.PosDead {
+		return false
+	}
 	if killer != nil && victimC != nil && w.ApplyMobDamageRedirects(killer, victimC, dam) {
 		return false
 	}
@@ -201,12 +208,16 @@ func (w *World) ApplySkillDamageWithMessage(attacker, victim any, dam, attackTyp
 	if killer != nil && victimC != nil {
 		combat.ApplyMountedHitTail(killer, victimC, dam)
 	}
-	if dam <= 0 {
-		return false
-	}
 
-	switch v := victim.(type) {
-	case *Player:
+	// C's damage() runs update_pos and the position switch whatever the amount
+	// (src/fight.c:1561-1580). Every skill miss reaches them with 0 —
+	// do_kick's `damage(ch, vict, 0, SKILL_KICK)` (src/act.offensive.c:627) —
+	// and a victim already below POS_STUNNED gets its band line again, because
+	// the switch reads the victim's position, not the amount. Only the death
+	// pipeline is amount-bearing: a single zero-damage call cannot reach
+	// POS_DEAD (damage() returns before the switch for an already-dead victim,
+	// src/fight.c:1317-1325).
+	positionTail := func(v combat.Combatant) int {
 		// Enter the wounded band or POS_DEAD from the new HP; only run the
 		// death pipeline at POS_DEAD (HP <= -11) — fight.c update_pos (DP-1021).
 		newPos := combat.UpdatePositionAfterDamage(v, w.WoundAct, w.StopFightingBody)
@@ -216,18 +227,25 @@ func (w *World) ApplySkillDamageWithMessage(attacker, victim any, dam, attackTyp
 		// victim's maximum hit points, whatever the attack type; burning it
 		// only for charge left every later draw in the round one early.
 		combat.ApplySurvivingVictimDefaultArm(killer, v, dam, newPos)
-		if newPos == combat.PosDead {
+		return newPos
+	}
+	if dam <= 0 {
+		if victimC != nil {
+			positionTail(victimC)
+		}
+		return false
+	}
+
+	switch v := victim.(type) {
+	case *Player:
+		if newPos := positionTail(v); newPos == combat.PosDead {
 			combat.EmitDeathPositionMessage(v, w.WoundAct)
 
 			w.HandleDeath(v, killer, attackType)
 		}
 		return true
 	case *MobInstance:
-		// Enter the wounded band or POS_DEAD from the new HP; only run the
-		// death pipeline at POS_DEAD (HP <= -11) — fight.c update_pos (DP-1021).
-		newPos := combat.UpdatePositionAfterDamage(v, w.WoundAct, w.StopFightingBody)
-		combat.ApplySurvivingVictimDefaultArm(killer, v, dam, newPos)
-		if newPos == combat.PosDead {
+		if newPos := positionTail(v); newPos == combat.PosDead {
 			combat.EmitDeathPositionMessage(v, w.WoundAct)
 
 			w.HandleDeath(v, killer, attackType)

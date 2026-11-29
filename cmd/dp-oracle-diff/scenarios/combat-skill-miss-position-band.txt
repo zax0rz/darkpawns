@@ -1,0 +1,103 @@
+# do_kick's miss calls damage(ch, vict, 0, SKILL_KICK) (src/act.offensive.c:622-624),
+# and C's damage() runs update_pos and the position switch whatever the amount
+# (src/fight.c:1561-1580). A victim already in a wounded band therefore prints its
+# band line again on a MISS. The play lab caught it on two warrior sessions
+# (s00000 step 58, s00006 step 59; draw parity matched):
+#
+#   Your beautiful full-circle kick misses a new recruit by a mile.
+#   A new recruit is stunned, but will probably regain consciousness again.
+#
+# Go printed only the first line: the game-layer skill seam dropped the tail of
+# damage() on a zero-damage call.
+#
+# Vehicle: empty-players crowns the PRIMARY as God, which pins the guard trainee's
+# HP and AC with `set`; the mortal peer stuns it with one 1-damage swing and then
+# kicks it. AC 300 makes the melee swing certain (victim_ac 30 beats every
+# diceroll), AC -1000 makes the kick's percent (214 + number(1,101)) beat any
+# skill, so the miss is certain too. The 22-pulse pump clears do_hit's
+# WAIT_STATE(PULSE_VIOLENCE+2) and leaves the trainee in the stunned band.
+# The probe actor is the God, so the mortal's commands are directed steps.
+# depth-case: kick.miss-stunned-position-band
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 16303 1 8105 80
+
+# PRIMARY = first player => God (the set/skillset configurator and probe actor).
+[setup:oracle]
+Bandgod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Bandgod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+# PEER = ordinary L1 warrior, walked to non-peaceful 8105 (the kick-opener path).
+[setup:oracle:bandmortal]
+Bandmortal
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+north
+east
+south
+east
+
+[setup:port:bandmortal]
+Bandmortal
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+north
+east
+south
+east
+
+[warmup]
+skillset Bandmortal 'kick' 75
+set mob trainee maxhit 100
+set mob trainee hit 1
+set mob trainee ac 300
+
+[probe]
+send:bandmortal kill trainee
+~dpclock pulse 22
+set mob trainee ac -1000
+send:bandmortal kick trainee

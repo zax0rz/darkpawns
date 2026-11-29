@@ -1,6 +1,7 @@
 package game
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/zax0rz/darkpawns/pkg/combat"
@@ -166,5 +167,50 @@ func TestDoDamage_WornApplySpellProvidesSanctuary(t *testing.T) {
 	w.ApplySkillDamage(attacker, victim, 100, SkillBashNum)
 	if got := victim.GetHP(); got != 50 {
 		t.Fatalf("HP after removing worn sanctuary = %d, want 50", got)
+	}
+}
+
+// TestApplySkillDamageZeroDamagePositionBand pins damage()'s tail on a
+// zero-damage skill call. C runs update_pos and the position switch whatever
+// the amount (src/fight.c:1561-1580), so a kick aimed at an already-stunned
+// victim prints the band line again even though the call is
+// damage(ch, vict, 0, SKILL_KICK) (src/act.offensive.c:622-624) — exactly what
+// the play lab saw at s00000 step 58. The game-layer skill seam used to return
+// before the tail whenever the amount was <= 0, so only the miss line survived.
+func TestApplySkillDamageZeroDamagePositionBand(t *testing.T) {
+	w, player := newCombatTestWorld(t)
+	mob := spawnTargetMob(t, w)
+
+	var out []string
+	w.MessageSink = func(name string, msg []byte) {
+		if name == player.GetName() {
+			out = append(out, string(msg))
+		}
+	}
+
+	// 0 HP is the stunned band (fight.c update_pos).
+	mob.SetHealth(0)
+	mob.SetPosition(combat.PosStunned)
+
+	if dealt := w.ApplySkillDamage(player, mob, 0, SkillKickNum); dealt {
+		t.Fatal("a zero-damage call cannot report damage applied")
+	}
+	if !strings.Contains(strings.Join(out, ""), "is stunned, but will probably regain consciousness again.") {
+		t.Fatalf("player output = %q, want the stunned band line (src/fight.c:1561-1580)", out)
+	}
+	if got := mob.GetPosition(); got != combat.PosStunned {
+		t.Fatalf("victim position = %d, want PosStunned(%d) after a zero-damage call", got, combat.PosStunned)
+	}
+
+	// Control: a standing, healthy victim gets no band line from a zero-damage
+	// call, so the assertion above cannot pass on any output at all.
+	healthy, err := w.SpawnMob(2001, 1001)
+	if err != nil {
+		t.Fatalf("SpawnMob: %v", err)
+	}
+	out = nil
+	w.ApplySkillDamage(player, healthy, 0, SkillKickNum)
+	if strings.Contains(strings.Join(out, ""), "regain consciousness") {
+		t.Fatalf("standing victim output = %q, want no band line", out)
 	}
 }
