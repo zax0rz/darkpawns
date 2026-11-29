@@ -1,0 +1,236 @@
+# Lockstep differential play session: s00005-human-ninja-progression
+# character=Plaaaf race=human class=ninja sex=F hometown=Kir Drax'in seed=506 policy=progression goal=train_and_level
+
+[setup:oracle]
+Plaaaf
+Y
+oraclepass
+oraclepass
+Y
+F
+H
+N
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaaaf
+Y
+oraclepass
+oraclepass
+Y
+F
+H
+N
+K
+Y
+<ENTER>
+1
+
+[relogin:oracle]
+Plaaaf
+oraclepass
+<ENTER>
+1
+
+[relogin:port]
+Plaaaf
+oraclepass
+<ENTER>
+1
+
+[probe]
+look
+score
+inventory
+equipment
+wimpy 4
+wear all
+north
+east
+~dpclock pulse 40
+<ENTER>
+south
+east
+south
+east
+~dpclock pulse 40
+<ENTER>
+east
+south
+south
+practice
+practice strike of revenge
+practice strike of revenge
+practice strike of revenge
+north
+~dpclock pulse 40
+<ENTER>
+north
+west
+west
+north
+~dpclock pulse 40
+<ENTER>
+west
+west
+north
+west
+~dpclock pulse 40
+<ENTER>
+south
+open door south
+south
+consider recruit
+~dpclock pulse 230
+<ENTER>
+kill recruit
+~dpclock pulse 22
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+look
+south
+consider recruit
+kill recruit
+~dpclock pulse 22
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+look
+east
+~dpclock pulse 40
+<ENTER>
+consider recruit
+~dpclock pulse 516
+<ENTER>
+kill recruit
+~dpclock pulse 22
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+look
+north
+consider recruit
+~dpclock pulse 128
+<ENTER>
+kill recruit
+~dpclock pulse 22
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 60
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
