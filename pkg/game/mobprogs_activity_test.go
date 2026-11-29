@@ -1,7 +1,6 @@
 package game
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/zax0rz/darkpawns/pkg/combat"
@@ -49,7 +48,15 @@ func TestMobileActivityRunsMobGreetAfterWander(t *testing.T) {
 		t.Fatalf("wanderer room = %d, want %d", got, want)
 	}
 	assertMobactDraws(t, &draws, []mobactDrawRange{{0, 18}, {0, 5}, {0, 15}})
-	if got := messages[observer.Name]; !strings.Contains(got, "dog") {
-		t.Fatalf("observer greet output = %q, want the dog's greet action", got)
+	// The dog's number(0,5) is drawn — it is in the list above, before the
+	// wanderer's sound gate — but the greet lands on nothing. C passes
+	// GET_NAME(who) ("a wanderer") to do_action, whose one_argument reduces it
+	// to "a" and whose get_char_room_vis finds no such keyword
+	// (src/mobprog.c:79, src/act.social.c:122,132, C-ERRATA E-035), so the
+	// room sees only the arrival. TestMpGreetActor_ArticleVictimStaysSilent
+	// pins the control that does print.
+	want := "A wanderer arrives from the south.\r\n"
+	if got := messages[observer.Name]; got != want {
+		t.Fatalf("observer output = %q, want %q (no greet for an article-named mover)", got, want)
 	}
 }

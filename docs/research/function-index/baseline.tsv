@@ -223,6 +223,7 @@ src/act.other.c:print_group	pkg/game/group.go	(World).GroupCommand	primary
 src/act.other.c:print_group	pkg/session/cmd_group.go	printGroup	split
 src/act.social.c:do_action	pkg/game/act_social.go	(World).findSocialTarget	primary
 src/act.social.c:do_action	pkg/game/act_social.go	isSocialSelf	split
+src/act.social.c:do_action	pkg/game/mobprogs.go	(World).mobSocialForName	split
 src/act.social.c:do_dream	pkg/game/character_command.go	CharacterDream	primary
 src/act.social.c:do_dream	pkg/session/act_social.go	cmdDream	split
 src/act.social.c:do_insult	pkg/session/act_social.go	cmdInsult	primary
@@ -629,6 +630,7 @@ src/handler.c:get_char_room_vis	pkg/game/act_informative.go	(World).findCharInRo
 src/handler.c:get_char_room_vis	pkg/game/act_social.go	(World).findSocialTarget	split
 src/handler.c:get_char_room_vis	pkg/game/item_transfer.go	(World).giveFindVict	split
 src/handler.c:get_char_room_vis	pkg/game/spec_procs2.go	mobRescueVictim	split
+src/handler.c:get_char_room_vis	pkg/game/mobprogs.go	(World).mobSocialForName	split
 src/handler.c:get_char_room_vis	pkg/game/target.go	(World).ResolveCharInRoom	split
 src/handler.c:get_char_room_vis	pkg/game/target.go	(World).ResolvePlayerWorld	split
 src/handler.c:get_char_vis	pkg/game/directed_speech.go	(World).DoTell	primary
@@ -779,6 +781,7 @@ src/mobprog.c:is_shopkeeper	pkg/game/damage_gate.go	IsShopkeeperMob	primary
 src/mobprog.c:mp_bribe	pkg/game/mobprogs.go	(World).MpGiveObject	primary
 src/mobprog.c:mp_give	pkg/game/mobprogs.go	(World).MpGiveObject	primary
 src/mobprog.c:mp_greet	pkg/game/mobprogs.go	(World).MpGreetActor	primary
+src/mobprog.c:mp_greet	pkg/game/mobprogs.go	(World).mobSocialForName	split
 src/modify.c:do_skillset	pkg/session/wiz_player.go	cmdSkillset	primary
 src/modify.c:do_skillset	pkg/session/wiz_player.go	skillsetSkillList	split
 src/modify.c:do_string	pkg/game/look.go	appendLookedDescription	primary
