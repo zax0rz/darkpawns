@@ -171,6 +171,6 @@ nobody has ever driven from the C side:
   `func TestSpec*` in `pkg/game/*_test.go`. Where the column says `none`, no
   vehicle exists and none was invented.
 - Replay (section 1): `ORACLE_REGRESSION_SEED=501 scripts/census.sh start`
-  with `--draw-parity` and the two scenarios now committed as
-  `play-lab-div-full-s00000-human-warrior-progression` and
-  `play-lab-div-shrunk-s00000-human-warrior-progression`.
+  with `--draw-parity` and the full and shrunk replays. They are
+  byte-identical (the shrinker removed nothing), so only
+  `play-lab-div-shrunk-s00000-human-warrior-progression` is committed.
