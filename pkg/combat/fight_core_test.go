@@ -26,29 +26,68 @@ func TestNewNamedCombatant(t *testing.T) {
 	}
 }
 
-func TestTakeDamage_JailGuardDoesNotSubdueInvisibleVictim(t *testing.T) {
+// TestTakeDamage_RedirectSeamOwnsJailArm pins the single owner of damage()'s
+// redirect block on the takeDamageFrom path. C runs the jail-guard cart, the
+// charm retarget and the high-level switcheroo inside damage()
+// (src/fight.c:1368-1440) for every caller, melee and skill alike. A second
+// hand-written jail arm used to live in takeDamageFrom with its own wording and
+// a `dam > 0` gate; the seam below is now the only implementation, so the unit
+// contract is: the callback decides, and it decides BEFORE the amount lands.
+func TestTakeDamage_RedirectSeamOwnsJailArm(t *testing.T) {
 	orig := GetCallbacks()
 	defer SetCallbacks(orig)
 
-	guard := &mockCombatant{
-		name: "jail guard", npc: true, room: 8117, level: 30,
-		hp: 80, maxHP: 100, position: PosFighting,
+	newPair := func() (*mockCombatant, *mockCombatant) {
+		guard := &mockCombatant{
+			name: "jail guard", npc: true, room: 8117, level: 30,
+			hp: 80, maxHP: 100, position: PosFighting,
+		}
+		victim := &mockCombatant{
+			name: "Thief", room: 8117, level: 20,
+			hp: 100, maxHP: 100, position: PosFighting,
+		}
+		return guard, victim
 	}
-	victim := &mockCombatant{
-		name: "Thief", room: 8117, level: 20,
-		hp: 100, maxHP: 100, position: PosFighting,
-	}
-	SetCallbacks(&GameCallbacks{
-		MobHasJailGuardSpec: func(Combatant) bool { return true },
-		CanSee:              func(observer, subject Combatant) bool { return false },
-		HasAffect:           func(Combatant, int) bool { return false },
-		HasAffectStr:        func(Combatant, string) bool { return false },
+
+	t.Run("seam accepts, no damage is applied", func(t *testing.T) {
+		guard, victim := newPair()
+		var sawAttacker, sawDefender, sawDamage bool
+		SetCallbacks(&GameCallbacks{
+			DamageRedirects: func(attacker, defender Combatant, damage int) bool {
+				sawAttacker = attacker == Combatant(guard)
+				sawDefender = defender == Combatant(victim)
+				sawDamage = damage == 40
+				return true
+			},
+		})
+		if TakeDamage(guard, victim, 40, TYPE_UNDEFINED) {
+			t.Fatal("an accepted redirect must report no damage applied")
+		}
+		if !sawAttacker || !sawDefender || !sawDamage {
+			t.Fatalf("seam saw (%t,%t,%t), want the exact (attacker, defender, damage)", sawAttacker, sawDefender, sawDamage)
+		}
+		if victim.GetHP() != 100 {
+			t.Fatalf("victim HP = %d, want 100 untouched — the redirect runs before the amount", victim.GetHP())
+		}
 	})
 
-	takeDamageFrom(guard, victim, 1, TYPE_UNDEFINED, nil, false)
-	if victim.GetHP() != 99 {
-		t.Fatalf("invisible victim HP = %d, want normal damage to 99", victim.GetHP())
-	}
+	t.Run("seam declines, damage lands", func(t *testing.T) {
+		guard, victim := newPair()
+		called := false
+		SetCallbacks(&GameCallbacks{
+			DamageRedirects: func(Combatant, Combatant, int) bool {
+				called = true
+				return false
+			},
+		})
+		TakeDamage(guard, victim, 40, TYPE_UNDEFINED)
+		if !called {
+			t.Fatal("the redirect seam was never consulted")
+		}
+		if victim.GetHP() != 60 {
+			t.Fatalf("victim HP = %d, want 60 after 40 damage", victim.GetHP())
+		}
+	})
 }
 
 // ---------------------------------------------------------------------------

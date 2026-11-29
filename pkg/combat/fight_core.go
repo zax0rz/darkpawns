@@ -583,25 +583,15 @@ func takeDamageFrom(ch, victim Combatant, dam int, attackType int, onDeath func(
 	if gate && cbDamageRefused(ch, victim) {
 		return false
 	}
+	// damage()'s redirects — the jail-guard cart, the charm retarget and the
+	// high-level switcheroo (src/fight.c:1368-1440) — have exactly one
+	// implementation: GameCallbacks.DamageRedirects, wired by pkg/game to the
+	// combat engine (pkg/game/combat_wire.go). They run before the amount is
+	// applied, for every caller of this path. A second, hand-written jail arm
+	// used to sit here with an invented `dam > 0` gate, its own wording and no
+	// cart; deleting it leaves one arm, one set of bytes (R4/R5c).
 	if cbDamageRedirects(ch, victim, dam) {
 		return false
-	}
-
-	// jail guard logic (fight.c:1370): guards respond to PK in cities
-	if ch.IsNPC() && !victim.IsNPC() &&
-		cbMobHasJailGuardSpec(ch) && cbCanSee(ch, victim) {
-		if dam > 0 && ch.GetHP() > ch.GetMaxHP()/2 {
-			hasVampire := cbHasAffectStr(victim, AFF_STR_VAMPIRE)
-			hasWerewolf := cbHasAffectStr(victim, AFF_STR_WEREWOLF)
-			if !hasVampire && !hasWerewolf {
-				cbBroadcastPerReceiver(ch.GetRoom(), func(to Combatant) string {
-					return fmt.Sprintf("%s grabs %s by the collar, and quickly beats %s into submission.",
-						persName(ch, to), persName(victim, to), persName(victim, to))
-				}, nil)
-				victim.StopFighting()
-				return false
-			}
-		}
 	}
 
 	if victim != ch {
