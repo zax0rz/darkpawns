@@ -63,15 +63,6 @@ flowchart LR
 
 Before a release ships, `cmd/dp-oracle-diff` drives both engines through more than six thousand scenario and seed runs, verifying every output byte and every RNG draw.
 
-## Field Notes & Deep Dives
-
-The engineering notes, oracle postmortems, and archival recoveries behind the port live at **[darkpawns.org/blog](https://darkpawns.org/blog/)**:
-
-- [**The Oracle**](https://darkpawns.org/blog/the-oracle/) — Porting a 30-year-old C MUD to Go one byte at a time, and why the bug that mattered most was one no player could ever have seen.
-- [**The Long Middle**](https://darkpawns.org/blog/the-long-middle/) — The difference between covering a codebase and actually proving it, told in the data.
-- [**Welcome Back, Serapis**](https://darkpawns.org/blog/welcome-back-serapis/) — Room 8008 had a prayer that made three staff names immortal; we ported it faithfully and wrote a test proving it worked.
-- [**What the Wayback Machine Kept**](https://darkpawns.org/blog/what-the-wayback-machine-kept/) — Walking 342 archived URLs from the 2004 community sites to recover 77 surviving pages.
-
 ## Host your own world in 60 seconds
 
 One command verifies the release signature and SHA-256 checksum, installs under your user account (no `sudo`, compiler, or runtime needed), and starts the interactive setup wizard.
