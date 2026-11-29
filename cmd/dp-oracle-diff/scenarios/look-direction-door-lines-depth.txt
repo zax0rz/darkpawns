@@ -1,0 +1,56 @@
+# look_in_direction writes a keyworded exit's state with one send_to_char:
+# "The <name> is closed.\n\r" for a closed exit and "The <name> is open.\n\r"
+# for a door that is not closed, and nothing for an exit that has a keyword
+# and no door, because C asks for EX_ISDOOR before the open line
+# (src/act.informative.c:861-881, :872). <name> is the keyword's first word.
+#
+# The port framed both lines, which ended them "\r\n", and printed the open
+# line for any exit with a keyword that was not closed. Sixteen shipped exits
+# carry a keyword and no door. Room 2920 has one to its north, keyword "door"
+# (lib/world/wld/27.wld:4654-4657), and a real door to its south, keyword
+# "Julians", which zone 27's reset closes and locks (lib/world/zon/27.zon:59).
+# Nothing loads into 2920 or 2921.
+#
+# The census folds line terminators, so the "\n\r" is unit-proved
+# (TestLookDirectionDoorLinesAreSentAsCSendsThem). The census sees the open
+# line the port printed for the north exit, and the closed line's text.
+# depth-case: look.direction-door-lines
+
+[fixture]
+empty-players
+quiet-mobs
+
+[setup:oracle]
+Doorlooker
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Doorlooker
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 2920
+
+[probe]
+look north
+look south

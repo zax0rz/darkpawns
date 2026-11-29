@@ -320,6 +320,50 @@ func TestLookAtMobileKeepsDescriptionTrailingBlankLines(t *testing.T) {
 	checkWorldText(t, w, w.DoLookTarget(ch, "frog"), "He is tall.\n\n"+condition+"\r\n", "")
 }
 
+// look_in_direction sends a keyworded exit's state with one send_to_char
+// (src/act.informative.c:861-881): "The <name> is closed.\n\r" for a closed
+// exit and "The <name> is open.\n\r" for a door that is not closed, <name>
+// being the keyword's first word (fname). An exit
+// with a keyword and no door gets nothing: C asks for EX_ISDOOR before the
+// open line (:872). The port framed both lines, which ended them "\r\n", and
+// printed the open line for any exit with a keyword that was not closed.
+func TestLookDirectionDoorLinesAreSentAsCSendsThem(t *testing.T) {
+	cases := []struct {
+		name     string
+		exitInfo int
+		want     string // C's write after "You look northwards.\r\n"
+	}{
+		{
+			name:     "closed door",
+			exitInfo: parser.ExitIsDoor | parser.ExitClosed | parser.ExitLocked,
+			want:     "The oak is closed.\n\r",
+		},
+		{
+			name:     "open door",
+			exitInfo: parser.ExitIsDoor,
+			want:     "The oak is open.\n\r",
+		},
+		{
+			// 2920's north exit (lib/world/wld/27.wld:4654-4657).
+			name:     "keyword and no door",
+			exitInfo: 0,
+			want:     "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, ch := newWorldTextWorld(t, &parser.World{Rooms: []parser.Room{{
+				VNum: 1001, Name: "Julian's Room",
+				// The exit leads nowhere, so no destination look follows.
+				Exits: map[string]parser.Exit{
+					"north": {Direction: "north", Keywords: "oak door", DoorState: 1, ExitInfo: tc.exitInfo},
+				},
+			}}})
+			checkWorldText(t, w, w.DoLookDirection(ch, directionIndex("north")), "You look northwards.\r\n"+tc.want, tc.want)
+		})
+	}
+}
+
 // list_one_char writes a mobile that stands at its default position with one
 // send_to_char of its long description (src/act.informative.c:511-526): no
 // capital, and the line breaks as the string is stored. The act() line after
@@ -464,6 +508,110 @@ func TestShippedMobLongDescriptionsReachTheLookAsStored(t *testing.T) {
 			checkWorldText(t, w, w.DoLookRoomAt(ch, 1001, true), "Hall\r\n"+want, wantLiteral)
 		})
 	}
+}
+
+// A world line that is only a carriage return. fread_string keeps it as CR
+// CRLF (src/db.c:2711-2716), one line break on a terminal. The parser dropped
+// the CR, because bufio.ScanLines reads "\r\n" as an empty line, so each of
+// these printed one CR short. The strings come from the shipped files and each
+// want is C's bytes copied from them; 32 loaded strings hold such a line.
+func TestShippedCarriageReturnLinesReachTheLookAsCSendsThem(t *testing.T) {
+	var rooms []parser.Room
+	for _, name := range []string{"91.wld", "200.wld", "212.wld"} {
+		parsed, err := parser.ParseWldFile(filepath.Join(shippedLibWorld(t), "wld", name))
+		if err != nil {
+			t.Fatalf("ParseWldFile(%s): %v", name, err)
+		}
+		rooms = append(rooms, parsed...)
+	}
+	var mobs []parser.Mob
+	for _, name := range []string{"144.mob", "200.mob"} {
+		parsed, err := parser.ParseMobFile(filepath.Join(shippedLibWorld(t), "mob", name))
+		if err != nil {
+			t.Fatalf("ParseMobFile(%s): %v", name, err)
+		}
+		mobs = append(mobs, parsed...)
+	}
+	// 20029 is a DARK room (lib/world/wld/200.wld:663).
+	const labyrinth = "\r\r\nLabyrinth Passageway\r\nYou are in a small, twisty passage in a strange, magical maze.  Four\r\n" +
+		"passages intersect here and you may go north, south, east or west.\r\n"
+	const sign = "\r\r\nThe sign says:\r\n\r\nWelcome to Twice Sold Tales!\r\n\r\n" +
+		"We buy and sell books, scrolls, and the like.\r\n\r\nUse the LIST, VALUE, BUY and SELL commands to shop.\r\n"
+	const thrall = "\r\r\nThe Thrall looks much like an Orc; he has a pig-like nose and cloven feet.\r\n" +
+		"But he is much larger than a normal orc and is covered by some strange kind\r\n" +
+		"of scales, almost like a fish.  Tufts of fur protrude from the scaled skin\r\n" +
+		"and grow thick on his back, head and chest.  His eyes are bloodshot and\r\n" +
+		"yellow in color.  He has two, large, sharp teeth and massive claws on his\r\n" +
+		"fingers.\r\n\r\nThis particular Thrall, like most, you assume, smells revolting.\r\n"
+	cases := []struct {
+		name        string
+		vnum        int
+		look        func(w *World, ch *Player) ObservationResult
+		want        string // every write of the look
+		wantLiteral string // what must reach the descriptor untouched
+	}{
+		{
+			// 200.wld:657-661. The room's name is a framed line.
+			name:        "room description",
+			vnum:        20029,
+			look:        func(w *World, ch *Player) ObservationResult { return w.DoLookRoomAt(ch, 20029, true) },
+			want:        "The world spins for a moment, then the feeling passes.\r\n" + labyrinth,
+			wantLiteral: labyrinth,
+		},
+		{
+			// 212.wld:373-383
+			name:        "room extra description",
+			vnum:        21218,
+			look:        func(w *World, ch *Player) ObservationResult { return w.DoLookTarget(ch, "sign") },
+			want:        sign,
+			wantLiteral: sign,
+		},
+		{
+			// 91.wld:4894-4898, the east exit
+			name:        "exit description",
+			vnum:        9338,
+			look:        func(w *World, ch *Player) ObservationResult { return w.DoLookDirection(ch, directionIndex("east")) },
+			want:        "You look eastwards.\r\n\r\r\n",
+			wantLiteral: "\r\r\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, ch := newWorldTextWorld(t, &parser.World{Rooms: rooms})
+			ch.SetRoom(tc.vnum)
+			ch.SetAffect(affInfravision, true)
+			checkWorldText(t, w, tc.look(w, ch), tc.want, tc.wantLiteral)
+		})
+	}
+
+	t.Run("mobile long description", func(t *testing.T) {
+		// 144.mob:207: the shadow fiend's whole long description is that line.
+		// It is hidden (AFF_HIDE, 144.mob:212), so only holy light lists it.
+		w, ch := newWorldTextWorld(t, &parser.World{
+			Rooms: []parser.Room{{VNum: 1001, Name: "Hall"}},
+			Mobs:  mobs,
+		})
+		if _, err := w.SpawnMob(14413, 1001); err != nil {
+			t.Fatalf("SpawnMob: %v", err)
+		}
+		ch.SetHolyLight(true)
+		checkWorldText(t, w, w.DoLookRoomAt(ch, 1001, true), "Hall\r\n\r\r\n", "\r\r\n")
+	})
+
+	t.Run("mobile detailed description", func(t *testing.T) {
+		// 200.mob:463-471. The frame of the raw path would turn the CR into a
+		// second line break, so the description goes to the descriptor untouched.
+		w, ch := newWorldTextWorld(t, &parser.World{
+			Rooms: []parser.Room{{VNum: 1001, Name: "Hall"}},
+			Mobs:  mobs,
+		})
+		thrallMob, err := w.SpawnMob(20028, 1001)
+		if err != nil {
+			t.Fatalf("SpawnMob: %v", err)
+		}
+		condition := cap("an Ugly Thrall " + diagCondition(thrallMob.GetHP(), thrallMob.GetMaxHP()))
+		checkWorldText(t, w, w.DoLookTarget(ch, "thrall"), thrall+condition+"\r\n", thrall)
+	})
 }
 
 // do_switch moves the wizard's descriptor to the mobile body
