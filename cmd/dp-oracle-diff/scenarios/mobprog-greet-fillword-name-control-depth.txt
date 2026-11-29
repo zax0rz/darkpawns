@@ -1,0 +1,75 @@
+# depth-case: mobprog.greet-fillword-victim-name-control
+# The control for mobprog-greet-article-name-depth. Same two rooms, same ten
+# sentinel dogs, same name re-resolution -- but the arriving mob's short
+# description opens with a fill word. one_argument drops "the"
+# (src/interpreter.c:853-862), get_char_room_vis matches "crier" against the
+# town crier's keyword list, and both engines print
+# "The hybrid warg licks the town crier." The silence in the article scenario
+# therefore comes from the article, not from a greet path that never fires.
+
+[fixture]
+empty-players
+quiet-mobs
+set-mob-flag 8063 SENTINEL
+# Each zone M reset command loads one instance, so one spawn-mob line per
+# mob; 40 is the per-vnum cap that lets these ten lines through.
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8063 40 8075 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+spawn-mob 8068 40 8076 80
+replace-room-exits 8075 none
+replace-room-exits 8075 west 8076 0
+replace-room-exits 8076 none
+replace-room-exits 8076 east 8075 0
+
+[setup:oracle]
+Greetwalker
+Y
+oraclepass
+oraclepass
+N
+M
+H
+C
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Greetwalker
+y
+oraclepass
+oraclepass
+N
+M
+H
+C
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8075
+rest
+
+[probe]
+~dpclock pulse 4000
+look

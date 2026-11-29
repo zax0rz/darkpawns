@@ -54,13 +54,13 @@ func (w *World) MpGreetActor(who combat.Combatant, room int) {
 			// mover's alignment.
 			// #nosec G404 — game RNG, not cryptographic
 			if mobProgNumber(0, 5) == 0 {
-				if actor, ok := who.(Actor); ok {
-					command := "lick"
-					if combatantAlignment(who) < 0 {
-						command = "growl"
-					}
-					doMobAction(w, host, actor, command)
+				command := "lick"
+				if combatantAlignment(who) < 0 {
+					command = "growl"
 				}
+				// C: do_action(tch, GET_NAME(who), cmd, 0)
+				// (src/mobprog.c:79,81) — the mover's name, not its body.
+				w.mobSocialForName(host, command, who)
 			}
 		} else if IsShopkeeperMob(w, host) && isCombatantDog(who) {
 			Act(w, true, host, nil, nil, nil, "$n mutters something about filthy animals in $s shop...", "", ToRoom)
@@ -92,35 +92,33 @@ func isCombatantDog(ch combat.Combatant) bool {
 	return ok && isDog(mob)
 }
 
-func doMobAction(w *World, actor *MobInstance, target Actor, command string) {
-	social, ok := Socials[command]
-	if !ok || actor == nil || target == nil || !CanSee(actor, target) || actor.GetRoom() != target.GetRoom() {
-		return
+// cGetName is GET_NAME(ch) (src/utils.h:275-276): an NPC's short description,
+// a player's name. C's do_* call sites pass this string rather than the body,
+// so the command has to find its target again by keyword.
+func cGetName(body any) string {
+	if named, ok := body.(interface{ GetName() string }); ok {
+		return named.GetName()
 	}
-	if _, ok := socialMessage(social, socCharFound); !ok {
-		if message, ok := socialMessage(social, socOthersNoArg); ok {
-			Act(w, social.hidesInvisibleActor(), actor, nil, nil, nil, message, "", ToRoom)
-		}
-		return
-	}
-	if target.GetPosition() < social.minimumVictimPosition() {
-		actForPrivateBody(w, false, actor, target, nil, nil, "$N is not in a proper position for that.", "", ToChar|ToSleep, actor)
-		return
-	}
-	if message, ok := socialMessage(social, socCharFound); ok {
-		actForPrivateBody(w, false, actor, target, nil, nil, message, "", ToChar|ToSleep, actor)
-	}
-	if message, ok := socialMessage(social, socOthersFound); ok {
-		Act(w, social.hidesInvisibleActor(), actor, target, nil, nil, message, "", ToNotVict)
-	}
-	if message, ok := socialMessage(social, socVictFound); ok {
-		actForPrivateBody(w, social.hidesInvisibleActor(), actor, target, nil, nil, message, "", ToVict, combatActor(target))
-	}
+	return ""
 }
 
-func combatActor(actor Actor) combat.Combatant {
-	body, _ := actor.(combat.Combatant)
-	return body
+// mobSocialForName is do_action(actor, GET_NAME(victim), cmd, 0), the shape
+// src/mobprog.c:79,81 (dog greet) and :237 (citizen's bow) call it in.
+//
+// do_action takes one_argument of the string (src/act.social.c:122), which
+// skips only the fill words in/from/with/the/on/at/to
+// (src/interpreter.c:853-862, :1267-1284), and resolves the result with
+// get_char_room_vis (src/act.social.c:132 → src/handler.c:1277-1300), a
+// whole-word isname match. A victim whose short description opens with "a",
+// "an" or "some" is therefore not found at all: the social prints its
+// not_found line to the actor, and a descriptorless mobile shows nothing. C
+// meant to greet the arriving mob and does not (docs/fidelity/C-ERRATA.md
+// E-035); the port reproduces the silence (R1, R4).
+func (w *World) mobSocialForName(actor *MobInstance, command string, victim any) {
+	if actor == nil {
+		return
+	}
+	w.npcSocial(actor, command, cGetName(victim))
 }
 
 // ---------------------------------------------------------------------------
@@ -194,7 +192,8 @@ func (w *World) MpGive(mob *MobInstance, ch *Player, amount int) {
 
 	case w.isCitizen(mob):
 		Act(w, true, mob, nil, nil, nil, "$n says, 'Thanks for the investment, I appreciate it.'", "", ToRoom)
-		doMobAction(w, mob, ch, "bow")
+		// C: do_action(mob, GET_NAME(ch), cmd_bow, 0) (src/mobprog.c:237).
+		w.mobSocialForName(mob, "bow", ch)
 
 	case isWhore(mob):
 		if amount >= 5 {
