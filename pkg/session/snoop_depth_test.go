@@ -102,8 +102,9 @@ func TestCmdSnoopUsesSwitchedOriginalLevel(t *testing.T) {
 	m := makeTestManager(t)
 	actor := makeCommandTestSession(t, m, "Snoopactor", LVL_IMPL, 1001)
 	target := makeCommandTestSession(t, m, "Snooptarget", 1, 1001)
+	orig := makeCommandTestSession(t, m, "OrigImm", LVL_IMPL, 1001).player
 	target.isSwitched = true
-	target.switchedOriginalLevel = LVL_IMPL
+	target.switchedOriginal = orig
 	registerInWorld(t, actor)
 	registerInWorld(t, target)
 

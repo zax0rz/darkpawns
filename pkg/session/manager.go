@@ -1873,7 +1873,6 @@ func (m *Manager) cleanupSession(s *Session, playerName string) {
 		}
 		s.isSwitched = false
 		s.switchedOriginal = nil
-		s.switchedOriginalLevel = 0
 		s.switchedMob = nil
 		s.switchedPlayer = nil
 	}
@@ -2576,12 +2575,11 @@ type Session struct {
 	pagerCount   int
 
 	// Character switch state (wizard commands)
-	isSwitched            bool
-	switchedOriginal      *game.Player
-	switchedOriginalLevel int       // M-16: wizard's real level for permission gating
-	switchedStartTime     time.Time // M-16: when switch began
-	switchedMob           *game.MobInstance
-	switchedPlayer        *game.Player
+	isSwitched        bool
+	switchedOriginal  *game.Player
+	switchedStartTime time.Time // M-16: when switch began
+	switchedMob       *game.MobInstance
+	switchedPlayer    *game.Player
 
 	// Rate limit: capacity=10, refill=10/sec (token bucket via golang.org/x/time/rate).
 	// This protects the server from command floods.

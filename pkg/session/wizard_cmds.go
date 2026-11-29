@@ -33,8 +33,8 @@ func getEffectiveLevel(s *Session) int {
 	if s.isSwitched && s.switchedPlayer != nil {
 		return s.player.GetLevel()
 	}
-	if s.isSwitched && s.switchedOriginalLevel > 0 {
-		return s.switchedOriginalLevel
+	if s.isSwitched && s.switchedOriginal != nil {
+		return s.switchedOriginal.GetLevel()
 	}
 	if s.IsForced && s.ForcedPrivilegeLevel > 0 {
 		return s.ForcedPrivilegeLevel

@@ -131,7 +131,6 @@ func cmdSwitch(s *Session, args []string) error {
 	}
 	m.mu.Lock()
 	s.switchedOriginal = s.player
-	s.switchedOriginalLevel = s.player.GetLevel()
 	s.switchedPlayer = target.Player
 	s.switchedMob = target.Mob
 	s.isSwitched = true

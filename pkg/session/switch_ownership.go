@@ -53,7 +53,6 @@ func (m *Manager) detachPCSwitch(s *Session, connected bool) {
 	s.player = original
 	s.isSwitched = false
 	s.switchedOriginal = nil
-	s.switchedOriginalLevel = 0
 	s.switchedPlayer = nil
 	s.switchedMob = nil
 	m.mu.Unlock()
