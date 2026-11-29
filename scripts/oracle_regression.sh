@@ -183,6 +183,7 @@ failed=0
 infra=0
 timed_out=0
 draws=0
+failed_draws=0
 hollow_scenarios=0
 hollow_steps=0
 probe_setup_refusal_scenarios=0
@@ -243,6 +244,16 @@ for scenario_file in "${scenarios[@]}"; do
 		;;
 	FAIL)
 		failed=$((failed + 1))
+		# A failed row can carry a draw mismatch too: content divergence exits 3
+		# before the draw verdict's exit 5, so the worker records the draw
+		# mismatch on the side for this counter (see write_result). Without it
+		# the tally under-reports and "draw_divergent=0" can sit beside a red
+		# census that had draw mismatches.
+		draw_flag_file="$result_dir/$scenario.draw_divergent"
+		if [[ -s "$draw_flag_file" ]] && [[ "$(cat "$draw_flag_file")" == 1 ]]; then
+			failed_draws=$((failed_draws + 1))
+			printf 'FAIL_DRAW %s (failing row also diverged in RNG draws)\n' "$scenario"
+		fi
 		;;
 	DRAW)
 		# Bytes matched, RNG draw streams did not (DP-1427). Reported on its own
@@ -265,7 +276,12 @@ printf 'oracle-regression: scenarios=%d passed=%d expected=%d unpinnable=%d stal
 	"$(date -d "@$run_finished" '+%Y-%m-%dT%H:%M:%S%z')"
 
 if [[ "${ORACLE_REGRESSION_DRAW_PARITY:-0}" == 1 ]]; then
-	printf 'oracle-draw-parity: scenarios=%d draw_divergent=%d\n' "${#scenarios[@]}" "$draws"
+	# draw_divergent counts DRAW rows (bytes matched, draws did not). The new
+	# field counts FAIL rows that also diverged in draws — they never reach the
+	# DRAW bucket because content divergence outranks the draw verdict, and the
+	# two numbers must never be added together: a row is in one or the other.
+	printf 'oracle-draw-parity: scenarios=%d draw_divergent=%d draw_divergent_failed=%d\n' \
+		"${#scenarios[@]}" "$draws" "$failed_draws"
 fi
 
 if (( failed != 0 )); then
