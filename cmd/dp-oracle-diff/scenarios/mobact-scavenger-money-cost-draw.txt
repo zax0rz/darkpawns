@@ -1,0 +1,49 @@
+# Regression scenario for scavenger pickup of create_money piles (Carbon brief 2026-11-28, Cause 3).
+# C's create_money sets GET_OBJ_COST(obj) = amount (src/handler.c:1492), so MOB_SCAVENGER
+# (`GET_OBJ_COST(obj) > max` with max = 1, src/mobact.c:103-117) picks up a 10-coin pile,
+# leaving the room empty so subsequent mobile_activity pulses skip `!number(0, 10)`.
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 2764 1 8105 27
+replace-room-exits 8105 none
+
+[setup:oracle]
+Scavcoins
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+goto 8105
+set Scavcoins gold 10
+drop 10 coins
+goto 8001
+
+[setup:port]
+Scavcoins
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+goto 8105
+set Scavcoins gold 10
+drop 10 coins
+goto 8001
+
+[probe]
+~dpclock pulse 280

@@ -1,0 +1,69 @@
+# Regression scenario for post-move death mp_sound draws (Carbon brief 2026-11-28, Cause 2).
+# When hybrid warg 8063 wanders from 8107 into 8014, guildmaster 8014's mp_greet kills it
+# (src/mobprog.c:82-86). C's extract_char only sets MOB_EXTRACT (src/handler.c:1194-1209),
+# and check_dead(ch) does not run until src/mobact.c:177 — after src/mobact.c:146-147's
+# `if (!number(0, 15)) mp_sound(ch)` — so a killed dog rolling 0 on number(0, 15) still
+# consumes mp_sound's IS_DOG number(0, 25) draw (src/mobprog.c:630-632).
+
+[fixture]
+empty-players
+quiet-mobs
+replace-room-exits 8107 all 8014 0
+spawn-mob 8014 1 8014 80
+
+[setup:oracle]
+Wargsound
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+nohassle
+goto 8107
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+goto 8001
+
+[setup:port]
+Wargsound
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+nohassle
+goto 8107
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+load mob 8063
+goto 8001
+
+[probe]
+~dpclock pulse 160

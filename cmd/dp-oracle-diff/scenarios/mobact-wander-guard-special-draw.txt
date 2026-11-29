@@ -1,0 +1,60 @@
+# Regression scenario for wandering mobile guard-special refusal (Carbon brief 2026-11-28, Cause 1).
+# C mobile_activity calls perform_move(ch, door, 1) -> do_simple_move(ch, dir, 1) ->
+# special(ch, dir + 1, "") (src/mobact.c:141-142; src/act.movement.c:115-116).
+# In room 2198, orc burrow guard 2106 (SPECIAL(no_move_west), src/spec_assign.c:202;
+# src/spec_procs2.c:2033-2052) refuses Dharzi hunting dog 2110's west step into 2197,
+# keeping 2110 in 2198 where a subsequent south roll into SECT_WATER_NOSWIM (2199)
+# hits src/mobact.c:133-135's continue and skips src/mobact.c:146's number(0, 15).
+
+[fixture]
+empty-players
+quiet-mobs
+replace-room-exits 2197 none
+set-room-sector 2199 7
+
+[setup:oracle]
+Wanderguard
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+nohassle
+goto 2198
+load mob 2106
+load mob 2110
+load mob 2110
+load mob 2110
+load mob 2110
+goto 8001
+
+[setup:port]
+Wanderguard
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+nohassle
+goto 2198
+load mob 2106
+load mob 2110
+load mob 2110
+load mob 2110
+load mob 2110
+goto 8001
+
+[probe]
+~dpclock pulse 360

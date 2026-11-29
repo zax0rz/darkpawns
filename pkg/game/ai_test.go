@@ -221,3 +221,85 @@ func TestWanderMobMovesFromDryRoom(t *testing.T) {
 		t.Fatalf("mob did not wander from a dry room: room %d", got)
 	}
 }
+
+// TestWanderMobBlockedByRoomGuardSpecial verifies that mobile_activity's
+// perform_move(ch, door, 1) call runs special(ch, dir + 1, "") before stepping
+// (src/mobact.c:142; src/act.movement.c:115-116). In room 2198, orc burrow
+// guard 2106 (no_move_west) blocks Dharzi hunting dog 2110 from wandering west
+// into 2197 without triggering a sector-gate continue, while allowing east.
+func TestWanderMobBlockedByRoomGuardSpecial(t *testing.T) {
+	parsed := &parser.World{
+		Rooms: []parser.Room{
+			{
+				VNum: 2197, Name: "An Orc Storeroom", Zone: 21,
+				Exits: map[string]parser.Exit{"east": {ToRoom: 2198}},
+			},
+			{
+				VNum: 2198, Name: "A Tunnel Within the Burrows", Zone: 21,
+				Exits: map[string]parser.Exit{
+					"west": {ToRoom: 2197},
+					"east": {ToRoom: 2199},
+				},
+			},
+			{
+				VNum: 2199, Name: "An Intersection in the Burrows", Zone: 21,
+				Exits: map[string]parser.Exit{"west": {ToRoom: 2198}},
+			},
+		},
+		Mobs: []parser.Mob{
+			{VNum: 2106, Keywords: "guard orc", ShortDesc: "an orc guard", Level: 12, ActionFlags: []string{"SENTINEL", "SPEC"}},
+			{VNum: 2110, Keywords: "dog hunting", ShortDesc: "a Dharzi hunting dog", Level: 8, ActionFlags: []string{"STAY_ZONE"}},
+		},
+	}
+	w, err := NewWorld(parsed)
+	if err != nil {
+		t.Fatalf("NewWorld: %v", err)
+	}
+	t.Cleanup(func() { w.StopAITicker() })
+
+	guard, err := w.SpawnMobQuiet(2106, 2198)
+	if err != nil {
+		t.Fatalf("SpawnMobQuiet guard: %v", err)
+	}
+	guard.SetAlive(true)
+	guard.SetStatus("standing")
+
+	dog, err := w.SpawnMobQuiet(2110, 2198)
+	if err != nil {
+		t.Fatalf("SpawnMobQuiet dog: %v", err)
+	}
+	dog.SetAlive(true)
+	dog.SetStatus("standing")
+
+	if w.wanderMobWithDoor(dog, 3) {
+		t.Fatal("special-blocked wander must return false (do_simple_move refusal, not sector-gate continue)")
+	}
+	if got := dog.GetRoom(); got != 2198 {
+		t.Fatalf("dog bypassed no_move_west into room %d, want 2198", got)
+	}
+
+	if w.wanderMobWithDoor(dog, 1) {
+		t.Fatal("unblocked east wander must return false")
+	}
+	if got := dog.GetRoom(); got != 2199 {
+		t.Fatalf("dog failed to wander east to 2199: got %d", got)
+	}
+}
+
+// TestWanderMobSkippedWhenSwitched verifies src/mobact.c:141 (`if (!ch->desc)`):
+// a mobile controlled by a switched descriptor does not execute perform_move on
+// mobile_activity ticks.
+func TestWanderMobSkippedWhenSwitched(t *testing.T) {
+	w := newWanderTestWorld(t)
+	owner := &Player{Name: "Wiz"}
+	w.MobileDescriptorOwner = func(m *MobInstance) *Player {
+		return owner
+	}
+	mob := NewMob(&parser.Mob{Keywords: "rat", ShortDesc: "a rat"}, 1)
+	if w.wanderMobWithDoor(mob, 0) {
+		t.Fatal("switched mobile wander gate must not return sector-gate continue")
+	}
+	if got := mob.GetRoom(); got != 1 {
+		t.Fatalf("switched mobile wandered to room %d, want 1", got)
+	}
+}

@@ -190,6 +190,9 @@ func TestCreateMoneyObjectExtraDescs(t *testing.T) {
 			if obj == nil {
 				t.Fatalf("createMoneyObject(%d) = nil", tt.amount)
 			}
+			if got := obj.GetCost(); got != tt.amount {
+				t.Errorf("GetCost() = %d, want %d", got, tt.amount)
+			}
 			descs := obj.GetExtraDescs()
 			if len(descs) != 1 {
 				t.Fatalf("len(GetExtraDescs()) = %d, want 1", len(descs))

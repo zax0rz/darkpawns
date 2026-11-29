@@ -109,15 +109,30 @@ func (w *World) wanderMobWithDoor(mob *MobInstance, door int) bool {
 		return true // mobact.c:136-138 continues the outer mobile loop
 	}
 
-	// mobact.c:139 does not move the mob itself: it calls
-	// perform_move(ch, door, 1) (src/act.movement.c:311-351) → do_simple_move
-	// (src/act.movement.c:95-305), whose own gate list the port must apply too.
+	// src/mobact.c:139-142: `if (!ch || ch->in_room<0) continue;` runs before
+	// `if (!ch->desc) perform_move(ch, door, 1);`. A body with a switched
+	// descriptor skips perform_move while still continuing the rest of its pulse.
+	if mob.GetRoom() < 0 {
+		return true
+	}
+	if w.MobileDescriptorOwner != nil && w.MobileDescriptorOwner(mob) != nil {
+		return false
+	}
+
+	// mobact.c:142 does not move the mob itself: it calls
+	// perform_move(ch, door, 1) (src/act.movement.c:311-355) → do_simple_move
+	// (src/act.movement.c:95-308), whose own gate list the port must apply too.
 	// The two lists are different lists, and they refuse differently: mobact's
 	// sector gates end the mob's whole pulse (the `continue` above), while
 	// do_simple_move's gates only refuse the step, so the rest of the pulse
-	// still runs. Stopping at mobact's list let a mob walk out of a
-	// WATER_NOSWIM room with no boat, which C's very first do_simple_move gate
-	// refuses (act.movement.c:126-132).
+	// still runs.
+	//
+	// act.movement.c:115-116 — `if (need_specials_check && special(ch, dir + 1, "")) return 0;`.
+	// mobact passes need_specials_check = 1, so directional guard specials (such
+	// as no_move_west on orc burrow guard 2106 in room 2198) refuse the step.
+	if w.movementSpecialBlocksMob(mob, direction) {
+		return false
+	}
 
 	// act.movement.c:119-125 — a charmed body in its master's room does not
 	// leave ("The thought of leaving your master makes you weep.").
@@ -168,16 +183,6 @@ func (w *World) wanderMobWithDoor(mob *MobInstance, door int) bool {
 	// point refusal is PC-only (act.movement.c:172-176) and C deducts points
 	// only for non-NPC non-immortals (act.movement.c:208-211), so mobs never
 	// spend them.
-	//
-	// TODO(port): do_simple_move's first step is
-	// `if (need_specials_check && special(ch, dir + 1, "")) return 0;`
-	// (src/act.movement.c:113-115), and mobact passes need_specials_check = 1
-	// (src/mobact.c:139). special() walks the room's mobile, object and room
-	// special procedures with that command number; any of them can refuse the
-	// step and some of them draw. The player path models this as
-	// movementSpecialBlocks (pkg/game/act_movement.go:457-475), which passes a
-	// direction *string* rather than C's command number, so the mobile wander
-	// cannot reuse it as-is. Not ported here; no scenario has shown it yet.
 
 	// Move mob. GetRoom/SetRoom lock individually; the caller no longer holds
 	// mob.mu (DP-590), so there is no lock to release or re-acquire here.
@@ -250,6 +255,43 @@ func (w *World) wanderMobWithDoor(mob *MobInstance, door int) bool {
 		w.runMobGreetScripts(mob, mob.GetRoom())
 		if mob.GetRoom() < 0 {
 			return false
+		}
+	}
+	if curRoom := w.GetRoomInWorld(mob.GetRoom()); movementRoomHasFlag(curRoom, roomFlagDeath, "death") {
+		if curRoom != nil {
+			LogDeathTrap(mob.GetName(), curRoom.VNum, curRoom.Name)
+		}
+		combat.DeathCry(mob)
+		w.ExtractMob(mob)
+		return false
+	}
+	w.RunRoomEnterScriptForActor(mob)
+	// src/act.movement.c:342-351: perform_move walks ch->followers, newest
+	// first, and moves only those still in was_in. Collect from was_in alone:
+	// a world-wide follower scan on every wander step stalls the mobile pulse.
+	// The match is by body, so same-named mobiles keep separate lists (R3).
+	var followers []Actor
+	for _, p := range w.GetPlayersInRoom(oldRoom) {
+		if w.FollowingActor(p) == mob {
+			followers = append(followers, p)
+		}
+	}
+	for _, m := range w.GetMobsInRoom(oldRoom) {
+		if m != mob && w.FollowingActor(m) == mob {
+			followers = append(followers, m)
+		}
+	}
+	sortFollowerOrder(followers)
+	for _, actor := range followers {
+		switch f := actor.(type) {
+		case *MobInstance:
+			w.moveMobFollower(f, mob, oldRoom, door)
+		case *Player:
+			if f.GetRoom() == oldRoom && f.GetPosition() >= combat.PosStanding {
+				Act(nil, false, f, mob, nil, nil, "You follow $N.\r\n", "", ToChar)
+				f.SetAffect(affHide, false)
+				performMoveResult(w, f, door, true, nil)
+			}
 		}
 	}
 	return false

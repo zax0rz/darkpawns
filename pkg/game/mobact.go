@@ -219,26 +219,25 @@ func (w *World) mobileActivityForMob(ch *MobInstance) bool {
 	}
 	// Sound trigger (C: 1-in-16 chance for mp_sound + lua sound).
 	// C's `if (!ch || ch->in_room < 0) continue;` sits BEFORE perform_move()
-	// (src/mobact.c:139-142), NOT after, so a mob killed during perform_move()
-	// (e.g. by a greet/entry attack) still consumes mobact.c:146's number(0,15)
-	// before check_dead(ch) at mobact.c:177 skips the rest of its pulse (R3).
+	// (src/mobact.c:139-142), NOT after, and check_dead(ch) does not run until
+	// src/mobact.c:177 (after mp_sound, MS_SOUND, and MS_ONPULSE_ALL). A mob
+	// killed during perform_move() stays in world[ch->in_room].people with
+	// MOB_EXTRACT set (src/handler.c:1194-1209), so it still runs mobact.c:146-175
+	// (including mp_sound's own RNG draws) before check_dead(ch) skips the rest
+	// of its pulse (R3).
 	// #nosec G404 — game RNG, not cryptographic
-	soundRoll := mobactNumber(0, 15)
-	if !ch.IsAlive() || ch.RoomVNum < 0 {
-		return false
-	}
-	if soundRoll == 0 {
+	if mobactNumber(0, 15) == 0 {
 		w.MpSound(ch)
 		// mobact.c:148-158: the sound script, with the mobile as ch and me,
 		// only when a player (a non-mobile) is in the room.
-		if ch.HasScript("sound") && w.roomHasOtherOccupant(ch, true) {
+		if ch.RoomVNum >= 0 && ch.HasScript("sound") && w.roomHasOtherOccupant(ch, true) {
 			w.runPulseScript(ch, "sound")
 		}
 	}
 
 	// mobact.c:161-175: onpulse_all when anyone else is in the room; a TRUE
 	// return ends this mobile's turn.
-	if ch.HasScript("onpulse_all") && w.roomHasOtherOccupant(ch, false) {
+	if ch.RoomVNum >= 0 && ch.HasScript("onpulse_all") && w.roomHasOtherOccupant(ch, false) {
 		if w.runPulseScript(ch, "onpulse_all") {
 			return false
 		}
