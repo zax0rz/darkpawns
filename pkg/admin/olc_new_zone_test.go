@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zax0rz/darkpawns/pkg/olc"
@@ -93,5 +94,53 @@ func TestOLCNewZoneRequiresHIGODAndCreatesCFiles(t *testing.T) {
 	}
 	if _, ok := world.SnapshotZone(50); !ok {
 		t.Fatal("created zone is missing from the live world")
+	}
+}
+
+func TestOLCNewZoneReportsIndexFailureAndRetainedFiles(t *testing.T) {
+	world := newOLCTestWorld(t)
+	world.WorldPath = t.TempDir()
+	for _, extension := range []string{"zon", "wld", "mob", "obj", "shp"} {
+		directory := filepath.Join(world.WorldPath, extension)
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", extension, err)
+		}
+		index := filepath.Join(directory, "index")
+		if extension == "zon" {
+			if err := os.Mkdir(index, 0o755); err != nil {
+				t.Fatalf("make failing index path: %v", err)
+			}
+			continue
+		}
+		if err := os.WriteFile(index, []byte("1."+extension+"\n$\n"), 0o644); err != nil {
+			t.Fatalf("write %s index: %v", extension, err)
+		}
+	}
+
+	setJWTSecret(t)
+	t.Setenv("ADMIN_STORE_PATH", filepath.Join(t.TempDir(), "admin-store.json"))
+	database := newOLCTestDatabase(t, olc.NewZoneRequiredLevel, 1)
+	t.Cleanup(func() { _ = database.Close() })
+	handler, err := NewRouter(world, nil, NewLogBuffer(10), database, nil)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	rec := doOLCJSONRequest(t, handler, http.MethodPost, "/admin/olc/zones/50", nil)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d; body: %s", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{"50.zon, 50.wld, 50.mob, 50.obj, 50.shp remain on disk", "index updates failed for zon", "partially updated"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("response %q does not explain retained files and index failure %q", rec.Body.String(), want)
+		}
+	}
+	for _, file := range olc.NewZoneFiles(50) {
+		path := filepath.Join(world.WorldPath, file.Extension, "50."+file.Extension)
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("zone file %s should remain after index failure: %v", path, err)
+		}
+	}
+	if _, ok := world.SnapshotZone(50); !ok {
+		t.Fatal("created zone is missing from the live world after an index failure")
 	}
 }

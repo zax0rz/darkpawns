@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/zax0rz/darkpawns/pkg/auth"
@@ -64,10 +65,21 @@ func registerOLCZoneCreation(api huma.API, world *game.World, database *db.DB) {
 		if !created {
 			return nil, huma.NewError(http.StatusConflict, "A zone already covers that area.")
 		}
+		var indexFailures []string
 		for _, extension := range []string{"zon", "wld", "mob", "obj", "shp"} {
 			if err := olc.UpdateNewZoneIndex(world.WorldPath, number, extension); err != nil {
 				slog.Error("web OLC new-zone index update failed", "zone", number, "type", extension, "error", err)
+				indexFailures = append(indexFailures, extension)
 			}
+		}
+		if len(indexFailures) > 0 {
+			var files []string
+			for _, file := range olc.NewZoneFiles(number) {
+				files = append(files, fmt.Sprintf("%d.%s", number, file.Extension))
+			}
+			return nil, huma.NewError(http.StatusInternalServerError,
+				fmt.Sprintf("zone files %s remain on disk; index updates failed for %s, and indexes may be only partially updated",
+					strings.Join(files, ", "), strings.Join(indexFailures, ", ")))
 		}
 		return &newZoneOutput{Body: newZoneBody{
 			Zone:      zone.Number,
