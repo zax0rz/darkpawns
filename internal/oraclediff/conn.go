@@ -54,6 +54,14 @@ func connAtCommandPrompt(c Conn) bool {
 	return false
 }
 
+const accountMenuPrompt = "Make your choice: "
+
+// connAtAccountMenu checks the last prompt through any transport wrappers.
+func connAtAccountMenu(c Conn) bool {
+	reporter, ok := unwrapConn(c).(interface{ AtAccountMenu() bool })
+	return ok && reporter.AtAccountMenu()
+}
+
 // CloseReporter is implemented by transports that can report whether the
 // server closed the connection. A scenario that declares the `compare-close`
 // fixture renders CloseMarker into the block whose read observed the close, so
@@ -88,6 +96,7 @@ type TCPConn struct {
 	firstByteWait    time.Duration
 	awaitingResponse bool
 	atCommandPrompt  bool
+	atAccountMenu    bool
 }
 
 func NewTCPConn(conn net.Conn) *TCPConn {
@@ -96,6 +105,9 @@ func NewTCPConn(conn net.Conn) *TCPConn {
 
 // AtCommandPrompt reports whether the previous read ended at a playing "> " prompt.
 func (c *TCPConn) AtCommandPrompt() bool { return c.atCommandPrompt }
+
+// AtAccountMenu reports whether the previous read ended at the account menu.
+func (c *TCPConn) AtAccountMenu() bool { return c.atAccountMenu }
 
 // FirstByteWaiter is implemented by transports that separate first-response
 // latency from trailing quiescence.
@@ -143,7 +155,7 @@ func promptSatisfied(raw, suffix string, minCount int) bool {
 	}
 	clean := ansiEscape.ReplaceAllString(raw, "")
 	if suffix == pulseBarrierPrompt {
-		for _, candidate := range []string{"> ", "] ", " ]", "Make your choice: "} {
+		for _, candidate := range []string{"> ", "] ", " ]", accountMenuPrompt} {
 			if strings.HasSuffix(clean, candidate) {
 				return true
 			}
@@ -175,7 +187,8 @@ func PulseDrainTimeout(pulses int) time.Duration {
 
 // DrainPulseBarrier proves that an engine has drained every queued DP_CLOCK
 // pulse by sending an empty line ("", recorded in scenarios as "<ENTER>") and
-// waiting for the barrier prompt.
+// waiting for the barrier prompt. At the account menu it drains passively so
+// the timeout output can flush before any new input.
 //
 // NOTE on C side effects: process_dpclock_control (src/comm.c:1899-1920) only
 // accepts "~dpclock pulse <count>" (1 <= count <= DP_CLOCK_MAX_PENDING) and
@@ -191,8 +204,10 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 	if connObservedClose(c) {
 		return "", nil
 	}
-	if err := c.Send(""); err != nil {
-		return "", err
+	if !connAtAccountMenu(c) {
+		if err := c.Send(""); err != nil {
+			return "", err
+		}
 	}
 	out, err := readConnUntilPrompt(c, quiescence, PulseDrainTimeout(pulses), pulseBarrierPrompt, 1)
 	if err != nil && errors.Is(err, io.EOF) {
@@ -222,8 +237,10 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 // and batch replay of "~dpclock pulse N" followed by "<ENTER>" call this
 // function, keeping the pulse+barrier output in pulseBlk and returning an empty
 // barrierBlk so recorded step indices align 1-to-1 with the scenario file.
+// At the account menu the read is passive, and barrierBlk is nil.
 func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (AudienceProbeBlock, *AudienceProbeBlock, error) {
 	startedAtCmd := connAtCommandPrompt(c)
+	startedAtMenu := connAtAccountMenu(c)
 	stepLine := pulseControl + strconv.Itoa(pulses)
 	if err := c.Send(stepLine); err != nil {
 		return AudienceProbeBlock{}, nil, fmt.Errorf("send %q: %w", stepLine, err)
@@ -231,24 +248,20 @@ func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (
 	drainBound := PulseDrainTimeout(pulses)
 	awaitPulseControlRead(c, min(drainBound, 5*time.Second))
 
-	var out string
-	var barrierSent bool
-	if !connObservedClose(c) {
+	// check_idle_passwords queues the timeout and sets CON_CLOSE
+	// (src/comm.c:2170-2186). An injected menu input could run nanny's
+	// CON_CLOSE arm (src/interpreter.c:2356-2358) ahead of the output pass
+	// (src/comm.c:616-644), dropping buffered bytes. Read the pulse without
+	// injecting input at the account menu, retaining both the text and EOF.
+	barrierSent := !startedAtMenu && !connObservedClose(c)
+	if barrierSent {
 		if err := c.Send(""); err != nil {
 			return AudienceProbeBlock{}, nil, fmt.Errorf("send barrier after %q: %w", stepLine, err)
 		}
-		barrierSent = true
-		var readErr error
-		out, readErr = readConnUntilPrompt(c, quiescence, drainBound, pulseBarrierPrompt, 1)
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse barrier after %q: %w\noutput so far:\n%s", stepLine, readErr, out)
-		}
-	} else {
-		var readErr error
-		out, readErr = c.ReadUntilQuiescent(quiescence)
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return AudienceProbeBlock{}, nil, fmt.Errorf("read closed pulse %q: %w\noutput so far:\n%s", stepLine, readErr, out)
-		}
+	}
+	out, err := readConnUntilPrompt(c, quiescence, drainBound, pulseBarrierPrompt, 1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse after %q: %w\noutput so far:\n%s", stepLine, err, out)
 	}
 
 	closed := connObservedClose(c)
@@ -505,7 +518,9 @@ func (c *TCPConn) readLoop(quiescence, maxWait time.Duration, suffix string, min
 	var out []byte
 	defer func() {
 		if len(out) > 0 {
-			c.atCommandPrompt = strings.HasSuffix(ansiEscape.ReplaceAllString(string(out), ""), "> ")
+			clean := ansiEscape.ReplaceAllString(string(out), "")
+			c.atCommandPrompt = !c.closed && strings.HasSuffix(clean, "> ")
+			c.atAccountMenu = !c.closed && strings.HasSuffix(clean, accountMenuPrompt)
 		}
 	}()
 	waitDeadline := time.Now().Add(maxWait)
@@ -528,6 +543,7 @@ func (c *TCPConn) readLoop(quiescence, maxWait time.Duration, suffix string, min
 				// scenario can compare the disconnect itself (CloseMarker).
 				c.closed = true
 				c.atCommandPrompt = false
+				c.atAccountMenu = false
 				if len(out) > 0 {
 					return string(out), nil
 				}
