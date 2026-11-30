@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -356,7 +357,7 @@ func (*scriptedTestConn) ReadUntilQuiescent(time.Duration) (string, error) { ret
 func (*scriptedTestConn) Close() error                                     { return nil }
 
 func TestAllocatePortsHoldsReservationsOpen(t *testing.T) {
-	oracle, whod, goTelnet, goWHOD, goHTTP, err := allocatePorts()
+	oracle, whod, goTelnet, goWHOD, goHTTP, err := allocatePorts(context.Background())
 	if err != nil {
 		t.Fatalf("allocatePorts: %v", err)
 	}

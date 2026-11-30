@@ -40,7 +40,7 @@ func Supervise(ctx context.Context, bundle, instance string, out io.Writer) (res
 	if _, err := Load(instance); err != nil {
 		return err
 	}
-	if installed, err := ServiceInstalled(instance); err != nil {
+	if installed, err := ServiceInstalled(ctx, instance); err != nil {
 		return err
 	} else if installed {
 		return errors.New("remove sign-in startup registration before using system supervision")
@@ -55,7 +55,7 @@ func Supervise(ctx context.Context, bundle, instance string, out io.Writer) (res
 	if err != nil {
 		return err
 	}
-	installed, installErr := ServiceInstalled(instance)
+	installed, installErr := ServiceInstalled(ctx, instance)
 	if installErr != nil || installed {
 		return errors.Join(errors.New("sign-in startup cannot share a system supervisor"), installErr, unlock())
 	}
@@ -64,7 +64,7 @@ func Supervise(ctx context.Context, bundle, instance string, out io.Writer) (res
 		return err
 	}
 	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 70*time.Second)
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 70*time.Second)
 		defer cancel()
 		for {
 			err := Stop(shutdown, instance)

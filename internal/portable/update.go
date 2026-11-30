@@ -60,10 +60,10 @@ func PrepareUpdate(ctx context.Context, bundle, instance string, options UpdateO
 	if err := Verify(bundle, current); err != nil {
 		return nil, err
 	}
-	if installed, err := ServiceInstalled(instance); err != nil {
+	if installed, err := ServiceInstalled(ctx, instance); err != nil {
 		return nil, err
 	} else if installed {
-		service, err := readService(instance)
+		service, err := readService(ctx, instance)
 		if err != nil {
 			return nil, err
 		}
@@ -202,7 +202,7 @@ func (p *UpdatePlan) Apply(ctx context.Context) (result error) {
 	// From this point retain the journal and backups on every failure. Recovery is
 	// explicit after an interruption; automatic recovery only follows our own error.
 	fail := func(cause error) error {
-		recoveryCtx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 90*time.Second)
 		defer cancel()
 		record.Error = cause.Error()
 		if err := saveUpdate(instance, record); err != nil {
@@ -285,7 +285,7 @@ func startUpdateCandidate(ctx context.Context, instance string, record updateRec
 	}
 	var previousExit exitRecord
 	_ = readJSON(filepath.Join(instance, ".last-exit.json"), &previousExit)
-	if err := spawnSupervisor(launcher, instance, "_serve-update", "--transaction", record.ID); err != nil {
+	if err := spawnSupervisor(ctx, launcher, instance, "_serve-update", "--transaction", record.ID); err != nil {
 		return err
 	}
 	wait, cancel := context.WithTimeout(ctx, 40*time.Second)

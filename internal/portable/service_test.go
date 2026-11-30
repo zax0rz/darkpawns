@@ -113,7 +113,7 @@ func TestServiceOwnershipRejectsChangedDefinition(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(instance, ".service.json"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ServiceInstalled(instance); err == nil {
+	if _, err := ServiceInstalled(context.Background(), instance); err == nil {
 		t.Fatal("modified definition treated as owned")
 	}
 }
@@ -234,7 +234,7 @@ func TestQueryStartupTaskActionRetriesTransientExecFailureOnce(t *testing.T) {
 		return []byte("\xef\xbb\xbf" + `{"Command":"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe","Arguments":"-NoProfile -NonInteractive"}`), nil
 	}
 
-	action, err := queryStartupTaskActionWithRetry("darkpawns-test")
+	action, err := queryStartupTaskActionWithRetry(context.Background(), "darkpawns-test")
 	if err != nil {
 		t.Fatalf("queryStartupTaskActionWithRetry = %v, want success on retry", err)
 	}
@@ -261,7 +261,7 @@ func TestQueryStartupTaskActionFailsAfterTwoExecAttemptsWithinSharedBudget(t *te
 	}
 
 	start := time.Now()
-	_, err := queryStartupTaskActionWithRetry("darkpawns-test")
+	_, err := queryStartupTaskActionWithRetry(context.Background(), "darkpawns-test")
 	elapsed := time.Since(start)
 	if err == nil {
 		t.Fatal("queryStartupTaskActionWithRetry succeeded when both attempts timed out")
@@ -285,11 +285,34 @@ func TestQueryStartupTaskActionDoesNotRetryMalformedJSON(t *testing.T) {
 		return []byte("not-json"), nil
 	}
 
-	_, err := queryStartupTaskActionWithRetry("darkpawns-test")
+	_, err := queryStartupTaskActionWithRetry(context.Background(), "darkpawns-test")
 	if err == nil {
 		t.Fatal("queryStartupTaskActionWithRetry succeeded on malformed JSON")
 	}
 	if calls != 1 {
 		t.Fatalf("calls = %d, want 1 (malformed JSON must not retry)", calls)
+	}
+}
+
+func TestQueryStartupTaskActionHonoursCallerCancellation(t *testing.T) {
+	defer func(prev func(context.Context, string) ([]byte, error)) { runWindowsTaskQuery = prev }(runWindowsTaskQuery)
+	var seen []error
+	runWindowsTaskQuery = func(ctx context.Context, _ string) ([]byte, error) {
+		seen = append(seen, ctx.Err())
+		return nil, fmt.Errorf("query owned startup task: %w", ctx.Err())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := queryStartupTaskActionWithRetry(ctx, "darkpawns-test"); err == nil {
+		t.Fatal("queryStartupTaskActionWithRetry succeeded under a cancelled caller context")
+	}
+	if len(seen) == 0 {
+		t.Fatal("query never ran")
+	}
+	for i, got := range seen {
+		if !errors.Is(got, context.Canceled) {
+			t.Fatalf("attempt %d ran with ctx.Err() = %v, want context.Canceled (caller cancellation must reach the query)", i+1, got)
+		}
 	}
 }

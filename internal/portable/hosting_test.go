@@ -129,7 +129,7 @@ func TestHostedListenerPreflightRefusesOccupiedPort(t *testing.T) {
 	}
 	defer listener.Close()
 	port := listener.Addr().(*net.TCPAddr).Port
-	if err := preflightHosting(Config{TelnetPort: port}); err == nil {
+	if err := preflightHosting(context.Background(), Config{TelnetPort: port}); err == nil {
 		t.Fatal("occupied hosted listener was accepted")
 	}
 }

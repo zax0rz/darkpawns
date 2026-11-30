@@ -174,7 +174,7 @@ func controlAdminHandlers(instance, bundle string, state func() RuntimeStatus) m
 				return
 			}
 			writeUpdateMarker(instance)
-			if err := spawnSupervisor(self, instance, "update", "--yes"); err != nil {
+			if err := spawnSupervisor(r.Context(), self, instance, "update", "--yes"); err != nil {
 				if cleanupErr := os.Remove(markerPath(instance)); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
 					err = errors.Join(err, fmt.Errorf("clear update staging marker: %w", cleanupErr))
 				}
@@ -307,7 +307,7 @@ func controlAdminHandlers(instance, bundle string, state func() RuntimeStatus) m
 			// Detached like the update and restart spawns: the control
 			// server answering this request belongs to a world that is
 			// about to stop, and the transaction must survive it.
-			if err := spawnSupervisor(self, instance, "_apply-config", "--revision", strconv.FormatInt(*request.Revision, 10)); err != nil {
+			if err := spawnSupervisor(r.Context(), self, instance, "_apply-config", "--revision", strconv.FormatInt(*request.Revision, 10)); err != nil {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": fmt.Sprintf("could not start the apply command: %v", err)})
@@ -353,7 +353,7 @@ func controlAdminHandlers(instance, bundle string, state func() RuntimeStatus) m
 			// `darkpawns restart` stops this very process through the full
 			// token, then starts a fresh supervisor; it is detached, so it
 			// survives our exit.
-			if err := spawnSupervisor(self, instance, "restart"); err != nil {
+			if err := spawnSupervisor(r.Context(), self, instance, "restart"); err != nil {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": fmt.Sprintf("could not start the restart command: %v", err)})
