@@ -232,6 +232,52 @@ func TestMSSPAdvertisesTLSPort(t *testing.T) {
 	}
 }
 
+func TestMSSPHostnameUpdatesAfterCertificateReload(t *testing.T) {
+	origInterval := certCheckInterval
+	certCheckInterval = 0
+	t.Cleanup(func() { certCheckInterval = origInterval })
+	manager := newTelnetManagerWithPlayers(t, gmcpTestWorld(t), "Tlstwin")
+	t.Cleanup(Stop)
+	plainPort := listenerEntryPort(t)
+	if err := Listen(plainPort, manager); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	certFile, keyFile, _ := writeTestCert(t, dir, "", "old.darkpawns.test")
+	if err := ListenTLS(0, manager, certFile, keyFile); err != nil {
+		t.Fatal(err)
+	}
+	if got := msspFields(t, plainPort)["HOSTNAME"]; got != "old.darkpawns.test" {
+		t.Fatalf("initial MSSP HOSTNAME = %q, want old.darkpawns.test", got)
+	}
+
+	newCert, newKey, newPool := writeTestCert(t, dir, "next-", "new.darkpawns.test")
+	for from, to := range map[string]string{newCert: certFile, newKey: keyFile} {
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	future := time.Now().Add(time.Minute)
+	for _, path := range []string{certFile, keyFile} {
+		if err := os.Chtimes(path, future, future); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn, err := tls.Dial("tcp", tlsListenerAddr(t), &tls.Config{
+		RootCAs:    newPool,
+		ServerName: "new.darkpawns.test",
+	})
+	if err != nil {
+		t.Fatalf("TLS handshake with renewed certificate: %v", err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := msspFields(t, plainPort)["HOSTNAME"]; got != "new.darkpawns.test" {
+		t.Fatalf("renewed MSSP HOSTNAME = %q, want new.darkpawns.test", got)
+	}
+}
+
 func TestCertReloaderFollowsRenewals(t *testing.T) {
 	origInterval := certCheckInterval
 	certCheckInterval = 0

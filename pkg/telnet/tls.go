@@ -64,7 +64,9 @@ func ListenTLSOn(bind string, port int, manager *session.Manager, certFile, keyF
 	connMu.Lock()
 	tlsListener = ln
 	connMu.Unlock()
-	tlsAdvert.Store(&tlsAdvertisement{port: boundPort, hostname: certs.hostname()})
+	advert := &tlsAdvertisement{port: boundPort, hostname: certs.hostname()}
+	certs.advert = advert
+	tlsAdvert.Store(advert)
 
 	serve(ln, manager)
 	return nil
@@ -107,6 +109,7 @@ type certReloader struct {
 	keyMod   time.Time
 	checked  time.Time
 	hostName string
+	advert   *tlsAdvertisement
 }
 
 // certCheckInterval rate-limits the stat calls a busy listener makes.
@@ -153,11 +156,26 @@ func (r *certReloader) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, e
 			if err := r.load(); err != nil {
 				slog.Error("Telnet TLS certificate reload failed; keeping the current one", "cert", r.certFile, "error", err)
 			} else {
+				r.updateAdvertisement()
 				slog.Info("Telnet TLS certificate reloaded", "cert", r.certFile, "not_after", r.cert.Leaf.NotAfter)
 			}
 		}
 	}
 	return r.cert, nil
+}
+
+// updateAdvertisement follows a successfully reloaded certificate without
+// letting a retired listener replace the advertisement for a newer one.
+func (r *certReloader) updateAdvertisement() {
+	if r.advert == nil {
+		return
+	}
+	updated := &tlsAdvertisement{port: r.advert.port, hostname: r.hostName}
+	if !tlsAdvert.CompareAndSwap(r.advert, updated) {
+		r.advert = nil
+		return
+	}
+	r.advert = updated
 }
 
 func (r *certReloader) changedOnDisk() bool {
