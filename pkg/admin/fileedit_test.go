@@ -11,15 +11,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zax0rz/darkpawns/pkg/db"
 	"github.com/zax0rz/darkpawns/pkg/fileedit"
 	"github.com/zax0rz/darkpawns/pkg/game"
 )
 
 type fileEditFixture struct {
-	t       *testing.T
-	world   *game.World
-	handler http.Handler
-	token   string
+	t        *testing.T
+	world    *game.World
+	handler  http.Handler
+	token    string
+	database *db.DB
 }
 
 func newFileEditFixture(t *testing.T, level int) *fileEditFixture {
@@ -52,7 +54,7 @@ func newFileEditFixture(t *testing.T, level int) *fileEditFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fileEditFixture{t: t, world: world, handler: handler, token: generateTestToken(t, "builder")}
+	return &fileEditFixture{t: t, world: world, handler: handler, token: generateTestToken(t, "builder"), database: database}
 }
 
 func (f *fileEditFixture) do(method, target string, headers map[string]string, content *string) *httptest.ResponseRecorder {
@@ -78,6 +80,34 @@ func (f *fileEditFixture) do(method, target string, headers map[string]string, c
 
 func contentURL(root, path string) string {
 	return "/admin/files/" + root + "/content?path=" + url.QueryEscape(path)
+}
+
+func TestFileEditReadChecksCurrentLevel(t *testing.T) {
+	f := newFileEditFixture(t, game.LVL_IMMORT)
+	if got := f.do(http.MethodGet, contentURL("lua", "mob/guard.lua"), nil, nil); got.Code != http.StatusOK {
+		t.Fatalf("builder read = %d %q; want 200", got.Code, got.Body.String())
+	}
+
+	player, err := f.database.GetPlayer("TestPlayer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	player.Level = game.LVL_IMMORT - 1
+	if err := f.database.SavePlayer(player); err != nil {
+		t.Fatal(err)
+	}
+
+	f.token = generateTestToken(t, "player")
+	want := f.do(http.MethodGet, contentURL("lua", "mob/guard.lua"), nil, nil)
+	if want.Code != http.StatusForbidden || want.Body.String() != "{\"error\":\"forbidden\",\"required\":\"builder\"}\n" {
+		t.Fatalf("non-builder read = %d %q; want existing 403 bytes", want.Code, want.Body.String())
+	}
+
+	f.token = generateTestToken(t, "builder")
+	got := f.do(http.MethodGet, contentURL("lua", "mob/guard.lua"), nil, nil)
+	if got.Code != want.Code || got.Body.String() != want.Body.String() || got.Header().Get("Content-Type") != want.Header().Get("Content-Type") {
+		t.Fatalf("demoted builder read = %d %q (%q), want non-builder response %d %q (%q)", got.Code, got.Body.String(), got.Header().Get("Content-Type"), want.Code, want.Body.String(), want.Header().Get("Content-Type"))
+	}
 }
 
 func TestFileEditRoundTripsAndConflicts(t *testing.T) {
