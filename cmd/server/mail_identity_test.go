@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/zax0rz/darkpawns/pkg/db"
 	"github.com/zax0rz/darkpawns/pkg/testutil"
@@ -68,6 +70,61 @@ func TestMailIdentityRenameRefreshesStableIDNameCache(t *testing.T) {
 	}
 }
 
+func TestMailIdentityRefreshCannotOverwriteCompletedRename(t *testing.T) {
+	database, err := db.New(filepath.Join(t.TempDir(), "players.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	player := &db.PlayerRecord{Name: "Oldname"}
+	if err := database.CreatePlayer(player); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := newMailIdentity(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleReadStarted := make(chan struct{})
+	releaseStaleRead := make(chan struct{})
+	identity.database = &mailIdentityStaleSnapshotDB{
+		GameStore: database,
+		player:    player,
+		started:   staleReadStarted,
+		release:   releaseStaleRead,
+	}
+	identity.mu.Lock()
+	delete(identity.byID, player.ID)
+	identity.mu.Unlock()
+
+	refreshDone := make(chan struct{})
+	go func() {
+		identity.nameByID(player.ID)
+		close(refreshDone)
+	}()
+	<-staleReadStarted
+	if _, err := database.Exec("UPDATE players SET name=? WHERE id=?", "Newname", player.ID); err != nil {
+		t.Fatal(err)
+	}
+	renameDone := make(chan struct{})
+	go func() {
+		identity.PlayerRenamed("Oldname", "Newname")
+		close(renameDone)
+	}()
+	select {
+	case <-renameDone:
+		// The unguarded observer can publish the new name before the stale
+		// refresh is released. Releasing it afterward reproduces the overwrite.
+	case <-time.After(100 * time.Millisecond):
+		// A serialized observer waits for the in-flight refresh to finish.
+	}
+	close(releaseStaleRead)
+	<-refreshDone
+	<-renameDone
+	if got := identity.nameByID(player.ID); got != "Newname" {
+		t.Fatalf("mail identity after concurrent refresh and rename = %q, want Newname", got)
+	}
+}
+
 func TestMailIdentityRejectsIncompletePersistentAuthority(t *testing.T) {
 	listErr := errors.New("player index unavailable")
 	_, err := newMailIdentity(&mailIdentityFaultDB{
@@ -106,6 +163,27 @@ type mailIdentityFaultDB struct {
 	listErr   error
 	getErr    error
 	listNames []string
+}
+
+type mailIdentityStaleSnapshotDB struct {
+	db.GameStore
+	player  *db.PlayerRecord
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (f *mailIdentityStaleSnapshotDB) ListPlayerNames() ([]string, error) {
+	return []string{f.player.Name}, nil
+}
+
+func (f *mailIdentityStaleSnapshotDB) GetPlayer(name string) (*db.PlayerRecord, error) {
+	if name == f.player.Name {
+		f.once.Do(func() { close(f.started) })
+		<-f.release
+		return &db.PlayerRecord{ID: f.player.ID, Name: f.player.Name}, nil
+	}
+	return f.GameStore.GetPlayer(name)
 }
 
 func (f *mailIdentityFaultDB) ListPlayerNames() ([]string, error) {
