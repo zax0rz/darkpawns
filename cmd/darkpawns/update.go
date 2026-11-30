@@ -131,7 +131,7 @@ func forwardActive(root *cobra.Command, args []string) (bool, error) {
 	selected := flags.String("instance", "", "Instance directory")
 	flags.Bool("plain", false, "Plain presentation")
 	if err := flags.Parse(args); err != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // Cobra reports the parse error; this pass only finds dispatch flags
 	} // Cobra owns usage errors.
 	operations := flags.Args()
 	if len(operations) > 0 {
@@ -151,7 +151,7 @@ func forwardActive(root *cobra.Command, args []string) (bool, error) {
 		}
 	}
 	if portable.PendingUpdate(instance) != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // a pending update leaves dispatch with the active updater
 	}
 	executable, err := os.Executable()
 	if err != nil {

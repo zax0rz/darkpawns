@@ -199,7 +199,7 @@ func runInteractiveUpdate(cmd *cobra.Command, path, base, archive, digest string
 				return n, ctx.Err()
 			}
 			if e != nil {
-				return releaseNotes{}, nil
+				return releaseNotes{}, nil //nolint:nilerr // release notes are optional presentation; failure degrades to empty notes
 			}
 			return n, nil
 		})

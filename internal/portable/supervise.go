@@ -130,7 +130,7 @@ func supervisedStartNeeded(ctx context.Context, instance string) (bool, error) {
 		return false, nil
 	}
 	if err := pendingUpdate(instance); err != nil {
-		return false, nil // the updater/recovery owns the transition, including on failure
+		return false, nil //nolint:nilerr // the updater/recovery owns the transition, including on failure
 	}
 	status, err := Status(ctx, instance)
 	return status.State == "stopped", err

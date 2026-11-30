@@ -65,7 +65,7 @@ func versionChangeDecision(current, target Manifest, allowDowngrade bool) error 
 	if err != nil {
 		// Not comparable (a rehearsal or archive build): the guard cannot
 		// judge direction, so installing is the operator's explicit choice.
-		return nil
+		return nil //nolint:nilerr // unorderable rehearsal/archive build: installing is the operator's explicit choice
 	}
 	if direction > 0 {
 		return fmt.Errorf("refusing to downgrade from %s to %s; your world was not stopped; rerun with --allow-downgrade to force", current.Version, target.Version)

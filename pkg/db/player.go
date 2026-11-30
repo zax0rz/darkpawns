@@ -405,7 +405,7 @@ func (db *DB) ListPlayerNames() ([]string, error) {
 	// Creation order: C's player_table walks the pfile's record order
 	// (src/db.c:512-527), which create_entry appends to — the autoincrement
 	// id carries that order (do_gen_ps, src/act.informative.c:2181-2195).
-	rows, err := db.query(`SELECT name FROM players ORDER BY id`)
+	rows, err := db.query(`SELECT name FROM players ORDER BY id`) //nolint:sqlclosecheck // closed by errlog.Close in the deferred call below
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +425,7 @@ func (db *DB) ListPlayerNames() ([]string, error) {
 // C's retained PLR_DELETED bit. Self-deleted records remain in players so
 // accepted creation can replace the same name with a new player ID.
 func (db *DB) ListActivePlayerNames() ([]string, error) {
-	rows, err := db.query(`SELECT name, COALESCE(character_data,'{}') FROM players ORDER BY name`)
+	rows, err := db.query(`SELECT name, COALESCE(character_data,'{}') FROM players ORDER BY name`) //nolint:sqlclosecheck // closed by errlog.Close in the deferred call below
 	if err != nil {
 		return nil, err
 	}
