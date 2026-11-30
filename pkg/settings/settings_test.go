@@ -49,6 +49,60 @@ func TestNewWithoutFileWritesDefaults(t *testing.T) {
 	}
 }
 
+func TestSettingsSlicesDoNotAliasCallersOrReturnedViews(t *testing.T) {
+	m := newManager(t, nil)
+
+	access := Access{
+		TrustedProxies:     []string{"127.0.0.1/32"},
+		CORSAllowedOrigins: []string{"https://example.com"},
+	}
+	if _, err := m.SaveAccess(m.Revision(), access); err != nil {
+		t.Fatalf("SaveAccess: %v", err)
+	}
+
+	contact := Contact{TurnstileHostnames: []string{"example.com"}}
+	if _, err := m.SaveContact(m.Revision(), contact, nil); err != nil {
+		t.Fatalf("SaveContact: %v", err)
+	}
+	access.TrustedProxies[0] = "10.0.0.0/8"
+	access.CORSAllowedOrigins[0] = "https://attacker.example"
+	contact.TurnstileHostnames[0] = "attacker.example"
+
+	view := m.SettingsView()
+	if view.Access.TrustedProxies[0] != "127.0.0.1/32" || view.Access.CORSAllowedOrigins[0] != "https://example.com" {
+		t.Fatalf("save input changed settings view: %+v", view.Access)
+	}
+	if view.Contact.TurnstileHostnames[0] != "example.com" {
+		t.Fatalf("save input changed settings view contact: %+v", view.Contact.Contact)
+	}
+	view.Access.CORSAllowedOrigins[0] = "https://view-mutated.example"
+	view.Contact.TurnstileHostnames[0] = "view-mutated.example"
+	view.Meta[GroupAccess].RestartFields[0] = "mutated"
+	if got := m.SettingsView(); got.Access.CORSAllowedOrigins[0] != "https://example.com" || got.Contact.TurnstileHostnames[0] != "example.com" || got.Meta[GroupAccess].RestartFields[0] == "mutated" {
+		t.Fatalf("returned settings view mutated manager state: %+v", got)
+	}
+
+	effective := m.Effective()
+	effective.Access.CORSAllowedOrigins[0] = "https://effective-mutated.example"
+	effective.Contact.TurnstileHostnames[0] = "effective-mutated.example"
+	if got := m.Effective(); got.Access.CORSAllowedOrigins[0] != "https://example.com" || got.Contact.TurnstileHostnames[0] != "example.com" {
+		t.Fatalf("returned effective config mutated manager state: %+v", got)
+	}
+
+	live := m.Live()
+	live.CORSAllowedOrigins[0] = "https://live-mutated.example"
+	if got := m.Live(); got.CORSAllowedOrigins[0] != "https://example.com" {
+		t.Fatalf("returned live settings mutated manager state: %+v", got)
+	}
+
+	if _, err := m.SaveSessions(m.Revision(), Defaults().Sessions); err != nil {
+		t.Fatalf("SaveSessions after caller mutation: %v", err)
+	}
+	if got := m.Effective(); got.Access.TrustedProxies[0] != "127.0.0.1/32" || got.Access.CORSAllowedOrigins[0] != "https://example.com" {
+		t.Fatalf("caller mutation was persisted by the next save: %+v", got.Access)
+	}
+}
+
 func TestMigrationImportsEnvironmentAndSealsSecrets(t *testing.T) {
 	dir := t.TempDir()
 	withEnv(t, map[string]string{

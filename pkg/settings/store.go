@@ -172,7 +172,7 @@ func (m *Manager) ApplyLive() {
 	m.mu.Unlock()
 	m.live.Store(live)
 	if onLive != nil {
-		onLive(live)
+		onLive(cloneLive(live))
 	}
 }
 
@@ -181,7 +181,7 @@ func (m *Manager) publishLive() { m.ApplyLive() }
 // Live returns the current live snapshot; never nil after New.
 func (m *Manager) Live() *Live {
 	if l := m.live.Load(); l != nil {
-		return l
+		return cloneLive(l)
 	}
 	return &Live{}
 }
@@ -198,7 +198,7 @@ func (m *Manager) Revision() int64 {
 func (m *Manager) Effective() Config {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.effective
+	return cloneConfig(m.effective)
 }
 
 // SecretValue resolves a secret: an exported variable wins over the seal, and
@@ -313,10 +313,10 @@ func (m *Manager) SettingsView() SettingsView {
 		Format:    m.effective.Format,
 		Revision:  m.cfg.Revision,
 		Sessions:  m.effective.Sessions,
-		Access:    m.effective.Access,
+		Access:    cloneAccess(m.effective.Access),
 		StaffPush: StaffPushView{StaffPush: m.effective.StaffPush, TokenSet: m.secretSetLocked(SecretStaffPushToken)},
 		Contact: ContactView{
-			Contact:            m.effective.Contact,
+			Contact:            cloneContact(m.effective.Contact),
 			SMTPPasswordSet:    m.secretSetLocked(SecretContactSMTP),
 			TurnstileSecretSet: m.secretSetLocked(SecretContactTurnstile),
 		},
@@ -325,7 +325,7 @@ func (m *Manager) SettingsView() SettingsView {
 	view.Contact.Effective = view.Contact.SMTPPasswordSet && view.Contact.TurnstileSecretSet &&
 		contactComplete(view.Contact.Contact)
 	for _, group := range []string{GroupSessions, GroupAccess, GroupStaffPush, GroupContact} {
-		meta := GroupMeta{RestartFields: restartFields[group]}
+		meta := GroupMeta{RestartFields: cloneStrings(restartFields[group])}
 		for _, path := range m.envOverridden {
 			// Every group carries its overrides, live fields included, so the
 			// console badges a checkout deployment's exported variables
@@ -505,6 +505,7 @@ func (m *Manager) SaveSessions(revision int64, s Sessions) (SaveResult, error) {
 
 // SaveAccess updates proxy trust (restart) and CORS origins (live).
 func (m *Manager) SaveAccess(revision int64, a Access) (SaveResult, error) {
+	a = cloneAccess(a)
 	changed := diffStruct(GroupAccess, m.current(GroupAccess), a)
 	return m.commit(revision, changed, false, func(cfg *Config) error {
 		cfg.Access = a
@@ -527,6 +528,7 @@ func (m *Manager) SaveStaffPush(revision int64, p StaffPush, secrets SecretUpdat
 
 // SaveContact updates the contact form card.
 func (m *Manager) SaveContact(revision int64, c Contact, secrets SecretUpdate) (SaveResult, error) {
+	c = cloneContact(c)
 	changed := diffStruct(GroupContact, m.current(GroupContact), c)
 	result, err := m.commit(revision, changed, true, func(cfg *Config) error {
 		cfg.Contact = c
@@ -731,10 +733,36 @@ func (m *Manager) RestoreApply(revision int64, raw []byte) (SaveResult, error) {
 
 func cloneConfig(c Config) Config {
 	out := c
-	out.Access.TrustedProxies = append([]string(nil), c.Access.TrustedProxies...)
-	out.Access.CORSAllowedOrigins = append([]string(nil), c.Access.CORSAllowedOrigins...)
-	out.Contact.TurnstileHostnames = append([]string(nil), c.Contact.TurnstileHostnames...)
+	out.Access = cloneAccess(c.Access)
+	out.Contact = cloneContact(c.Contact)
+	if c.Secrets != nil {
+		out.Secrets = cloneSealed(c.Secrets)
+	}
 	return out
+}
+
+func cloneAccess(a Access) Access {
+	a.TrustedProxies = cloneStrings(a.TrustedProxies)
+	a.CORSAllowedOrigins = cloneStrings(a.CORSAllowedOrigins)
+	return a
+}
+
+func cloneContact(c Contact) Contact {
+	c.TurnstileHostnames = cloneStrings(c.TurnstileHostnames)
+	return c
+}
+
+func cloneStrings(values []string) []string {
+	return append([]string(nil), values...)
+}
+
+func cloneLive(live *Live) *Live {
+	if live == nil {
+		return &Live{}
+	}
+	copy := *live
+	copy.CORSAllowedOrigins = cloneStrings(live.CORSAllowedOrigins)
+	return &copy
 }
 
 func cloneSealed(sealed map[string]string) map[string]string {
@@ -798,7 +826,7 @@ func (m *Manager) publishLocked() {
 	onLive := m.onLive
 	m.live.Store(live)
 	if onLive != nil {
-		onLive(live)
+		onLive(cloneLive(live))
 	}
 }
 
