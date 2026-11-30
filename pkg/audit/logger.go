@@ -3,6 +3,7 @@ package audit
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -103,15 +104,15 @@ func (a *AuditLogger) Log(event AuditEvent) {
 
 // Close flushes and closes the underlying audit log file.
 func (a *AuditLogger) Close() error {
-	if err := a.file.Sync(); err != nil {
-		slog.Error("audit log sync on close failed", "error", err)
-		return err
+	syncErr := a.file.Sync()
+	if syncErr != nil {
+		slog.Error("audit log sync on close failed", "error", syncErr)
 	}
-	if err := a.file.Close(); err != nil {
-		slog.Error("audit log close failed", "error", err)
-		return err
+	closeErr := a.file.Close()
+	if closeErr != nil {
+		slog.Error("audit log close failed", "error", closeErr)
 	}
-	return nil
+	return errors.Join(syncErr, closeErr)
 }
 
 // Global audit logger instance
