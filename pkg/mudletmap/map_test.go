@@ -189,6 +189,39 @@ func TestAreaNamesKeepZonesApart(t *testing.T) {
 	}
 }
 
+func TestAreaNamesAvoidCollisionsWithExistingSuffixes(t *testing.T) {
+	world := &fakeWorld{
+		zones: map[int]*parser.Zone{
+			1: {Number: 1, Name: "New Zone"},
+			2: {Number: 2, Name: "New Zone"},
+			3: {Number: 3, Name: "New Zone (zone 1)"},
+		},
+		rooms: []parser.Room{
+			{VNum: 301, Zone: 3},
+			{VNum: 201, Zone: 2},
+			{VNum: 101, Zone: 1},
+		},
+	}
+	got := AreaNames(world)
+	want := map[int]string{
+		1: "New Zone (zone 1)",
+		2: "New Zone (zone 2)",
+		3: "New Zone (zone 1) #2",
+	}
+	for zone, name := range want {
+		if got[zone] != name {
+			t.Fatalf("zone %d area name = %q, want %q", zone, got[zone], name)
+		}
+	}
+	seen := map[string]bool{}
+	for _, name := range got {
+		if seen[name] {
+			t.Fatalf("two zones are both named %q", name)
+		}
+		seen[name] = true
+	}
+}
+
 func TestGenerateIsDeterministic(t *testing.T) {
 	_, first := generate(t, keep())
 	_, second := generate(t, keep())
