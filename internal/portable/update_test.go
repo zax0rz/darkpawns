@@ -139,7 +139,7 @@ func TestUpdateDigestAndOfficialReleaseSelection(t *testing.T) {
 	if _, err := latestAsset(context.Background(), server.Client(), server.URL); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"draft", "prerelease", "missing digest", "foreign host", "duplicate", "wrong platform", "too large"} {
+	for _, kind := range []string{"draft", "prerelease", "missing digest", "foreign host", "malformed url", "duplicate", "wrong platform", "too large"} {
 		bad := release
 		bad.Assets = append([]releaseAsset(nil), release.Assets...)
 		switch kind {
@@ -151,6 +151,8 @@ func TestUpdateDigestAndOfficialReleaseSelection(t *testing.T) {
 			bad.Assets[0].Digest = ""
 		case "foreign host":
 			bad.Assets[0].URL = "https://evil.invalid/" + name
+		case "malformed url":
+			bad.Assets[0].URL = "https://%gh/" + name
 		case "duplicate":
 			bad.Assets = append(bad.Assets, asset)
 		case "wrong platform":
