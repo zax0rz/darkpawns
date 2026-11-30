@@ -3,7 +3,9 @@ package admin
 // Retention caps for the persistent admin store (L2-025/035).
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -96,6 +98,8 @@ func defaultAgents() map[string]*AgentStatus {
 
 // NewAgentStore creates an AgentStore, loading from filePath if it exists.
 // If the file doesn't exist, a fresh store with seeded defaults is created.
+// An unreadable or corrupt file is moved aside (path + ".corrupt-<time>")
+// with an error log, and a fresh store is created.
 // It returns an error if the parent directory cannot be created, so callers
 // fail loudly at boot instead of silently losing every subsequent Save
 // (DP-1016).
@@ -115,7 +119,7 @@ func NewAgentStore(filePath string) (*AgentStore, error) {
 	data, err := os.ReadFile(filePath) // #nosec G703 -- filePath is operator-set (ADMIN_STORE_PATH env), not request-derived
 	if err == nil {
 		var sj storeJSON
-		if json.Unmarshal(data, &sj) == nil {
+		if err = json.Unmarshal(data, &sj); err == nil {
 			s.agents = sj.Agents
 			s.findings = sj.Findings
 			s.triages = sj.Triages
@@ -123,6 +127,18 @@ func NewAgentStore(filePath string) (*AgentStore, error) {
 			s.nextTriageID = sj.NextTriageID
 			return s, nil
 		}
+		err = fmt.Errorf("decode: %w", err)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		// An unreadable or corrupt store must not stop the game from booting,
+		// and must not be overwritten by the next Save. Move it aside, keep
+		// its bytes for the operator, and start fresh. If it can't be moved,
+		// refuse: starting fresh would destroy it.
+		aside := filePath + ".corrupt-" + time.Now().UTC().Format("20060102T150405.000000000Z")
+		if renameErr := os.Rename(filePath, aside); renameErr != nil { // #nosec G703 -- operator-set path
+			return nil, fmt.Errorf("agent store %q unusable (%w) and could not be moved aside: %w", filePath, err, renameErr)
+		}
+		slog.Error("admin agent store unusable; moved aside and starting fresh", "path", filePath, "moved_to", aside, "error", err)
 	}
 
 	// Fresh store with seeded defaults

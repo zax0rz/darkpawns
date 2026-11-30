@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -22,6 +23,36 @@ func TestAgentStore_New(t *testing.T) {
 	agents := store.GetAgents()
 	if len(agents) != 2 {
 		t.Errorf("expected 2 agents (daeron, reek), got %d", len(agents))
+	}
+}
+
+func TestAgentStore_InvalidJSONMovedAsideAndStartsFresh(t *testing.T) {
+	path, _ := tempStorePath(t)
+	want := []byte(`{"findings":[`)
+	if err := os.WriteFile(path, want, 0o600); err != nil {
+		t.Fatalf("write malformed store: %v", err)
+	}
+
+	store, err := NewAgentStore(path)
+	if err != nil {
+		t.Fatalf("malformed store stopped startup: %v", err)
+	}
+	if len(store.GetAgents()) == 0 {
+		t.Fatal("fresh store after a corrupt file has no seeded agents")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("corrupt store left in place where the next Save would overwrite it: %v", err)
+	}
+	aside, err := filepath.Glob(path + ".corrupt-*")
+	if err != nil || len(aside) != 1 {
+		t.Fatalf("want one moved-aside copy, got %v (%v)", aside, err)
+	}
+	got, err := os.ReadFile(aside[0])
+	if err != nil {
+		t.Fatalf("read moved-aside store: %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("moved-aside store changed: got %q, want %q", got, want)
 	}
 }
 
