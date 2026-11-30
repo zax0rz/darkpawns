@@ -293,6 +293,10 @@ func fileEditGate(database *db.DB, write bool) func(huma.Context, func(huma.Cont
 			writeOLCError(ctx, http.StatusUnauthorized, olcMiddlewareError{Error: "unauthorized"})
 			return
 		}
+		if !write && record.Level < game.LVL_IMMORT {
+			writeOLCError(ctx, http.StatusForbidden, olcMiddlewareError{Error: "forbidden", Required: "builder"})
+			return
+		}
 		if write && record.Level < fileEditWriteLevel {
 			need := fileEditRequirement(fileEditWriteLevel)
 			writeOLCError(ctx, http.StatusForbidden, olcMiddlewareError{Error: "file writes require " + need, Required: need})
