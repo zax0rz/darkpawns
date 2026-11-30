@@ -122,18 +122,15 @@ func (eq *EventQueue) Create(delay int64, source, target, obj, argument int, tri
 	return id
 }
 
-// Cancel marks an event as cancelled.
+// Cancel removes an event from the queue.
 // Based on event_cancel() in src/events.c lines 69-78.
-// The event is not removed from the heap immediately; it is skipped when
-// its turn comes up in Process(). This matches the original C behavior
-// where event_cancel calls queue_deq to remove the q_element.
 func (eq *EventQueue) Cancel(id uint64) {
 	eq.mu.Lock()
 	defer eq.mu.Unlock()
 
-	for _, evt := range eq.events {
+	for i, evt := range eq.events {
 		if evt.ID == id {
-			evt.Cancelled = true
+			heap.Remove(&eq.events, i)
 			return
 		}
 	}
@@ -146,11 +143,16 @@ func (eq *EventQueue) CancelBySource(source int) int {
 	defer eq.mu.Unlock()
 
 	cancelled := 0
-	for _, evt := range eq.events {
-		if evt.Source == source && !evt.Cancelled {
-			evt.Cancelled = true
-			cancelled++
+	for i := 0; i < len(eq.events); {
+		evt := eq.events[i]
+		if evt.Source == source {
+			heap.Remove(&eq.events, i)
+			if !evt.Cancelled {
+				cancelled++
+			}
+			continue
 		}
+		i++
 	}
 	return cancelled
 }
