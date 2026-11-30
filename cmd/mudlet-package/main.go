@@ -67,12 +67,19 @@ func Scripts(root string) (version string, scripts []Script, err error) {
 		return "", nil, err
 	}
 	replacer := strings.NewReplacer("{{VERSION}}", version, "{{LOCKUP_PNG_BASE64}}", lockup, "{{LOCKUP_2X_PNG_BASE64}}", lockup2x)
-	paths, err := filepath.Glob(filepath.Join(root, "src", "*.lua"))
+	sourceDir := filepath.Join(root, "src")
+	entries, err := os.ReadDir(sourceDir)
 	if err != nil {
 		return "", nil, err
 	}
+	paths := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".lua" {
+			paths = append(paths, filepath.Join(sourceDir, entry.Name()))
+		}
+	}
 	if len(paths) == 0 {
-		return "", nil, fmt.Errorf("no Lua sources in %s", filepath.Join(root, "src"))
+		return "", nil, fmt.Errorf("no Lua sources in %s", sourceDir)
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
