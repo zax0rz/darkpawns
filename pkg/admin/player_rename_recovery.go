@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/zax0rz/darkpawns/pkg/db"
@@ -11,11 +12,11 @@ import (
 // journal entry. The database rename and journal removal share one SQLite
 // transaction, so a surviving entry always means the relational commit did not
 // happen.
-func recoverPendingCharacterRenames(world *game.World, database *db.DB) error {
+func recoverPendingCharacterRenames(ctx context.Context, world *game.World, database *db.DB) error {
 	if database == nil {
 		return nil
 	}
-	pending, err := database.ListPendingCharacterRenames()
+	pending, err := database.ListPendingCharacterRenamesContext(ctx)
 	if err != nil {
 		return fmt.Errorf("list interrupted character renames: %w", err)
 	}
@@ -31,7 +32,7 @@ func recoverPendingCharacterRenames(world *game.World, database *db.DB) error {
 		if err := game.RestoreAliasRename(rename.OldName, rename.NewName); err != nil {
 			return fmt.Errorf("restore aliases for interrupted rename %q to %q: %w", rename.OldName, rename.NewName, err)
 		}
-		if err := database.ClearPendingCharacterRename(rename.OldName, rename.NewName); err != nil {
+		if err := database.ClearPendingCharacterRenameContext(ctx, rename.OldName, rename.NewName); err != nil {
 			return fmt.Errorf("clear recovered rename journal for %q: %w", rename.OldName, err)
 		}
 	}

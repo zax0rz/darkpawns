@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -60,21 +61,39 @@ func (db *DB) Created() bool {
 // multi-statement strings, and a single statement reports the failing piece
 // precisely.
 func (db *DB) exec(query string, args ...interface{}) (sql.Result, error) {
-	return db.conn.Exec(query, args...)
+	return db.execCtx(storeCtx, query, args...)
 }
 
 func (db *DB) query(query string, args ...interface{}) (*sql.Rows, error) {
-	return db.conn.Query(query, args...)
+	return db.queryCtx(storeCtx, query, args...)
 }
 
 func (db *DB) queryRow(query string, args ...interface{}) *sql.Row {
-	return db.conn.QueryRow(query, args...)
+	return db.queryRowCtx(storeCtx, query, args...)
+}
+
+func (db *DB) execCtx(ctx context.Context, query string, args ...interface{}) (sql.Result, error) {
+	return db.conn.ExecContext(ctx, query, args...)
+}
+
+func (db *DB) queryCtx(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) {
+	return db.conn.QueryContext(ctx, query, args...)
+}
+
+func (db *DB) queryRowCtx(ctx context.Context, query string, args ...interface{}) *sql.Row {
+	return db.conn.QueryRowContext(ctx, query, args...)
 }
 
 func (db *DB) execDDL(stmt string) error {
-	_, err := db.conn.Exec(stmt)
+	_, err := db.conn.ExecContext(storeCtx, stmt)
 	return err
 }
+
+// storeCtx is the context for store statements. Game-loop callers (pkg/game,
+// pkg/session) have no context to pass and the exported signatures stay as they
+// are, so every statement and transaction runs detached from any request: a
+// cancelled request can never leave a multi-statement write half-done.
+var storeCtx = context.Background()
 
 // PlayerRecord represents a player in the database.
 type PlayerRecord struct {
@@ -200,7 +219,7 @@ func New(connString string) (*DB, error) {
 	if syncNormal {
 		slog.Info("SQLite synchronous override active", "env", "DP_SQLITE_SYNCHRONOUS", "mode", "NORMAL")
 	}
-	if _, err := conn.Exec("PRAGMA journal_mode = WAL"); err != nil {
+	if _, err := conn.ExecContext(storeCtx, "PRAGMA journal_mode = WAL"); err != nil {
 		return nil, fmt.Errorf("set sqlite pragma %q: %w", "PRAGMA journal_mode = WAL", err)
 	}
 
@@ -364,6 +383,10 @@ func (db *DB) addColumnIfNotExists(table, columnDef string) error {
 
 // GetPlayer retrieves a player by name. Returns nil, nil if not found.
 func (db *DB) GetPlayer(name string) (*PlayerRecord, error) {
+	return db.GetPlayerContext(storeCtx, name)
+}
+
+func (db *DB) GetPlayerContext(ctx context.Context, name string) (*PlayerRecord, error) {
 	query := `
 		SELECT id, name, COALESCE(password_hash,''), room_vnum, level, exp,
 		       health, max_health, mana, max_mana, move, max_move, strength,
@@ -376,7 +399,7 @@ func (db *DB) GetPlayer(name string) (*PlayerRecord, error) {
 	var p PlayerRecord
 	var matches int
 	var lockedUntil sql.NullTime
-	err := db.queryRow(query, name).Scan(
+	err := db.queryRowCtx(ctx, query, name).Scan(
 		&p.ID, &p.Name, &p.Password, &p.RoomVNum, &p.Level, &p.Exp,
 		&p.Health, &p.MaxHealth, &p.Mana, &p.MaxMana, &p.Move, &p.MaxMove, &p.Strength,
 		&p.Class, &p.Race, &p.StatStr, &p.StatStrAdd, &p.StatInt, &p.StatWis, &p.StatDex, &p.StatCon, &p.StatCha,
@@ -425,7 +448,11 @@ func (db *DB) ListPlayerNames() ([]string, error) {
 // C's retained PLR_DELETED bit. Self-deleted records remain in players so
 // accepted creation can replace the same name with a new player ID.
 func (db *DB) ListActivePlayerNames() ([]string, error) {
-	rows, err := db.query(`SELECT name, COALESCE(character_data,'{}') FROM players ORDER BY name`) //nolint:sqlclosecheck // closed by errlog.Close in the deferred call below
+	return db.ListActivePlayerNamesContext(storeCtx)
+}
+
+func (db *DB) ListActivePlayerNamesContext(ctx context.Context) ([]string, error) {
+	rows, err := db.queryCtx(ctx, `SELECT name, COALESCE(character_data,'{}') FROM players ORDER BY name`) //nolint:sqlclosecheck // closed by errlog.Close in the deferred call below
 	if err != nil {
 		return nil, err
 	}
@@ -564,7 +591,7 @@ func (db *DB) RecordLoginSuccess(name string) error {
 // through exactly as given: callers own the dialect syntax, just like before
 // the SQLite support landed.
 func (db *DB) Exec(query string, args ...interface{}) (sql.Result, error) {
-	return db.conn.Exec(query, args...)
+	return db.conn.ExecContext(storeCtx, query, args...)
 }
 
 // SavePlayer persists a player's current state.
@@ -633,10 +660,14 @@ func SavePlayerIfCurrent(store GameStore, updated, original *PlayerRecord) error
 // active moderation keys as one SQLite transaction. Filesystem references are
 // staged by the caller and rolled back if this transaction fails.
 func (db *DB) RenamePlayerIfCurrent(updated, original *PlayerRecord) error {
+	return db.RenamePlayerIfCurrentContext(storeCtx, updated, original)
+}
+
+func (db *DB) RenamePlayerIfCurrentContext(ctx context.Context, updated, original *PlayerRecord) error {
 	if updated == nil || original == nil || updated.ID != original.ID || updated.Name == original.Name {
 		return ErrPlayerRecordChanged
 	}
-	tx, err := db.conn.Begin()
+	tx, err := db.conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -646,7 +677,7 @@ func (db *DB) RenamePlayerIfCurrent(updated, original *PlayerRecord) error {
 		}
 	}()
 	var journalRows int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM admin_character_rename_journal WHERE lower(old_name)=lower(?) AND lower(new_name)=lower(?)`, original.Name, updated.Name).Scan(&journalRows); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_character_rename_journal WHERE lower(old_name)=lower(?) AND lower(new_name)=lower(?)`, original.Name, updated.Name).Scan(&journalRows); err != nil {
 		return err
 	}
 	if journalRows != 1 {
@@ -654,7 +685,7 @@ func (db *DB) RenamePlayerIfCurrent(updated, original *PlayerRecord) error {
 	}
 
 	query, args := playerCompareUpdate(updated, original)
-	result, err := tx.Exec(query, args...)
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		if isUniqueConstraintError(err) {
 			return ErrPlayerNameTaken
@@ -672,13 +703,13 @@ func (db *DB) RenamePlayerIfCurrent(updated, original *PlayerRecord) error {
 	oldIdentity, newIdentity := ObjectSaveIdentity(original.Name), ObjectSaveIdentity(updated.Name)
 	if oldIdentity != newIdentity {
 		var exists int
-		if err := tx.QueryRow("SELECT COUNT(*) FROM object_saves WHERE identity=?", newIdentity).Scan(&exists); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM object_saves WHERE identity=?", newIdentity).Scan(&exists); err != nil {
 			return err
 		}
 		if exists != 0 {
 			return ErrRenameReferenceConflict
 		}
-		if _, err := tx.Exec("UPDATE object_saves SET identity=? WHERE identity=?", newIdentity, oldIdentity); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE object_saves SET identity=? WHERE identity=?", newIdentity, oldIdentity); err != nil {
 			return err
 		}
 	}
@@ -686,18 +717,18 @@ func (db *DB) RenamePlayerIfCurrent(updated, original *PlayerRecord) error {
 	// Moderation penalties are active policy keyed by name, so they follow the
 	// character. Reports and admin logs remain historical records.
 	var hasPenaltyTable int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='player_penalties'`).Scan(&hasPenaltyTable); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='player_penalties'`).Scan(&hasPenaltyTable); err != nil {
 		return err
 	}
 	if hasPenaltyTable != 0 {
-		if _, err := tx.Exec(`UPDATE player_penalties SET player_name=lower(?) WHERE lower(player_name)=lower(?)`, updated.Name, original.Name); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE player_penalties SET player_name=lower(?) WHERE lower(player_name)=lower(?)`, updated.Name, original.Name); err != nil {
 			if isUniqueConstraintError(err) {
 				return ErrRenameReferenceConflict
 			}
 			return err
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM admin_character_rename_journal WHERE lower(old_name)=lower(?) AND lower(new_name)=lower(?)`, original.Name, updated.Name); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM admin_character_rename_journal WHERE lower(old_name)=lower(?) AND lower(new_name)=lower(?)`, original.Name, updated.Name); err != nil {
 		return err
 	}
 
@@ -715,17 +746,25 @@ type PendingCharacterRename struct {
 // PrepareCharacterRename records enough information to restore non-SQLite
 // references if the process stops before the player transaction commits.
 func (db *DB) PrepareCharacterRename(oldName, newName string, boardSnapshot []byte) error {
+	return db.PrepareCharacterRenameContext(storeCtx, oldName, newName, boardSnapshot)
+}
+
+func (db *DB) PrepareCharacterRenameContext(ctx context.Context, oldName, newName string, boardSnapshot []byte) error {
 	if boardSnapshot == nil {
 		boardSnapshot = []byte{}
 	}
-	_, err := db.exec(`INSERT INTO admin_character_rename_journal (old_name,new_name,board_snapshot) VALUES (?,?,?)`, oldName, newName, boardSnapshot)
+	_, err := db.execCtx(ctx, `INSERT INTO admin_character_rename_journal (old_name,new_name,board_snapshot) VALUES (?,?,?)`, oldName, newName, boardSnapshot)
 	return err
 }
 
 // ListPendingCharacterRenames returns rename intents left by an interrupted
 // request. Startup recovery restores their external references before serving.
 func (db *DB) ListPendingCharacterRenames() ([]PendingCharacterRename, error) {
-	rows, err := db.query(`SELECT old_name,new_name,board_snapshot FROM admin_character_rename_journal ORDER BY id`)
+	return db.ListPendingCharacterRenamesContext(storeCtx)
+}
+
+func (db *DB) ListPendingCharacterRenamesContext(ctx context.Context) ([]PendingCharacterRename, error) {
+	rows, err := db.queryCtx(ctx, `SELECT old_name,new_name,board_snapshot FROM admin_character_rename_journal ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -751,14 +790,24 @@ func (db *DB) ListPendingCharacterRenames() ([]PendingCharacterRename, error) {
 // ClearPendingCharacterRename removes a journal row after recovery has restored
 // every external reference. It intentionally does not hide delete failures.
 func (db *DB) ClearPendingCharacterRename(oldName, newName string) error {
-	_, err := db.exec(`DELETE FROM admin_character_rename_journal WHERE lower(old_name)=lower(?) AND lower(new_name)=lower(?)`, oldName, newName)
+	return db.ClearPendingCharacterRenameContext(storeCtx, oldName, newName)
+}
+
+// ClearPendingCharacterRenameContext is ClearPendingCharacterRename with a caller context.
+func (db *DB) ClearPendingCharacterRenameContext(ctx context.Context, oldName, newName string) error {
+	_, err := db.execCtx(ctx, `DELETE FROM admin_character_rename_journal WHERE lower(old_name)=lower(?) AND lower(new_name)=lower(?)`, oldName, newName)
 	return err
 }
 
 // DeleteCharacterSelfIfCurrent preserves the persistent behavior used by the
 // in-game self-delete path.
 func (db *DB) DeleteCharacterSelfIfCurrent(updated, original *PlayerRecord) error {
-	return db.saveDeletedCharacterAndRemoveItems(updated, original)
+	return db.DeleteCharacterAdminIfCurrentContext(storeCtx, updated, original)
+}
+
+// DeleteCharacterAdminIfCurrentContext is DeleteCharacterAdminIfCurrent with a caller context.
+func (db *DB) DeleteCharacterAdminIfCurrentContext(ctx context.Context, updated, original *PlayerRecord) error {
+	return db.saveDeletedCharacterAndRemoveItemsContext(ctx, updated, original)
 }
 
 // DeleteCharacterAdminIfCurrent applies the admin editor's persistent delete
@@ -768,10 +817,14 @@ func (db *DB) DeleteCharacterAdminIfCurrent(updated, original *PlayerRecord) err
 }
 
 func (db *DB) saveDeletedCharacterAndRemoveItems(updated, original *PlayerRecord) error {
+	return db.saveDeletedCharacterAndRemoveItemsContext(storeCtx, updated, original)
+}
+
+func (db *DB) saveDeletedCharacterAndRemoveItemsContext(ctx context.Context, updated, original *PlayerRecord) error {
 	if updated == nil || original == nil || updated.ID != original.ID || updated.Name != original.Name {
 		return ErrPlayerRecordChanged
 	}
-	tx, err := db.conn.Begin()
+	tx, err := db.conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -781,7 +834,7 @@ func (db *DB) saveDeletedCharacterAndRemoveItems(updated, original *PlayerRecord
 		}
 	}()
 	query, args := playerCompareUpdate(updated, original)
-	result, err := tx.Exec(query, args...)
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -792,7 +845,7 @@ func (db *DB) saveDeletedCharacterAndRemoveItems(updated, original *PlayerRecord
 	if count != 1 {
 		return ErrPlayerRecordChanged
 	}
-	if _, err := tx.Exec("DELETE FROM object_saves WHERE identity=?", ObjectSaveIdentity(original.Name)); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM object_saves WHERE identity=?", ObjectSaveIdentity(original.Name)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -860,7 +913,8 @@ func (db *DB) ReplaceDeletedPlayer(replacement, original *PlayerRecord) error {
 	if !game.CharacterDataDeleted(original.CharacterData) || !strings.EqualFold(replacement.Name, original.Name) {
 		return ErrPlayerRecordChanged
 	}
-	tx, err := db.conn.Begin()
+	ctx := storeCtx
+	tx, err := db.conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -869,7 +923,7 @@ func (db *DB) ReplaceDeletedPlayer(replacement, original *PlayerRecord) error {
 			slog.Error("rollback deleted character replacement", "error", rollbackErr)
 		}
 	}()
-	result, err := tx.Exec("DELETE FROM players WHERE id=? AND name IS ? AND COALESCE(character_data,'{}') IS ?", original.ID, original.Name, characterDataOrEmpty(original.CharacterData))
+	result, err := tx.ExecContext(ctx, "DELETE FROM players WHERE id=? AND name IS ? AND COALESCE(character_data,'{}') IS ?", original.ID, original.Name, characterDataOrEmpty(original.CharacterData))
 	if err != nil {
 		return err
 	}
@@ -882,7 +936,7 @@ func (db *DB) ReplaceDeletedPlayer(replacement, original *PlayerRecord) error {
 	}
 	query, args := playerInsert(replacement)
 	var newID int
-	if err := tx.QueryRow(query, args...).Scan(&newID); err != nil {
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&newID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
