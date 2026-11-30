@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -175,31 +174,10 @@ func setupForm(ctx context.Context, bundle string, p *setupPlan, in io.Reader, o
 // Plain mode deliberately uses one shared scanner. EOF is cancellation, never
 // an implicit approval; buffered input cannot be lost between prompts.
 func setupPlain(ctx context.Context, bundle string, p *setupPlan, in io.Reader, out io.Writer) (bool, error) {
-	readCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	type line struct {
-		value string
-		err   error
+	consoleInput, ownedInput := consoleInputFor(ctx)
+	if ownedInput {
+		defer consoleInput.close()
 	}
-	lines := make(chan line)
-	go func() {
-		scanner := bufio.NewScanner(in)
-		for scanner.Scan() {
-			select {
-			case lines <- line{value: scanner.Text()}:
-			case <-readCtx.Done():
-				return
-			}
-		}
-		err := scanner.Err()
-		if err == nil {
-			err = io.EOF
-		}
-		select {
-		case lines <- line{err: err}:
-		case <-readCtx.Done():
-		}
-	}()
 	ask := func(label, fallback string, validate func(string) error) (string, error) {
 		for {
 			if err := ctx.Err(); err != nil {
@@ -208,15 +186,9 @@ func setupPlain(ctx context.Context, bundle string, p *setupPlan, in io.Reader, 
 			if _, err := fmt.Fprintf(out, "\n%s [%s]: ", label, fallback); err != nil {
 				return "", err
 			}
-			var value string
-			select {
-			case next := <-lines:
-				if next.err != nil {
-					return "", next.err
-				}
-				value = next.value
-			case <-ctx.Done():
-				return "", ctx.Err()
+			value, err := consoleInput.readLine(ctx, in)
+			if err != nil {
+				return "", err
 			}
 			if value == "" {
 				value = fallback

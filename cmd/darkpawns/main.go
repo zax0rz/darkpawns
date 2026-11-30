@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -74,10 +75,14 @@ func command() *cobra.Command {
 	return root
 }
 
-func execute(args []string) error {
+func execute(args []string, in io.Reader, consoleInput *consoleInputState) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if consoleInput != nil {
+		ctx = withConsoleInput(ctx, consoleInput)
+	}
 	root := command()
+	root.SetIn(in)
 	root.SetContext(ctx)
 	root.SetArgs(args)
 	if forwarded, err := forwardActive(root, args); forwarded || err != nil {
