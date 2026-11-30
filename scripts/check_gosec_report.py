@@ -15,6 +15,8 @@ def validation_errors(report: Any, scanner_exit: int) -> list[str]:
         return ["gosec report root must be a JSON object"]
 
     failures: list[str] = []
+    if "Golang errors" not in report:
+        failures.append("gosec report 'Golang errors' is required")
     load_errors = report.get("Golang errors", {})
     if not isinstance(load_errors, dict):
         failures.append("gosec report 'Golang errors' must be an object")
@@ -31,6 +33,8 @@ def validation_errors(report: Any, scanner_exit: int) -> list[str]:
         if len(load_errors) > 10:
             failures.append(f"and {len(load_errors) - 10} more package file(s) with load/type-check errors")
 
+    if "Issues" not in report:
+        failures.append("gosec report 'Issues' is required")
     issues = report.get("Issues", [])
     if not isinstance(issues, list):
         failures.append("gosec report 'Issues' must be an array")

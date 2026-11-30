@@ -7,6 +7,11 @@ class GosecReportTests(unittest.TestCase):
     def test_clean_v230_report_passes(self):
         self.assertEqual(validation_errors({"Golang errors": {}, "Issues": []}, 0), [])
 
+    def test_required_sections_cannot_be_missing(self):
+        failures = validation_errors({}, 0)
+        self.assertTrue(any("'Golang errors' is required" in item for item in failures))
+        self.assertTrue(any("'Issues' is required" in item for item in failures))
+
     def test_package_load_errors_fail_even_when_scanner_exits_zero(self):
         report = {
             "Golang errors": {
