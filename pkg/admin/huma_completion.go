@@ -88,7 +88,7 @@ func registerLogoutOperation(api huma.API) {
 }
 
 func runLegacy(ctx context.Context, handler http.HandlerFunc, method, target string, body []byte) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, target, bytes.NewReader(body)).WithContext(ctx)
+	req := httptest.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	req.RemoteAddr = clientIPFrom(ctx)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -280,7 +280,7 @@ func registerWorldCompletion(api huma.API, world *game.World, auditLogger *audit
 			if err != nil {
 				return nil, apidoc.NewPlainError(http.StatusBadRequest, `{"error":"invalid zone number"}`)
 			}
-			if err := world.ResetZone(n); err != nil {
+			if err := world.ResetZone(n); err != nil { //nolint:contextcheck // ResetZone runs on the game-loop side with no context; the zone reset chain must not be cancelled mid-way
 				return nil, apidoc.NewPlainError(http.StatusInternalServerError, `{"error":"`+err.Error()+`"}`)
 			}
 			auditAdmin(ctx, auditLogger, "admin_zone_reset", fmt.Sprintf("manual reset zone %d", n), true)
@@ -362,7 +362,7 @@ func registerWorldCompletion(api huma.API, world *game.World, auditLogger *audit
 			out.Body.Status = "reset triggered"
 			out.Body.ZonesTotal = len(zones)
 			for _, z := range zones {
-				if err := world.ResetZone(z.Number); err != nil {
+				if err := world.ResetZone(z.Number); err != nil { //nolint:contextcheck // same
 					out.Body.Errors = append(out.Body.Errors, fmt.Sprintf("zone %d: %v", z.Number, err))
 				} else {
 					out.Body.ZonesReset++

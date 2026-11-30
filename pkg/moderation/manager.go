@@ -1,6 +1,7 @@
 package moderation
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -70,19 +71,23 @@ func NewManager(conn *sql.DB) *Manager {
 	return m
 }
 
+// storeCtx is the context for moderation statements: callers on the game loop
+// have none, and a cancelled request must not abandon a write mid-way.
+var storeCtx = context.Background()
+
 // exec, query and queryRow are the statement choke points for moderation, the
 // same shape as pkg/db's. SQLite binds positionally, so arguments are passed in
 // the order their `?` markers appear. Schema statements go through execDDL.
 func (m *Manager) exec(query string, args ...any) (sql.Result, error) {
-	return m.db.Exec(query, args...)
+	return m.db.ExecContext(storeCtx, query, args...)
 }
 
 func (m *Manager) query(query string, args ...any) (*sql.Rows, error) {
-	return m.db.Query(query, args...)
+	return m.db.QueryContext(storeCtx, query, args...)
 }
 
 func (m *Manager) queryRow(query string, args ...any) *sql.Row {
-	return m.db.QueryRow(query, args...)
+	return m.db.QueryRowContext(storeCtx, query, args...)
 }
 
 var insertWordFilterRow = func(m *Manager, pattern string, isRegex bool, action FilterAction, createdBy string) (int, error) {
@@ -98,7 +103,7 @@ var insertWordFilterRow = func(m *Manager, pattern string, isRegex bool, action 
 // execDDL runs one schema statement. Statements are written in SQLite's own
 // syntax: there is no translation layer, because there is no second dialect.
 func (m *Manager) execDDL(stmt string) error {
-	_, err := m.db.Exec(stmt)
+	_, err := m.db.ExecContext(storeCtx, stmt)
 	return err
 }
 

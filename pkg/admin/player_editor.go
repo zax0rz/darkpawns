@@ -252,7 +252,7 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 		if !ok {
 			return nil, nil, huma.Error409Conflict("Player is connected or entering the game. Disconnect fully, then reload.")
 		}
-		r, err := database.GetPlayer(name)
+		r, err := database.GetPlayerContext(ctx, name)
 		if err != nil {
 			release()
 			return nil, nil, huma.Error500InternalServerError("Could not read saved character")
@@ -284,7 +284,7 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 		if err != nil {
 			return nil, err
 		}
-		if err := database.AdminSavePlayer(updated, original, password, objects); err != nil {
+		if err := database.AdminSavePlayerContext(context.WithoutCancel(ctx), updated, original, password, objects); err != nil {
 			if errors.Is(err, db.ErrPlayerRecordChanged) {
 				return nil, huma.Error409Conflict("Character changed. Reload before saving.")
 			}
@@ -304,7 +304,7 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 	}
 	type listOutput struct{ Body []string }
 	huma.Register(api, huma.Operation{OperationID: "list-saved-players", Method: http.MethodGet, Path: "/admin/characters", Summary: "Find saved characters", Middlewares: huma.Middlewares{gate}}, func(ctx context.Context, in *listInput) (*listOutput, error) {
-		names, err := database.ListActivePlayerNames()
+		names, err := database.ListActivePlayerNamesContext(ctx)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Could not list characters")
 		}
@@ -424,7 +424,7 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 			return nil, huma.Error409Conflict("Player is connected, linkdead, entering, or writing. Disconnect fully, then reload.")
 		}
 		defer release()
-		original, err := database.GetPlayer(in.Name)
+		original, err := database.GetPlayerContext(ctx, in.Name)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Could not read saved character")
 		}
@@ -441,7 +441,7 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 		if newName == original.Name {
 			return savedPlayerView(world, original, actorLevel)
 		}
-		if collision, err := database.GetPlayer(newName); err != nil {
+		if collision, err := database.GetPlayerContext(ctx, newName); err != nil {
 			return nil, huma.Error500InternalServerError("Could not check the requested name")
 		} else if collision != nil && collision.ID != original.ID {
 			return nil, huma.Error409Conflict("That name already belongs to another character")
@@ -460,12 +460,12 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 			return nil, huma.Error409Conflict("Could not move the character's alias file; no changes were applied")
 		}
 		prepareRename := func(snapshot []byte) error {
-			return database.PrepareCharacterRename(original.Name, newName, snapshot)
+			return database.PrepareCharacterRenameContext(context.WithoutCancel(ctx), original.Name, newName, snapshot)
 		}
 		if world != nil && world.Boards != nil {
 			_, err = world.Boards.RenameAuthorWithPrepare(original.Name, newName, prepareRename)
 			if err != nil {
-				if recoveryErr := recoverPendingCharacterRenames(world, database); recoveryErr != nil {
+				if recoveryErr := recoverPendingCharacterRenames(context.WithoutCancel(ctx), world, database); recoveryErr != nil {
 					slog.Error("recover character references after board rename failure", "player", original.Name, "error", recoveryErr)
 				}
 				return nil, huma.Error409Conflict("Could not update the character's board headings; no changes were applied")
@@ -474,13 +474,13 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 			return nil, huma.Error500InternalServerError("Could not prepare character rename; no changes were applied")
 		}
 		if _, err := game.RenameAliases(original.Name, newName); err != nil {
-			if recoveryErr := recoverPendingCharacterRenames(world, database); recoveryErr != nil {
+			if recoveryErr := recoverPendingCharacterRenames(context.WithoutCancel(ctx), world, database); recoveryErr != nil {
 				slog.Error("recover character references after alias rename failure", "player", original.Name, "error", recoveryErr)
 			}
 			return nil, huma.Error409Conflict("Could not move the character's alias file; no changes were applied")
 		}
-		if err := database.RenamePlayerIfCurrent(&updated, original); err != nil {
-			if recoveryErr := recoverPendingCharacterRenames(world, database); recoveryErr != nil {
+		if err := database.RenamePlayerIfCurrentContext(context.WithoutCancel(ctx), &updated, original); err != nil {
+			if recoveryErr := recoverPendingCharacterRenames(context.WithoutCancel(ctx), world, database); recoveryErr != nil {
 				slog.Error("recover character references after database rename failure", "player", original.Name, "error", recoveryErr)
 			}
 			switch {
@@ -515,7 +515,7 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 			return nil, huma.Error409Conflict("Character is connected or entering the game. Disconnect fully, then reload.")
 		}
 		defer release()
-		r, err := database.GetPlayer(in.Name)
+		r, err := database.GetPlayerContext(ctx, in.Name)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Could not read saved character")
 		}
@@ -553,7 +553,7 @@ func registerPlayerEditor(api huma.API, world *game.World, database *db.DB, sess
 			}
 		}
 		updated.Inventory, updated.Equipment = []byte("[]"), []byte("{}")
-		if err := database.DeleteCharacterAdminIfCurrent(&updated, r); err != nil {
+		if err := database.DeleteCharacterAdminIfCurrentContext(context.WithoutCancel(ctx), &updated, r); err != nil {
 			if errors.Is(err, db.ErrPlayerRecordChanged) {
 				return nil, huma.Error409Conflict("Character changed. Reload before deleting.")
 			}
@@ -623,7 +623,7 @@ func staffAdminGate(database *db.DB, denied string) func(huma.Context, func(huma
 			writeOLCError(ctx, 503, olcMiddlewareError{Error: "Player storage unavailable"})
 			return
 		}
-		r, err := database.GetPlayer(claims.PlayerName)
+		r, err := database.GetPlayerContext(ctx.Context(), claims.PlayerName)
 		if err != nil || r == nil || game.CharacterDataDeleted(r.CharacterData) {
 			writeOLCError(ctx, 401, olcMiddlewareError{Error: "unauthorized"})
 			return

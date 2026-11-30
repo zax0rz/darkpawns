@@ -153,14 +153,14 @@ func quoteLiteral(s string) string {
 func AddColumnIfNotExists(conn *sql.DB, table, columnDef string) error {
 	column := strings.Fields(columnDef)[0]
 	var n int
-	if err := conn.QueryRow(
-		`SELECT COUNT(*) FROM pragma_table_info(` + quoteLiteral(table) + `) WHERE name = ` + quoteLiteral(column),
+	if err := conn.QueryRowContext(storeCtx,
+		`SELECT COUNT(*) FROM pragma_table_info(`+quoteLiteral(table)+`) WHERE name = `+quoteLiteral(column),
 	).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
 		return nil
 	}
-	_, err := conn.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + columnDef)
+	_, err := conn.ExecContext(storeCtx, `ALTER TABLE `+table+` ADD COLUMN `+columnDef)
 	return err
 }

@@ -98,7 +98,7 @@ func newRouter(world *game.World, auditLogger *audit.AuditLogger, logBuffer *Log
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	if err := recoverPendingCharacterRenames(world, database); err != nil {
+	if err := recoverPendingCharacterRenames(context.Background(), world, database); err != nil {
 		return nil, fmt.Errorf("recover interrupted character rename before starting admin router: %w", err)
 	}
 
@@ -132,7 +132,7 @@ func newRouter(world *game.World, auditLogger *audit.AuditLogger, logBuffer *Log
 			return 0
 		}
 		if database != nil {
-			rec, err := database.GetPlayer(claims.PlayerName)
+			rec, err := database.GetPlayerContext(ctx, claims.PlayerName)
 			if err != nil || rec == nil || game.CharacterDataDeleted(rec.CharacterData) {
 				return 0
 			}
@@ -580,7 +580,7 @@ func roleGuard(database *db.DB) func(string, http.HandlerFunc) http.HandlerFunc 
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
 			}
-			rec, err := database.GetPlayer(claims.PlayerName)
+			rec, err := database.GetPlayerContext(r.Context(), claims.PlayerName)
 			if err != nil || rec == nil || game.CharacterDataDeleted(rec.CharacterData) {
 				// A deleted character's record lingers until purge; its old
 				// level must not keep the panel alive.
