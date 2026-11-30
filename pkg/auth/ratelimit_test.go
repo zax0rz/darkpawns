@@ -557,6 +557,31 @@ func TestFailAndCheckExpiredLockoutStartsFreshThreshold(t *testing.T) {
 	}
 }
 
+func TestFailAndCheckEvictsAtCap(t *testing.T) {
+	tracker := NewLoginAttemptTracker(LoginAttemptConfig{Threshold: 2, Lockout: time.Minute})
+	t.Cleanup(tracker.Stop)
+
+	tracker.mu.Lock()
+	for i := range maxTrackedLoginIPs {
+		ip := fmt.Sprintf("192.0.2.%d", i)
+		tracker.attempts[ip] = &loginAttempts{failures: 1, lastFailAt: time.Unix(int64(i), 0)}
+	}
+	tracker.mu.Unlock()
+
+	if !tracker.FailAndCheck("198.51.100.1") {
+		t.Fatal("first failure from a new IP was not answered")
+	}
+
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	if got := len(tracker.attempts); got != maxTrackedLoginIPs {
+		t.Fatalf("tracked IP count = %d, want cap %d", got, maxTrackedLoginIPs)
+	}
+	if got := tracker.attempts["198.51.100.1"]; got == nil || got.failures != 1 {
+		t.Fatalf("new IP record = %#v, want one failure", got)
+	}
+}
+
 // L2-004: the opt-in account budget spans source IPs; disabled by default.
 func TestAccountBudgetTracker(t *testing.T) {
 	disabled := NewAccountBudgetTracker(0, 0)

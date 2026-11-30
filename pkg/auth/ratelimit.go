@@ -324,23 +324,27 @@ func (t *LoginAttemptTracker) RecordFailure(ip string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	a, ok := t.attempts[ip]
-	if !ok {
-		// L2-029: distinct failing addresses grow the map without bound;
-		// beyond the cap, drop the stalest entries (lowest failure counts
-		// first are wrong — oldest lastFailAt is the safe eviction).
-		if len(t.attempts) >= maxTrackedLoginIPs {
-			t.evictStaleLoginIPs()
-		}
-		a = &loginAttempts{}
-		t.attempts[ip] = a
-	}
+	a := t.loginAttempt(ip)
 	a.failures++
 	a.lastFailAt = time.Now()
 }
 
 // maxTrackedLoginIPs caps the failed-login map (L2-029).
 const maxTrackedLoginIPs = 10000
+
+// loginAttempt returns the record for ip, adding one while preserving the map cap.
+// The caller must hold t.mu.
+func (t *LoginAttemptTracker) loginAttempt(ip string) *loginAttempts {
+	if a := t.attempts[ip]; a != nil {
+		return a
+	}
+	if len(t.attempts) >= maxTrackedLoginIPs {
+		t.evictStaleLoginIPs()
+	}
+	a := &loginAttempts{}
+	t.attempts[ip] = a
+	return a
+}
 
 func (t *LoginAttemptTracker) evictStaleLoginIPs() {
 	type aged struct {
@@ -370,11 +374,7 @@ func (t *LoginAttemptTracker) FailAndCheck(ip string) (allowed bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	a, ok := t.attempts[ip]
-	if !ok {
-		a = &loginAttempts{}
-		t.attempts[ip] = a
-	}
+	a := t.loginAttempt(ip)
 	if a.failures >= t.threshold {
 		if t.lockout > time.Since(a.lastFailAt) {
 			a.lastFailAt = time.Now()
