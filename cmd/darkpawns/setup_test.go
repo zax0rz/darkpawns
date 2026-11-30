@@ -145,6 +145,23 @@ func TestSetupRefusesNonTerminalAndOccupiedPortBeforeWrites(t *testing.T) {
 	}
 }
 
+func TestSetupYesRejectsControlCharacterInstanceBeforeSummary(t *testing.T) {
+	instance := filepath.Join(t.TempDir(), "bad\npath")
+	bundle := t.TempDir()
+	command := setupCommand(&instance, func() (string, error) { return bundle, nil })
+	var out bytes.Buffer
+	command.SetOut(&out)
+	command.SetArgs([]string{"--yes"})
+
+	err := command.Execute()
+	if err == nil || err.Error() != "folder contains control characters" {
+		t.Fatalf("setup error = %v, want existing path refusal", err)
+	}
+	if strings.Contains(out.String(), "Instance:") || strings.Contains(out.String(), instance) {
+		t.Fatalf("setup summary printed before path validation: %q", out.String())
+	}
+}
+
 func TestDefaultInstanceAndHeadless(t *testing.T) {
 	switch runtime.GOOS {
 	case "windows":

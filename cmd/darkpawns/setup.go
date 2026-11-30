@@ -296,6 +296,7 @@ func setupCommand(instance *string, bundle func() (string, error)) *cobra.Comman
 		}
 		p := setupPlan{Instance: destination, Port: strconv.Itoa(port), TelnetPort: strconv.Itoa(telnetPort), Browser: !noBrowser && browserAvailable(), Background: !foreground, AutoStart: autoStart}
 		out := cmd.OutOrStdout()
+		resolvedInstance := ""
 		if !yes {
 			plain = plain || plainRequested(cmd)
 			var confirmed bool
@@ -328,6 +329,10 @@ func setupCommand(instance *string, bundle func() (string, error)) *cobra.Comman
 				return err
 			}
 		} else {
+			resolvedInstance, err = resolveDestination(base, p.Instance)
+			if err != nil {
+				return err
+			}
 			if err := setupPlainHeading(out); err != nil {
 				return err
 			}
@@ -341,9 +346,13 @@ func setupCommand(instance *string, bundle func() (string, error)) *cobra.Comman
 		if err := cmd.Context().Err(); err != nil {
 			return err
 		}
-		p.Instance, err = resolveDestination(base, p.Instance)
-		if err != nil {
-			return err
+		if yes {
+			p.Instance = resolvedInstance
+		} else {
+			p.Instance, err = resolveDestination(base, p.Instance)
+			if err != nil {
+				return err
+			}
 		}
 		if err := availablePort(cmd.Context(), p.Port); err != nil {
 			return err
