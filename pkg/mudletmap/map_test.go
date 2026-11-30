@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -130,6 +131,46 @@ func TestGenerateLaysOutAZone(t *testing.T) {
 		if exit.Target == 999 {
 			t.Fatal("an exit to a room that doesn't exist was kept")
 		}
+	}
+}
+
+func TestGenerateMapsLatin1TitleBytesToUnicode(t *testing.T) {
+	_, sourceFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("could not locate map test source")
+	}
+	root := filepath.Clean(filepath.Join(filepath.Dir(sourceFile), "..", ".."))
+	rooms, err := parser.ParseWldFile(filepath.Join(root, "lib", "world", "wld", "127.wld"))
+	if err != nil {
+		t.Fatalf("load real world rooms: %v", err)
+	}
+	var room parser.Room
+	for _, candidate := range rooms {
+		if candidate.VNum == 12700 {
+			room = candidate
+			break
+		}
+	}
+	if room.VNum != 12700 {
+		t.Fatal("real world room 12700 was not loaded")
+	}
+	// The checked-in title is ASCII. Add a Latin-1 byte to this real room so
+	// the generated map exercises the byte-to-codepoint conversion.
+	room.Name += string([]byte{0xe9})
+	doc, _ := generate(t, &fakeWorld{
+		zones: map[int]*parser.Zone{room.Zone: {Number: room.Zone, Name: "The Ocean"}},
+		rooms: []parser.Room{room},
+	})
+	var got string
+	for _, mapped := range doc.Rooms {
+		if mapped.ID == 12700 {
+			got = mapped.Title
+			break
+		}
+	}
+	want := "On the Oceané"
+	if got != want {
+		t.Fatalf("room 12700 title = %q, want %q", got, want)
 	}
 }
 

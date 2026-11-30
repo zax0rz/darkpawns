@@ -17,6 +17,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/zax0rz/darkpawns/pkg/parser"
 )
@@ -219,7 +220,7 @@ func Generate(world World) ([]byte, error) {
 			_, env := Environment(room.Sector)
 			at := placed[room.VNum]
 			out := xmlRoom{
-				ID: room.VNum, Area: area, Title: room.Name, Environment: env,
+				ID: room.VNum, Area: area, Title: latin1ToUTF8(room.Name), Environment: env,
 				Coord: xmlCoord{X: at.x, Y: at.y, Z: at.z},
 			}
 			for _, dir := range directions {
@@ -249,6 +250,17 @@ func Generate(world World) ([]byte, error) {
 	}
 	buf.WriteByte('\n')
 	return buf.Bytes(), nil
+}
+
+// latin1ToUTF8 maps each source byte to the same-valued Unicode code point.
+// World-file strings are Latin-1 bytes, while Mudlet's map XML is UTF-8.
+func latin1ToUTF8(value string) string {
+	var converted strings.Builder
+	converted.Grow(len(value))
+	for i := 0; i < len(value); i++ {
+		converted.WriteRune(rune(value[i]))
+	}
+	return converted.String()
 }
 
 // Version is a short content hash of a generated map, for clients to tell a
