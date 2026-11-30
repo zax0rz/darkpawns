@@ -493,11 +493,11 @@ func (t *AccountBudgetTracker) accountBudgetFor(account string, now time.Time) *
 // Fail records a failure against an account and reports whether the attempt
 // may still be answered. Disabled trackers always allow.
 func (t *AccountBudgetTracker) Fail(account string) (allowed bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if t.threshold <= 0 {
 		return true
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
 
 	a := t.accountBudgetFor(account, time.Now())
 	a.failures++
@@ -506,11 +506,11 @@ func (t *AccountBudgetTracker) Fail(account string) (allowed bool) {
 
 // RecordSuccess clears an account's budget usage after a successful login.
 func (t *AccountBudgetTracker) RecordSuccess(account string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if t.threshold <= 0 {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	delete(t.accounts, account)
 }
 
@@ -518,11 +518,14 @@ func (t *AccountBudgetTracker) RecordSuccess(account string) {
 // new spelling already has process-local history, preserve the stricter count
 // and oldest active window instead of letting a rename reset the budget.
 func (t *AccountBudgetTracker) Rename(oldName, newName string) {
-	if t == nil || t.threshold <= 0 || strings.EqualFold(oldName, newName) {
+	if t == nil || strings.EqualFold(oldName, newName) {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.threshold <= 0 {
+		return
+	}
 	var moved *accountBudget
 	for name, budget := range t.accounts {
 		if !strings.EqualFold(name, oldName) && !strings.EqualFold(name, newName) {

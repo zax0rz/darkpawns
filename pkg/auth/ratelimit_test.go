@@ -632,19 +632,19 @@ func TestAccountBudgetTrackerPrunesExpiredEntries(t *testing.T) {
 func TestAccountBudgetTrackerEvictsAtCap(t *testing.T) {
 	tracker := NewAccountBudgetTracker(3, time.Hour)
 	now := time.Now()
-	for i := range maxTrackedLoginIPs {
+	for i := range maxTrackedAccountNames {
 		name := fmt.Sprintf("account-%d", i)
 		tracker.accounts[name] = &accountBudget{
 			failures:  1,
-			firstSeen: now.Add(-time.Duration(maxTrackedLoginIPs-i) * time.Nanosecond),
+			firstSeen: now.Add(-time.Duration(maxTrackedAccountNames-i) * time.Nanosecond),
 		}
 	}
 
 	if !tracker.Fail("new-account") {
 		t.Fatal("first failure for a new account was not answered")
 	}
-	if got := len(tracker.accounts); got != maxTrackedLoginIPs {
-		t.Fatalf("tracked account count = %d, want cap %d", got, maxTrackedLoginIPs)
+	if got := len(tracker.accounts); got != maxTrackedAccountNames {
+		t.Fatalf("tracked account count = %d, want cap %d", got, maxTrackedAccountNames)
 	}
 	if _, ok := tracker.accounts["account-0"]; ok {
 		t.Fatal("oldest active account record was retained")
@@ -652,4 +652,41 @@ func TestAccountBudgetTrackerEvictsAtCap(t *testing.T) {
 	if _, ok := tracker.accounts["new-account"]; !ok {
 		t.Fatal("new account record was not added")
 	}
+}
+
+func TestAccountBudgetTrackerConfigurationIsSynchronized(t *testing.T) {
+	tracker := NewAccountBudgetTracker(1, time.Hour)
+	const iterations = 5_000
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	workers.Add(4)
+
+	go func() {
+		defer workers.Done()
+		<-start
+		for i := range iterations {
+			threshold := i % 2
+			tracker.Configure(threshold, time.Hour)
+		}
+	}()
+	for worker := range 3 {
+		go func(worker int) {
+			defer workers.Done()
+			<-start
+			for i := range iterations {
+				account := fmt.Sprintf("account-%d", i%7)
+				switch worker {
+				case 0:
+					tracker.Fail(account)
+				case 1:
+					tracker.RecordSuccess(account)
+				case 2:
+					tracker.Rename(account, "renamed-"+account)
+				}
+			}
+		}(worker)
+	}
+
+	close(start)
+	workers.Wait()
 }
