@@ -607,3 +607,49 @@ func TestAccountBudgetTracker(t *testing.T) {
 		t.Fatal("budget did not reset on successful login")
 	}
 }
+
+func TestAccountBudgetTrackerPrunesExpiredEntries(t *testing.T) {
+	const window = time.Hour
+	tracker := NewAccountBudgetTracker(3, window)
+	now := time.Now()
+	tracker.accounts["expired"] = &accountBudget{failures: 1, firstSeen: now.Add(-2 * window)}
+	tracker.accounts["active"] = &accountBudget{failures: 1, firstSeen: now}
+
+	if !tracker.Fail("new") {
+		t.Fatal("first failure for a new account was not answered")
+	}
+	if _, ok := tracker.accounts["expired"]; ok {
+		t.Fatal("expired account record was retained")
+	}
+	if _, ok := tracker.accounts["active"]; !ok {
+		t.Fatal("active account record was removed")
+	}
+	if got := len(tracker.accounts); got != 2 {
+		t.Fatalf("tracked account count = %d, want 2", got)
+	}
+}
+
+func TestAccountBudgetTrackerEvictsAtCap(t *testing.T) {
+	tracker := NewAccountBudgetTracker(3, time.Hour)
+	now := time.Now()
+	for i := range maxTrackedLoginIPs {
+		name := fmt.Sprintf("account-%d", i)
+		tracker.accounts[name] = &accountBudget{
+			failures:  1,
+			firstSeen: now.Add(-time.Duration(maxTrackedLoginIPs-i) * time.Nanosecond),
+		}
+	}
+
+	if !tracker.Fail("new-account") {
+		t.Fatal("first failure for a new account was not answered")
+	}
+	if got := len(tracker.accounts); got != maxTrackedLoginIPs {
+		t.Fatalf("tracked account count = %d, want cap %d", got, maxTrackedLoginIPs)
+	}
+	if _, ok := tracker.accounts["account-0"]; ok {
+		t.Fatal("oldest active account record was retained")
+	}
+	if _, ok := tracker.accounts["new-account"]; !ok {
+		t.Fatal("new account record was not added")
+	}
+}
