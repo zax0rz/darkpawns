@@ -6,6 +6,18 @@ import (
 	"testing"
 )
 
+func TestSetCORSOriginsCopiesInput(t *testing.T) {
+	origins := []string{"https://allowed.example"}
+	SetCORSOrigins(origins)
+	t.Cleanup(func() { SetCORSOrigins(nil) })
+
+	origins[0] = "https://changed.example"
+	allowed := getAllowedOrigins()
+	if len(allowed) != 1 || allowed[0] != "https://allowed.example" {
+		t.Fatalf("installed origins = %v, want [https://allowed.example]", allowed)
+	}
+}
+
 func TestGetAllowedOrigins_TrimsWhitespaceAndSkipsEmpty(t *testing.T) {
 	orig := os.Getenv("CORS_ALLOWED_ORIGINS")
 	defer os.Setenv("CORS_ALLOWED_ORIGINS", orig)

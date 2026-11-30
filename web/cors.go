@@ -47,6 +47,7 @@ func SetCORSOrigins(origins []string) {
 		corsOverride.Store(nil)
 		return
 	}
+	origins = append([]string(nil), origins...)
 	corsOverride.Store(&origins)
 }
 
