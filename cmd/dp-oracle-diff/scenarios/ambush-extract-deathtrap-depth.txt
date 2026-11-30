@@ -1,0 +1,77 @@
+# depth-case: extract.ambush-pending-deathtrap
+# A player sets ambush and then enters a death trap before the delayed action
+# is due. The connected descriptor returns to the menu after extract_char_final
+# cancels GET_ACTION (src/act.movement.c:288-301; handler.c:1100-1104).
+
+[fixture]
+empty-players
+quiet-mobs
+set-room-sector 8004 1
+set-room-flag 8008 1 on
+spawn-mob 16303 1 8004 80
+
+[setup:oracle]
+Deathtrapgod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Deathtrapgod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:peer]
+Ambushvictim
+Y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:peer]
+Ambushvictim
+y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8004
+teleport Ambushvictim 8004
+skillset Ambushvictim 'ambush' 100
+
+[probe]
+send:peer ambush trainee
+send:peer south
+~dpclock pulse 40

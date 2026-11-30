@@ -222,7 +222,8 @@ func cmdPurge(s *Session, args []string) error {
 				if _, ok := s.manager.GetSession(victim.GetName()); ok {
 					game.Act(s.manager.world, true, victim, nil, nil, nil, "$n has lost $s link.", "", game.ToRoom)
 					game.MudLog(fmt.Sprintf("Closing link to: %s.", victim.GetName()), game.MudlogNormal, max(game.LVL_IMMORT, victim.GetInvisLevel()), true) // comm.c:2132-2133
-					s.manager.UnregisterAndClose(victim.GetName())
+					s.manager.UnregisterAndCloseForExtraction(victim.GetName())
+					s.manager.world.QueuePlayerExtraction(victim)
 				} else {
 					game.ExtractChar(victim)
 				}

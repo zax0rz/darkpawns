@@ -49,6 +49,50 @@ func TestAmbushDelayedActionAndLostPrey(t *testing.T) {
 	}
 }
 
+func TestExtractionCancelsPlayerAmbushAction(t *testing.T) {
+	w, ch, target := newAmbushDepthWorld(t)
+	w.PlanAmbush(ch, target)
+	if got := w.EventQueue.Pending(); got != 1 {
+		t.Fatalf("pending events after ambush = %d, want 1", got)
+	}
+
+	w.QueuePlayerExtraction(ch)
+	if got := w.EventQueue.Pending(); got != 1 {
+		t.Fatalf("pending events before player final extraction = %d, want 1", got)
+	}
+	w.ExtractPendingPlayers()
+
+	if got := ch.GetAmbushAction(); got != 0 {
+		t.Fatalf("extracted player's ambush action = %d, want cleared", got)
+	}
+	if got := w.EventQueue.Pending(); got != 0 {
+		t.Fatalf("pending events after player extraction = %d, want 0", got)
+	}
+}
+
+func TestExtractionCancelsMobileAmbushActionAtFinalPass(t *testing.T) {
+	w, killer, target := newAmbushDepthWorld(t)
+	actor := spawnTargetMob(t, w)
+	w.planCharacterAmbush(actor, target)
+	if got := w.EventQueue.Pending(); got != 1 {
+		t.Fatalf("pending events after mobile ambush = %d, want 1", got)
+	}
+
+	actor.CurrentHP = -1
+	w.HandleDeath(actor, killer, ambushAttackType)
+	if got := w.EventQueue.Pending(); got != 1 {
+		t.Fatalf("pending events before mobile final extraction = %d, want 1", got)
+	}
+	w.ExtractPendingPlayers()
+
+	if got := actor.getAmbushAction(); got != 0 {
+		t.Fatalf("extracted mobile's ambush action = %d, want cleared", got)
+	}
+	if got := w.EventQueue.Pending(); got != 0 {
+		t.Fatalf("pending events after mobile extraction = %d, want 0", got)
+	}
+}
+
 func TestAmbushDamageFormulaAndHiddenClear(t *testing.T) {
 	w, ch, target := newAmbushDepthWorld(t)
 	originalCallbacks := combat.GetCallbacks()

@@ -188,6 +188,41 @@ func TestPurgeRoomReturnsPendingPlayerToHeartbeatMenu(t *testing.T) {
 	}
 }
 
+func TestPurgePlayerKeepsDeferredExtractionOrderForPendingAction(t *testing.T) {
+	m, actor, target := deferredMobFixture(t, false)
+	victim := makeTestSession(t, m, "Ambushvictim", 1001, true)
+	victim.player.SetLevel(10)
+	registerTestSession(t, m, victim, victim.player.Name)
+	m.world.PlanAmbush(victim.player, target)
+	if got := m.world.EventQueue.Pending(); got != 1 {
+		t.Fatalf("pending events after ambush = %d, want 1", got)
+	}
+
+	if err := executeCommand(actor, "purge", []string{"Ambushvictim"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.GetSession("Ambushvictim"); ok {
+		t.Fatal("purge kept the victim session registered")
+	}
+	if got, ok := m.world.GetPlayer("Ambushvictim"); !ok || got != victim.player {
+		t.Fatal("purge removed the player before the deferred extraction pass")
+	}
+	if got := m.world.EventQueue.Pending(); got != 1 {
+		t.Fatalf("pending events before final extraction = %d, want 1", got)
+	}
+
+	m.world.ExtractPendingPlayers()
+	if _, ok := m.world.GetPlayer("Ambushvictim"); ok {
+		t.Fatal("final extraction left the purged player in the world")
+	}
+	if got := victim.player.GetAmbushAction(); got != 0 {
+		t.Fatalf("purged player's ambush action = %d, want cleared", got)
+	}
+	if got := m.world.EventQueue.Pending(); got != 0 {
+		t.Fatalf("pending events after final extraction = %d, want 0", got)
+	}
+}
+
 func TestCombatMobSpecialSkipsPendingExtraction(t *testing.T) {
 	m, _, mob := deferredMobFixture(t, false)
 	m.world.StopAITicker()
