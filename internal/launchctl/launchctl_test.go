@@ -24,6 +24,7 @@ func TestFromEnvironmentRejectsNonLoopbackOrMalformedCapability(t *testing.T) {
 		{"DP_CONTROL_ADDR": "example.com:8080", "DP_CONTROL_TOKEN": token},
 		{"DP_CONTROL_ADDR": "127.0.0.1:0", "DP_CONTROL_TOKEN": token},
 		{"DP_CONTROL_ADDR": "127.0.0.1:70000", "DP_CONTROL_TOKEN": token},
+		{"DP_CONTROL_ADDR": "127.0.0.1:+8080", "DP_CONTROL_TOKEN": token},
 		{"DP_CONTROL_ADDR": "127.0.0.1:8080", "DP_CONTROL_TOKEN": "short"},
 		{"DP_CONTROL_ADDR": "127.0.0.1:8080", "DP_CONTROL_TOKEN": strings.Repeat("z", 64)},
 	} {
