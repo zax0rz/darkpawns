@@ -175,6 +175,9 @@ func controlAdminHandlers(instance, bundle string, state func() RuntimeStatus) m
 			}
 			writeUpdateMarker(instance)
 			if err := spawnSupervisor(self, instance, "update", "--yes"); err != nil {
+				if cleanupErr := os.Remove(markerPath(instance)); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+					err = errors.Join(err, fmt.Errorf("clear update staging marker: %w", cleanupErr))
+				}
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": fmt.Sprintf("could not start the update command: %v", err)})
