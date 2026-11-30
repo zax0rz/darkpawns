@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
+
+	"github.com/gofrs/flock"
 )
 
 func configFixture(t *testing.T, mutate func(*Config)) string {
@@ -67,6 +70,36 @@ func TestSaveNetworkConfigStaleRevisionRefused(t *testing.T) {
 	instance := configFixture(t, func(c *Config) { c.ConfigRevision = 4 })
 	if _, err := SaveNetworkConfig(instance, NetworkProposal{Telnet: ListenerProposal{Enabled: true, Port: 7777}}); !errors.Is(err, ErrConfigConflict) {
 		t.Fatalf("stale revision accepted: %v", err)
+	}
+}
+
+func TestSaveNetworkConfigWaitsForConcurrentWriterLock(t *testing.T) {
+	instance := configFixture(t, nil)
+	lock := flock.New(filepath.Join(instance, ".network-config.lock"))
+	if err := lock.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := SaveNetworkConfig(instance, NetworkProposal{Telnet: ListenerProposal{Enabled: true, Port: 42069}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		_ = lock.Unlock()
+		t.Fatalf("save completed while another writer held the lock: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("save after writer released lock: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("save did not resume after writer released lock")
 	}
 }
 
