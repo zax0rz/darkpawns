@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 )
 
@@ -33,9 +34,15 @@ func (w *World) HouseBoot() {
 	var valid []HouseControl
 	for i := range houseControl {
 		h := &houseControl[i]
-		// Owner must exist
-		if getPlayerNameByID != nil && getPlayerNameByID(h.Owner) == "" {
-			continue
+		// An absent owner invalidates the record, but a lookup error is
+		// transient and must not erase the house from the control file.
+		if getPlayerNameByID != nil {
+			ownerName, lookupErr := getPlayerNameByID(h.Owner)
+			if lookupErr != nil {
+				slog.Error("could not verify house owner during boot", "owner_id", h.Owner, "error", lookupErr)
+			} else if ownerName == "" {
+				continue
+			}
 		}
 
 		// House room must exist

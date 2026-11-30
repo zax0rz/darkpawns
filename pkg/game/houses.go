@@ -61,18 +61,23 @@ var houseControlFilename = "house/house_control.json"
 // Implemented as a dependency-injected function pointer. Register via
 // RegisterHousePlayerLookup() during server initialization, backing the
 // lookup with a player database or in-memory player name cache indexed by ID.
-var getPlayerNameByID func(id int64) string
+type houseNameByIDFunc func(id int64) (string, error)
 
 // getPlayerIDByName looks up a player's numeric ID by their name.
 // In the C code this was get_id_by_name(name).
 // Implemented as a dependency-injected function pointer. Register via
 // RegisterHousePlayerLookup() during server initialization, backing the
 // lookup with a player database or in-memory player ID cache indexed by name.
-var getPlayerIDByName func(name string) int64
+type houseIDByNameFunc func(name string) (int64, error)
+
+var (
+	getPlayerNameByID houseNameByIDFunc
+	getPlayerIDByName houseIDByNameFunc
+)
 
 // RegisterHousePlayerLookup sets the player-name lookup functions used by
 // the house system. Call during server initialization.
-func RegisterHousePlayerLookup(nameByID func(int64) string, idByName func(string) int64) {
+func RegisterHousePlayerLookup(nameByID houseNameByIDFunc, idByName houseIDByNameFunc) {
 	getPlayerNameByID = nameByID
 	getPlayerIDByName = idByName
 }

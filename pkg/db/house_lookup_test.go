@@ -6,6 +6,8 @@ package db
 // table with GetPlayer's case-insensitive name matching.
 
 import (
+	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -20,17 +22,33 @@ func TestHousePlayerLookups(t *testing.T) {
 
 	nameByID, idByName := database.HousePlayerLookups()
 
-	lordID := idByName("houselord") // case-insensitive, like GetPlayer
+	lordID, err := idByName("houselord") // case-insensitive, like GetPlayer
+	if err != nil {
+		t.Fatalf("idByName(houselord): %v", err)
+	}
 	if lordID <= 0 {
 		t.Fatalf("idByName(houselord) = %d, want a real id", lordID)
 	}
-	if got, want := nameByID(lordID), "Houselord"; got != want {
+	gotName, err := nameByID(lordID)
+	if err != nil {
+		t.Fatalf("nameByID(%d): %v", lordID, err)
+	}
+	if got, want := gotName, "Houselord"; got != want {
 		t.Fatalf("nameByID(%d) = %q, want %q", lordID, got, want)
 	}
-	if got := idByName("nobody"); got != -1 {
+	if got, err := idByName("nobody"); err != nil || got != -1 {
 		t.Fatalf("idByName(nobody) = %d, want -1", got)
 	}
-	if got := nameByID(999999); got != "" {
+	if got, err := nameByID(999999); err != nil || got != "" {
 		t.Fatalf("nameByID(999999) = %q, want empty", got)
+	}
+	if err := database.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, err := nameByID(lordID); err == nil || errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("nameByID(%d) database error = %v, want non-missing error", lordID, err)
+	}
+	if _, err := idByName("Houselord"); err == nil || errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("idByName(Houselord) database error = %v, want non-missing error", err)
 	}
 }
