@@ -3,8 +3,10 @@ package portable
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -113,6 +115,67 @@ func TestServiceOwnershipRejectsChangedDefinition(t *testing.T) {
 	}
 	if _, err := ServiceInstalled(instance); err == nil {
 		t.Fatal("modified definition treated as owned")
+	}
+}
+
+func TestRemoveServiceRetriesAfterDaemonReloadFailure(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux systemd cleanup retry")
+	}
+	configHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	bin := t.TempDir()
+	marker := filepath.Join(t.TempDir(), "reload-failed")
+	t.Setenv("RELOAD_MARKER", marker)
+	script := "#!/bin/sh\nif [ \"$2\" = \"daemon-reload\" ] && [ ! -f \"$RELOAD_MARKER\" ]; then\n : > \"$RELOAD_MARKER\"\n exit 1\nfi\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	bundle := fixture(t)
+	instance := filepath.Join(t.TempDir(), "world")
+	if err := Init(bundle, instance, 4350); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	instance, err := canonicalInstance(instance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := serviceName(instance)
+	path, err := servicePath(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	definition := []byte("owned unit")
+	if err := os.WriteFile(path, definition, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(definition)
+	record := serviceRecord{Platform: runtime.GOOS, Name: name, Path: path, SHA256: hex.EncodeToString(sum[:]), Launcher: filepath.Join(bundle, "darkpawns")}
+	data, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serviceRecordPath := filepath.Join(instance, ".service.json")
+	if err := os.WriteFile(serviceRecordPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := RemoveService(context.Background(), instance); err == nil {
+		t.Fatal("first RemoveService succeeded despite daemon-reload failure")
+	}
+	if _, err := os.Stat(serviceRecordPath); err != nil {
+		t.Fatalf("failed cleanup removed retry record: %v", err)
+	}
+	if err := RemoveService(context.Background(), instance); err != nil {
+		t.Fatalf("retry RemoveService: %v", err)
+	}
+	if _, err := os.Stat(serviceRecordPath); !os.IsNotExist(err) {
+		t.Fatalf("retry left service record: %v", err)
 	}
 }
 
