@@ -70,6 +70,28 @@ func TestEntryRestoreFailureFailsClosed(t *testing.T) {
 	}
 }
 
+func TestEntryInvalidItemPayloadFailsClosed(t *testing.T) {
+	database := entryDatabase(t)
+	saved := entrySeed(t, database, "Aiko")
+	saved.Inventory = []byte("{")
+	if err := database.SavePlayer(saved); err != nil {
+		t.Fatal(err)
+	}
+	before, err := database.GetPlayer("Aiko")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := entrySession(t, database)
+	if err := s.handleLogin(loginMsg("Aiko", "oraclepass")); err != nil {
+		t.Fatal(err)
+	}
+	assertFailedRestore(t, s)
+	after, err := database.GetPlayer("Aiko")
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal("invalid item payload changed the saved character")
+	}
+}
+
 func assertFailedRestore(t *testing.T, s *Session) {
 	t.Helper()
 	if !s.SendClosed() || s.player != nil || s.authenticated || s.charCreating || s.menuActive || s.creationSaved {
