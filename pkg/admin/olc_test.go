@@ -523,6 +523,51 @@ func TestOLCRoomDraftLifecycleAndEffectivePatch(t *testing.T) {
 	}
 }
 
+func TestDiscardOLCRoomDraftRestoresPriorScript(t *testing.T) {
+	world := newOLCTestWorld(t)
+	if !world.SetRoomScript(1001, 1<<1, "original.lua") {
+		t.Fatal("could not set initial room script")
+	}
+	state := newFakeOLCWriteStateProvider()
+	setJWTSecret(t)
+	t.Setenv("ADMIN_STORE_PATH", filepath.Join(t.TempDir(), "admin-store.json"))
+	database := newOLCTestDatabase(t, 31, 1)
+	defer func() { _ = database.Close() }()
+	handler, err := NewRouter(world, nil, NewLogBuffer(10), database, state)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+
+	opened := doOLCJSONRequest(t, handler, http.MethodPost, "/admin/olc/room/1001", nil)
+	if opened.Code != http.StatusOK {
+		t.Fatalf("open status = %d; body: %s", opened.Code, opened.Body.String())
+	}
+	patched := doOLCJSONRequest(t, handler, http.MethodPatch, "/admin/olc/room/1001/draft", []byte(`[
+		{"kind":"set_script_name","text":"candidate.lua"},
+		{"kind":"set_script_flag","bit":3,"enabled":true},
+		{"kind":"set_room_name","text":"discarded name"}
+	]`))
+	if patched.Code != http.StatusOK {
+		t.Fatalf("patch status = %d; body: %s", patched.Code, patched.Body.String())
+	}
+	room, ok := world.SnapshotRoom(1001)
+	if !ok || room.ScriptName != "candidate.lua" || room.ScriptFunctions != (1<<1)|(1<<3) {
+		t.Fatalf("live room script after patch = name %q flags %d; want candidate script", room.ScriptName, room.ScriptFunctions)
+	}
+
+	discarded := doOLCJSONRequest(t, handler, http.MethodDelete, "/admin/olc/room/1001/draft", nil)
+	if discarded.Code != http.StatusNoContent {
+		t.Fatalf("discard status = %d; body: %s", discarded.Code, discarded.Body.String())
+	}
+	room, ok = world.SnapshotRoom(1001)
+	if !ok || room.ScriptName != "original.lua" || room.ScriptFunctions != 1<<1 {
+		t.Fatalf("live room script after discard = name %q flags %d; want original.lua and %d", room.ScriptName, room.ScriptFunctions, 1<<1)
+	}
+	if room.Name != "First Room" {
+		t.Fatalf("room name after discard = %q, want prior live room name", room.Name)
+	}
+}
+
 func TestOLCRoomClaimConflictIncludesFrontendAndIdle(t *testing.T) {
 	state := newFakeOLCWriteStateProvider()
 	if _, ok := state.registry.Claim(olc.KindRoom, 1001, testWebConflictOwner{}, olc.DefaultClaimTTL); !ok {

@@ -267,6 +267,12 @@ func registerOLCRoomWrites(api huma.API, world *game.World, database *db.DB, wri
 		if !ok || draft.Kind != olc.KindRoom || draft.VNum != vnum {
 			return nil, huma.NewError(http.StatusNotFound, "OLC draft not found")
 		}
+		if room, exists := world.SnapshotRoom(vnum); exists &&
+			(room.ScriptName != draft.Snapshot.ScriptName || room.ScriptFunctions != draft.Snapshot.ScriptFunctions) {
+			if !world.SetRoomScript(vnum, draft.Snapshot.ScriptFunctions, draft.Snapshot.ScriptName) {
+				return nil, huma.NewError(http.StatusConflict, "could not restore the room script from the draft snapshot")
+			}
+		}
 		drafts.Discard(owner.Identity())
 		writes.ReleaseOLC(olc.KindRoom, vnum, owner)
 		if presence != nil {
