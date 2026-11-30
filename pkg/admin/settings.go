@@ -1,10 +1,10 @@
 package admin
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -348,36 +348,111 @@ func settingsAuditHistory(logger *audit.AuditLogger) ([]audit.AuditEvent, error)
 		return nil, errors.New("no audit logger")
 	}
 	path := logger.Filename()
-	data, err := os.ReadFile(path) // #nosec G304 -- operator-configured audit path
+	var events []audit.AuditEvent
+	err := visitAuditLinesNewestFirst(path, func(line []byte) bool {
+		var event audit.AuditEvent
+		if json.Unmarshal(line, &event) != nil {
+			return false
+		}
+		if event.EventType != "administration" {
+			return false
+		}
+		if !strings.HasPrefix(event.Action, "settings.") && !strings.HasPrefix(event.Action, "update.") && !strings.HasPrefix(event.Action, "network.") {
+			return false
+		}
+		events = append(events, event)
+		return len(events) == 100
+	})
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []audit.AuditEvent{}, nil
 		}
 		return nil, err
 	}
-	var events []audit.AuditEvent
-	for line := range bytes.SplitSeq(data, []byte("\n")) {
-		if len(line) == 0 {
-			continue
-		}
-		var event audit.AuditEvent
-		if json.Unmarshal(line, &event) != nil {
-			continue
-		}
-		if event.EventType != "administration" {
-			continue
-		}
-		if !strings.HasPrefix(event.Action, "settings.") && !strings.HasPrefix(event.Action, "update.") && !strings.HasPrefix(event.Action, "network.") {
-			continue
-		}
-		events = append(events, event)
-	}
-	if len(events) > 100 {
-		events = events[len(events)-100:]
-	}
-	// Newest first for the console's history list.
-	for i, j := 0, len(events)-1; i < j; i, j = i+1, j-1 {
-		events[i], events[j] = events[j], events[i]
-	}
 	return events, nil
+}
+
+// visitAuditLinesNewestFirst scans an append-only audit file backwards in
+// fixed-size chunks. Lines larger than maxLineSize are ignored so a damaged
+// or unexpectedly large record cannot turn the tail read into an unbounded
+// allocation.
+func visitAuditLinesNewestFirst(path string, visit func([]byte) bool) error {
+	const chunkSize = 32 << 10
+	const maxLineSize = 1 << 20
+
+	file, err := os.Open(path) // #nosec G304 -- operator-configured audit path
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	chunk := make([]byte, chunkSize)
+	data := make([]byte, chunkSize+maxLineSize+1)
+	carry := make([]byte, maxLineSize+1)
+	carryLen := 0
+	discardingOversizedLine := false
+	for offset := info.Size(); offset > 0; {
+		start := offset - chunkSize
+		if start < 0 {
+			start = 0
+		}
+		readLen := int(offset - start)
+		n, readErr := file.ReadAt(chunk[:readLen], start)
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return readErr
+		}
+		if n != readLen {
+			return io.ErrUnexpectedEOF
+		}
+		offset = start
+		copy(data[:n], chunk[:n])
+		copy(data[n:n+carryLen], carry[:carryLen])
+		dataLen := n + carryLen
+		carryLen = 0
+		cursor := dataLen
+		stopped := false
+		for cursor > 0 {
+			newline := cursor - 1
+			for newline >= 0 && data[newline] != '\n' {
+				newline--
+			}
+			if newline < 0 {
+				break
+			}
+			if discardingOversizedLine {
+				cursor = newline
+				discardingOversizedLine = false
+				continue
+			}
+			line := data[newline+1 : cursor]
+			if len(line) > 0 && len(line) <= maxLineSize && visit(line) {
+				stopped = true
+				break
+			}
+			cursor = newline
+		}
+		if stopped {
+			return nil
+		}
+		if cursor == 0 || discardingOversizedLine {
+			continue
+		}
+		if offset == 0 {
+			if cursor <= maxLineSize {
+				_ = visit(data[:cursor])
+			}
+			return nil
+		}
+		if cursor > maxLineSize {
+			discardingOversizedLine = true
+			continue
+		}
+		copy(carry, data[:cursor])
+		carryLen = cursor
+	}
+	return nil
 }
