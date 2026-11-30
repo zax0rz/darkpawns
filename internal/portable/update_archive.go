@@ -149,11 +149,14 @@ func selectAsset(release githubRelease) (releaseAsset, error) {
 	}
 	asset := found[0]
 	u, err := url.Parse(asset.URL)
+	if err != nil {
+		return asset, errors.New("invalid official release asset")
+	}
 	prefix := downloadBaseFor(release.Tag)
 	// Plain http is only ever acceptable to a loopback mirror (a local
 	// rehearsal feed); anything remote must be https.
 	loopbackMirror := u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1")
-	if err != nil || (u.Scheme != "https" && !loopbackMirror) || u.User != nil || !strings.HasPrefix(asset.URL, prefix) || u.RawQuery != "" || u.Fragment != "" || !strings.HasSuffix(asset.URL, "/"+name) || asset.Size <= 0 || asset.Size > maxArchive {
+	if (u.Scheme != "https" && !loopbackMirror) || u.User != nil || !strings.HasPrefix(asset.URL, prefix) || u.RawQuery != "" || u.Fragment != "" || !strings.HasSuffix(asset.URL, "/"+name) || asset.Size <= 0 || asset.Size > maxArchive {
 		return asset, errors.New("invalid official release asset")
 	}
 	if !strings.HasPrefix(asset.Digest, "sha256:") {
