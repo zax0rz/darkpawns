@@ -20,9 +20,11 @@ Round 3 pre-flight, `s00000-human-warrior-progression`, step 103
 (`~dpclock pulse 22`), seed 501, failed on `0f88b1565` with
 `c=Number(0,18) = 10 go=Number(0,15) = 9` at stream 267777.
 
-Both scenarios were copied into `cmd/dp-oracle-diff/scenarios/` from
+The shrunk scenario was copied into `cmd/dp-oracle-diff/scenarios/` from
 `~/Archives/darkpawns/play-windows/2026-11-28-codex-progression-round3/preflight-final/divergences/`
-and replayed on `origin/main` `034f4c36f` at the finding's own seed:
+and replayed on `origin/main` `034f4c36f` at the finding's own seed. (The full and
+shrunk files turned out to be byte-identical, so `06d5d6e9` kept one copy;
+the run below was recorded while both were still in the tree.)
 
 ```
 $ ORACLE_REGRESSION_SEED=501 scripts/census.sh start --name deepseek-mobact-warrior-replay \
@@ -55,7 +57,7 @@ read at that line in `src/mobact.c` (R5g); the Go sites are from the tree at
 | `:78-81` | `hunt_victim(ch)`, second step, same guard repeated. | `pkg/game/mobact.go:181-183` | yes | same vehicles |
 | `:83-91` | Special procedure: its own draws and acts happen, then a TRUE return `continue`s, so the mob burns no scavenger, wander or sound draw. | `pkg/game/mobact.go:187-192`, nil-proto gate `:156` | yes | `TestSpecButler_AutonomousRegisteredDispatch`, `TestJanitorAutonomousAssignedDispatch` |
 | `:84-88` | Special procedure missing (`func == NULL`): C removes `MOB_SPEC` and falls through without a `continue`. | `pkg/game/mobact.go:188`; Go never clears the flag | same bytes; C mutates a flag once, Go re-checks a nil lookup each pulse | none (no draw, no output) |
-| `:96-99` | "Waking up sleeper'd mobs": dead code, because the gate at `:71` already required `AWAKE(ch)`. | `pkg/game/mobact.go:198-200`, same dead shape | yes (both unreachable) | none |
+| `:96-99` | "Waking up sleeper'd mobs": dead code, because the gate at `:71` already required `AWAKE(ch)`. | `pkg/game/mobact.go:198-200`, same dead shape | yes (both unreachable) | none (unreachable in C too) |
 | `:104` | Scavenger draw `number(0,10)`, short-circuited on room contents. | `pkg/game/mobact.go:206-208` -> `:520` | yes | `TestMobileActivityEmptyScavengerRoomSkipsScavengeDraw`, `TestMobileActivityScavengerDrawPrecedesMovementWhenRoomHasContents`, `mobact-scavenger-money-cost-draw` |
 | `:120` | **Wander roll `number(0,18)`**, drawn for every mobile past the gate, before the SENTINEL, position, exit, zone and sector checks. | `pkg/game/mobact.go:213-214` | yes | `TestMobileActivitySentinelBurnsMovementAndSoundDraws`, `TestMobileActivityStandingMobBurnsSameTwoDraws` |
 | `:130-132` | Destination `SECT_WATER_SWIM` and `!CAN_SWIM(ch)` -> `continue`: the pulse ends before greet, sound and aggression. | `pkg/game/ai.go:101-105` (`return true`) | yes | `TestMobileActivityWaterAndFlyingSectorGates`, `TestMobileActivityBlockedSectorSkipsAggression`, `mob-wander-arrival-swim-matrix-depth` |
@@ -72,14 +74,14 @@ read at that line in `src/mobact.c` (R5g); the Go sites are from the tree at
 | `act.movement.c:265-268` | `entry_prog`; an extraction there makes `do_simple_move` return 0 and the pulse still reaches the sound draw. | `pkg/game/ai.go:244-246` | yes | `entry-prog-citizen-depth`, `entry-prog-salute-guard-depth` |
 | `act.movement.c:273-282` | `mp_greet`: `number(0,5)` per dog in the destination room, then each room mob's greet script. A shopkeeper's `hit(tch, who)` can kill the arriving dog here, so the mover is dead **before** the sound draw and C still draws it. | `pkg/game/ai.go:249-262`, `pkg/game/mobprogs.go` (`MpGreetActor`, `runMobGreetScripts`) | yes | `mp-greet-arrival-depth`, `mobact-post-move-death-mpsound-draw`, `mobprog-greet-article-name-depth` |
 | `act.movement.c:288-301` | Death trap on arrival. Unreachable from the wander path: `src/mobact.c:124-125` already refuses a `ROOM_DEATH` destination. | `pkg/game/ai.go:260-267` (kept; unreachable) | yes (both unreachable) | none |
-| `act.movement.c:305` | Room `enter` script for the arriving mobile. | `pkg/game/ai.go:268` (`RunRoomEnterScriptForActor`) | yes | none: no scenario drives a wandering mobile into an `enter`-scripted room |
+| `act.movement.c:305` | Room `enter` script for the arriving mobile. | `pkg/game/ai.go:268` (`RunRoomEnterScriptForActor`) | yes | **unwitnessed**, see 4.1: no shipped room sets `RS_ENTER` |
 | `act.movement.c:342-351` | `perform_move` walks `ch->followers` (newest first, those still in `was_in`), each through its own `do_simple_move`, so each follower adds its own greet and entry draws. | `pkg/game/ai.go:269-300` | yes | `move-npc-follower-depth`, `movement-followers`, `follow-depth` |
 | `:146` | **Sound roll `number(0,15)`**. | `pkg/game/mobact.go:229` | yes | `mobact-post-move-death-sound-draw`, `TestMobileActivitySoundDrawPrecedesAggressiveDraw` |
 | `:147` | `mp_sound(ch)`: the per-vnum switch plus the demon and dog tails, each with their own draws. | `pkg/game/mobact.go:230` -> `w.MpSound` | yes | `mob-sound-mime-box-depth`, `TestMpSoundRunsDefaultMobileTailDraws` |
 | `:148-158` | `MS_SOUND` script, only with a non-mobile in the room; its return value is ignored, so it never ends the pulse. | `pkg/game/mobact.go:233-235` | yes | `lua-sound-healer` |
-| `:162-174` | `MS_ONPULSE_ALL` script returning TRUE -> `continue`. | `pkg/game/mobact.go:240-244` | yes | none |
+| `:162-174` | `MS_ONPULSE_ALL` script returning TRUE -> `continue`. | `pkg/game/mobact.go:240-244` | yes | **unwitnessed**, see 4.1: no shipped mobile sets the flag |
 | `:177` | `check_dead(ch)` -> `continue` (first of two). | `pkg/game/mobact.go:245-247` | yes | `TestMobileActivityCheckDeadStopsAfterPendingExtchar`, `mobact-post-move-death-mpsound-draw` |
-| `:181-189` | `MS_ONPULSE_PC` script; its return value is ignored. | `pkg/game/mobact.go:250-252` | yes | none |
+| `:181-189` | `MS_ONPULSE_PC` script; its return value is ignored. | `pkg/game/mobact.go:250-252` | yes | **unwitnessed**, see 4.1: no shipped mobile sets the flag |
 | `:195` | `check_dead(ch)` -> `continue` (second). | `pkg/game/mobact.go:253-255` | yes | `TestMobileActivityCheckDeadStopsAfterPendingExtchar` |
 | `:199-232` | Aggressive arm: three per-victim `continue`s and two draws (`number(0,5)` for PROTECT_EVIL/GOOD, `number(0,3)` for AFF_SNEAK), then `hit()` twice when the alignment test *and* MOB_AGGRESSIVE both fire. | `pkg/game/mobact.go:265-312` | yes | `TestMobileActivityAggressiveAlignmentMatchHitsTwice`, `TestMobileActivityAlignmentOnlyMobDoesNotAttack`, `spec-proc-cityguard` |
 | `:233-234` | `!ch || ch->in_room < 0` -> `continue`. | `pkg/game/mobact.go:313-315` | partly: Go also stops when the mobile *died* (see 3.2) | none |
@@ -143,17 +145,66 @@ conditions through the port's `alive` flag. Death sets both the position and
 the flag in one place, so the two agree; recorded here because the wording
 differs and a future change to one must change the other.
 
-## 4. Coverage gaps this audit found
+## 4. Coverage gaps: three exits no shipped content reaches
 
-Four rows have no evidence at all. They are not divergences; they are exits
-nobody has ever driven from the C side:
+Rewritten in `darkpawns#3142` after trying to witness the three reachable rows
+(`BRIEF-2026-11-29-deepseek-mobact-witnesses.md`). The attempt found no
+vehicle, in either engine, so no scenario exists and none was invented (R4).
 
-| Row | What a vehicle needs |
-|---|---|
-| `:162-174` `MS_ONPULSE_ALL` returning TRUE | a mob with an `onpulse_all` script that returns TRUE, a player in the room, and a draw-parity assertion that the pulse stops before the `onpulse_pc` script and the aggression draws. |
-| `:181-189` `MS_ONPULSE_PC` | same, with a script that returns FALSE, to show the pulse continues. |
-| `act.movement.c:305` room `enter` script | a wandering mob whose destination room has an `onenter`-style room script, so `run_script("enter", LT_ROOM)` fires inside a pulse. |
-| `act.movement.c:288-301` death trap | not reachable from the wander path at all (`src/mobact.c:124-125` refuses `ROOM_DEATH` destinations); the existing `death-trap-mounted-mount-deathcry-depth` covers the ridden-mount route instead. |
+### 4.1 Attachment census
+
+How the wiring was checked: the shipped world is loaded with the port's own
+parser (`parser.ParseMobFile`, `parser.ParseWldFile`, throwaway probe, not
+committed), so the numbers below are what the server boots with, not a grep
+approximation.
+
+- **5 mobiles carry a `Script:` line**, and none of them sets either pulse bit
+  (`MS_ONPULSE_ALL` 64, `MS_ONPULSE_PC` 128 — `pkg/game/scripts.go:37-58`):
+
+  | mobile | script | mask | bits |
+  |---|---|---|---|
+  | 12220 an old ssauran healer | `122/healer.lua` | 24 | MS_ONGIVE 8 + MS_SOUND 16 |
+  | 21210 Hashkar the blacksmith | `212/blacksmith.lua` | 24 | same |
+  | 21221 the High Priest of Alaozar | `212/highpriest.lua` | 24 | same |
+  | 14412 Hisczdrezzez | `144/hisc.lua` | 512 | MS_ONCMD |
+  | 4306 a filthy hog | `0` | 0 | none |
+
+- **97 rooms carry an `R` line**, and none sets `RS_ENTER` (2 —
+  `pkg/game/room_obj_scripts.go:21`): 95 x mask 4 (`30/pattern_dmg.lua`,
+  `onpulse`), 1 x mask 32 (`30/pattern_3065.lua`, `oncmd`), 1 x mask 0.
+- **The scripts exist but are orphans.** 18 files define `onpulse_all`, 23
+  define `onpulse_pc`, 11 define `enter`. Every one of them except
+  `lib/world/scripts/mob/never_die.lua` is under `archive/`, and `never_die.lua`
+  (which heals to full) is attached to nothing either. Several name the
+  content they used to hang off, and that content is gone too:
+  `archive/merchant_walk.lua:1-3` "Attached to mob 6805" (no `#6805` in any mob
+  file), `archive/zigg_warning.lua:1-2` "Attached to rooms 2224 and 2324"
+  (no such room), `archive/aurumvorax.lua:3` "Attached to mob 9147".
+
+So all three rows are unwitnessed **in C as well**: `mobile_activity` cannot
+reach an `onpulse_all`, an `onpulse_pc` or an `enter` from shipped content.
+There is no C transcript to match and no scenario that could fail, with or
+without a mutation.
+
+### 4.2 What a vehicle would need
+
+One content change each. Every one of them changes player-facing behaviour the
+moment it lands — the mobile starts pulsing a script it never pulsed, or the
+room starts running one — so they are content decisions, not fidelity fixes,
+and they are Zach's to make.
+
+| Row | Shipped script that could carry it | Wiring that would create a vehicle |
+|---|---|---|
+| `:162-174` `MS_ONPULSE_ALL` returning TRUE | `lib/world/scripts/mob/archive/merchant_walk.lua` (`onpulse_all` returns TRUE at `:157`), `archive/autodraw.lua` (`:175`), `archive/mount.lua` | `Script: archive/merchant_walk.lua 64` on a mobile that also carries MOB_AGGRESSIVE or a race hate, so the arms the TRUE return skips are visible in the draws. Note that `merchant_walk`'s TRUE path needs its escort state machine (`merchant_conv_state`, `merchant_ptr`), which a scenario cannot set: with that script the row would still be unwitnessed. `archive/autodraw.lua` needs `autodraw_char` set by its own `code()` draw, which a scenario *can* drive through the mob's `oncmd` bit. |
+| `:181-189` `MS_ONPULSE_PC` | any of the 23 `onpulse_pc` scripts, e.g. `archive/cityguard.lua` | `Script: archive/cityguard.lua 128` on an aggressive guard standing with a player. The witness is the pulse *continuing* into the aggression draws, because the return value is ignored. |
+| `act.movement.c:305` room `enter` | `lib/world/scripts/room/archive/inn_music.lua`, `archive/zigg_warning.lua` | `R archive/inn_music.lua 2` in a shipped room that mobile activity can walk into. |
+
+### 4.3 The fourth row, for completeness
+
+`act.movement.c:288-301` (arrival death trap) is not reachable from the wander
+path at all: `src/mobact.c:124-125` refuses a `ROOM_DEATH` destination before
+`perform_move` runs. The ridden-mount route is covered by
+`death-trap-mounted-mount-deathcry-depth`.
 
 ## 5. Method
 
@@ -170,6 +221,9 @@ nobody has ever driven from the C side:
   over `cmd/dp-oracle-diff/scenarios/*.txt` and `func TestMobileActivity` /
   `func TestSpec*` in `pkg/game/*_test.go`. Where the column says `none`, no
   vehicle exists and none was invented.
+- Wiring (section 4.1): the shipped world was parsed with the port's own
+  `parser.ParseMobFile`/`parser.ParseWldFile` and every `Script:`/`R` mask
+  inspected, rather than trusting a grep of the script directory.
 - Replay (section 1): `ORACLE_REGRESSION_SEED=501 scripts/census.sh start`
   with `--draw-parity` and the full and shrunk replays. They are
   byte-identical (the shrinker removed nothing), so only
