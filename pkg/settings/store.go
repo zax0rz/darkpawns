@@ -602,9 +602,9 @@ func (m *Manager) Export(serverVersion string, now time.Time) Bundle {
 		ServerVersion: serverVersion,
 		Revision:      m.cfg.Revision,
 		Sessions:      m.effective.Sessions,
-		Access:        m.effective.Access,
+		Access:        cloneAccess(m.effective.Access),
 		StaffPush:     m.effective.StaffPush,
-		Contact:       m.effective.Contact,
+		Contact:       cloneContact(m.effective.Contact),
 	}
 }
 

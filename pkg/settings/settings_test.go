@@ -362,6 +362,34 @@ func TestExportExcludesSecretsAndRestoreRoundTrips(t *testing.T) {
 	_ = result
 }
 
+func TestExportReturnsIndependentSettingsSlices(t *testing.T) {
+	m := newManager(t, nil)
+	access := Access{
+		TrustedProxies:     []string{"192.0.2.1/32"},
+		CORSAllowedOrigins: []string{"https://game.example"},
+	}
+	if _, err := m.SaveAccess(m.Revision(), access); err != nil {
+		t.Fatalf("save access: %v", err)
+	}
+	contact := Contact{TurnstileHostnames: []string{"contact.example"}}
+	if _, err := m.SaveContact(m.Revision(), contact, nil); err != nil {
+		t.Fatalf("save contact: %v", err)
+	}
+
+	bundle := m.Export("v", time.Unix(0, 0).UTC())
+	bundle.Access.TrustedProxies[0] = "198.51.100.1/32"
+	bundle.Access.CORSAllowedOrigins[0] = "https://attacker.example"
+	bundle.Contact.TurnstileHostnames[0] = "attacker.example"
+
+	effective := m.Effective()
+	if effective.Access.TrustedProxies[0] != "192.0.2.1/32" || effective.Access.CORSAllowedOrigins[0] != "https://game.example" {
+		t.Fatalf("mutating exported access slices changed manager state: %+v", effective.Access)
+	}
+	if effective.Contact.TurnstileHostnames[0] != "contact.example" {
+		t.Fatalf("mutating exported contact slice changed manager state: %+v", effective.Contact)
+	}
+}
+
 func TestRestoreValidateReportsUnknownKeys(t *testing.T) {
 	m := newManager(t, nil)
 	bundle := m.Export("v", time.Unix(0, 0).UTC())
