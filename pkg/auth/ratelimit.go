@@ -412,6 +412,8 @@ type AccountBudgetTracker struct {
 	accounts  map[string]*accountBudget
 }
 
+const maxTrackedAccountNames = 10000
+
 // NewAccountBudgetTracker builds the tracker; threshold <= 0 disables it.
 func NewAccountBudgetTracker(threshold int, window time.Duration) *AccountBudgetTracker {
 	if window <= 0 {
@@ -449,6 +451,45 @@ func (t *AccountBudgetTracker) Configure(threshold int, window time.Duration) {
 	}
 }
 
+// accountBudgetFor returns an active record, pruning expired names and
+// evicting the oldest active names before adding a new one.
+// The caller must hold t.mu.
+func (t *AccountBudgetTracker) accountBudgetFor(account string, now time.Time) *accountBudget {
+	if a, ok := t.accounts[account]; ok && now.Sub(a.firstSeen) <= t.window {
+		return a
+	}
+
+	for name, budget := range t.accounts {
+		if now.Sub(budget.firstSeen) > t.window {
+			delete(t.accounts, name)
+		}
+	}
+
+	if len(t.accounts) >= maxTrackedAccountNames {
+		type aged struct {
+			name      string
+			firstSeen time.Time
+		}
+		entries := make([]aged, 0, len(t.accounts))
+		for name, budget := range t.accounts {
+			entries = append(entries, aged{name: name, firstSeen: budget.firstSeen})
+		}
+		sort.Slice(entries, func(i, j int) bool {
+			return entries[i].firstSeen.Before(entries[j].firstSeen)
+		})
+		for _, entry := range entries {
+			if len(t.accounts) < maxTrackedAccountNames {
+				break
+			}
+			delete(t.accounts, entry.name)
+		}
+	}
+
+	a := &accountBudget{firstSeen: now}
+	t.accounts[account] = a
+	return a
+}
+
 // Fail records a failure against an account and reports whether the attempt
 // may still be answered. Disabled trackers always allow.
 func (t *AccountBudgetTracker) Fail(account string) (allowed bool) {
@@ -458,11 +499,7 @@ func (t *AccountBudgetTracker) Fail(account string) (allowed bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	a, ok := t.accounts[account]
-	if !ok || time.Since(a.firstSeen) > t.window {
-		a = &accountBudget{firstSeen: time.Now()}
-		t.accounts[account] = a
-	}
+	a := t.accountBudgetFor(account, time.Now())
 	a.failures++
 	return a.failures < t.threshold
 }
