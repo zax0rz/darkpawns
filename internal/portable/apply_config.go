@@ -46,6 +46,13 @@ func writeApplyReceipt(instance string, receipt ConfigApplyReceipt) error {
 	return writePrivate(filepath.Join(instance, configApplyFile), append(data, '\n'))
 }
 
+// These seams let tests observe candidate startup, shutdown, and verification.
+var (
+	applyConfigStart  = start
+	applyConfigStop   = stopInstance
+	applyConfigVerify = verifyListener
+)
+
 // ReadConfigApplyStatus returns the last transaction receipt, or a zero
 // receipt (state "idle") when no transaction ever ran.
 func ReadConfigApplyStatus(instance string) (ConfigApplyReceipt, error) {
@@ -151,12 +158,10 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 		}
 		// The rollback target is installed; its private copy is spent.
 		discardApplySnapshot(instance)
-		if running {
-			if err := stopInstance(ctx, instance); err != nil {
-				return errors.Join(fmt.Errorf("%s; stopping the failed world: %w", message, err))
-			}
+		if err := applyConfigStop(ctx, instance); err != nil {
+			return errors.Join(fmt.Errorf("%s; stopping the failed world: %w", message, err))
 		}
-		if _, err := start(ctx, bundle, instance); err != nil {
+		if _, err := applyConfigStart(ctx, bundle, instance); err != nil {
 			receipt.State = "rolled-back"
 			receipt.Error = fmt.Sprintf("%s; the previous configuration also failed to start: %v; recover with `darkpawns doctor`", message, err)
 			return writeApplyReceipt(instance, receipt)
@@ -168,11 +173,11 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 	// Stop the world if it is running; a stopped world just starts on the
 	// new configuration.
 	if running {
-		if err := stopInstance(ctx, instance); err != nil {
+		if err := applyConfigStop(ctx, instance); err != nil {
 			return fmt.Errorf("stop the world before applying network changes: %w", err)
 		}
 	}
-	if _, err := start(ctx, bundle, instance); err != nil {
+	if _, err := applyConfigStart(ctx, bundle, instance); err != nil {
 		// HTTP readiness is the floor: if even that failed, some listener
 		// or the server itself refused the configuration.
 		return fail("server", fmt.Sprintf("the world did not come back with the new settings: %v", err))
@@ -187,7 +192,7 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 		return err
 	}
 	for _, target := range listenerTargets(cfg) {
-		if err := verifyListener(ctx, target.Address); err != nil {
+		if err := applyConfigVerify(ctx, target.Address); err != nil {
 			return fail(target.Name, fmt.Sprintf("the %s listener did not answer on %s: %v; the previous settings were restored", target.Name, target.Address, err))
 		}
 	}
