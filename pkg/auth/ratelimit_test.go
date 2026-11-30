@@ -632,19 +632,19 @@ func TestAccountBudgetTrackerPrunesExpiredEntries(t *testing.T) {
 func TestAccountBudgetTrackerEvictsAtCap(t *testing.T) {
 	tracker := NewAccountBudgetTracker(3, time.Hour)
 	now := time.Now()
-	for i := range maxTrackedLoginIPs {
+	for i := range maxTrackedAccountNames {
 		name := fmt.Sprintf("account-%d", i)
 		tracker.accounts[name] = &accountBudget{
 			failures:  1,
-			firstSeen: now.Add(-time.Duration(maxTrackedLoginIPs-i) * time.Nanosecond),
+			firstSeen: now.Add(-time.Duration(maxTrackedAccountNames-i) * time.Nanosecond),
 		}
 	}
 
 	if !tracker.Fail("new-account") {
 		t.Fatal("first failure for a new account was not answered")
 	}
-	if got := len(tracker.accounts); got != maxTrackedLoginIPs {
-		t.Fatalf("tracked account count = %d, want cap %d", got, maxTrackedLoginIPs)
+	if got := len(tracker.accounts); got != maxTrackedAccountNames {
+		t.Fatalf("tracked account count = %d, want cap %d", got, maxTrackedAccountNames)
 	}
 	if _, ok := tracker.accounts["account-0"]; ok {
 		t.Fatal("oldest active account record was retained")
