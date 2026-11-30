@@ -64,8 +64,11 @@ func addUpdate(root *cobra.Command, instance *string, bundle func() (string, err
 			if _, err := fmt.Fprint(cmd.OutOrStdout(), "This stops the world and disconnects players. A private backup is retained.\nIf startup fails, the previous snapshot is restored; attempted state is retained for inspection.\nApply update? [y/N]: "); err != nil {
 				return err
 			}
-			answer, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
-			if err != nil || strings.ToLower(strings.TrimSpace(answer)) != "y" {
+			approved, err := readUpdateApproval(cmd.InOrStdin())
+			if err != nil {
+				return err
+			}
+			if !approved {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Update cancelled. Your world was not stopped.")
 				return err
 			}
@@ -109,6 +112,14 @@ func addUpdate(root *cobra.Command, instance *string, bundle func() (string, err
 	}}
 	serve.Flags().StringVar(&transaction, "transaction", "", "Pending update transaction")
 	root.AddCommand(serve)
+}
+
+func readUpdateApproval(input io.Reader) (bool, error) {
+	answer, err := bufio.NewReader(input).ReadString('\n')
+	if err != nil {
+		return false, fmt.Errorf("read update confirmation: %w", err)
+	}
+	return strings.EqualFold(strings.TrimSpace(answer), "y"), nil
 }
 
 // Dispatch before Cobra resolves commands, so updated help, --version and newly
