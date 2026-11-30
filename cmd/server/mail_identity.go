@@ -15,8 +15,9 @@ import (
 type mailIdentity struct {
 	database db.GameStore
 
-	mu   sync.RWMutex
-	byID map[int]string
+	refreshMu sync.Mutex
+	mu        sync.RWMutex
+	byID      map[int]string
 }
 
 func newMailIdentity(database db.GameStore) (*mailIdentity, error) {
@@ -38,6 +39,12 @@ func newMailIdentity(database db.GameStore) (*mailIdentity, error) {
 // records. It is run at boot and on an ID miss so players created after boot
 // are still resolved without inventing or guessing an ID.
 func (m *mailIdentity) refresh() error {
+	// Serialize the database snapshot and cache replacement with rename
+	// notifications. Otherwise an older snapshot can finish after a rename
+	// observer has installed the new name and overwrite it with the old one.
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
+
 	names, err := m.database.ListPlayerNames()
 	if err != nil {
 		return fmt.Errorf("list persistent player names: %w", err)
@@ -72,6 +79,11 @@ func (m *mailIdentity) remember(record *db.PlayerRecord) error {
 		return fmt.Errorf("invalid persistent identity")
 	}
 
+	// Serialize this cache update with refresh's snapshot replacement so a
+	// newly remembered identity cannot be discarded by an older snapshot.
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if previous, exists := m.byID[record.ID]; exists && previous != record.Name {
@@ -88,6 +100,9 @@ func (m *mailIdentity) PlayerRenamed(oldName, newName string) {
 	if m == nil || m.database == nil || oldName == "" || newName == "" || oldName == newName {
 		return
 	}
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
+
 	record, err := m.database.GetPlayer(newName)
 	if err != nil {
 		slog.Error("mail identity cache could not follow character rename", "old_name", oldName, "new_name", newName, "error", err)
