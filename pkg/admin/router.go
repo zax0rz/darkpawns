@@ -240,7 +240,7 @@ func newRouter(world *game.World, auditLogger *audit.AuditLogger, logBuffer *Log
 	registerLoginOperation(ri.api, loginDatabase, loginAttempts, loginBudget)
 	// Public route: rate-limited exactly like the legacy login, but deliberately
 	// outside the JWT/role middleware used by every authenticated operation.
-	track("/admin/login", wrap(withClientIP(humaMux.ServeHTTP)))
+	track("/admin/login", wrap(withClientIP(limitLoginRequestBody(humaMux.ServeHTTP))))
 	// Logout is public like login: clearing one's own cookie is safe without
 	// a credential, and an expired token must not trap the cookie.
 	registerLogoutOperation(ri.api)

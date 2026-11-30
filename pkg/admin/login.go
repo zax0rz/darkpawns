@@ -1,9 +1,11 @@
 package admin
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -26,6 +28,32 @@ type loginRequest struct {
 type loginResponse struct {
 	PlayerName string `json:"player_name"`
 	Role       string `json:"role"`
+}
+
+const loginMaxBodyBytes = 64 << 10
+
+func writeLoginBodyTooLarge(w http.ResponseWriter) {
+	http.Error(w, `{"error":"request body too large"}`, http.StatusRequestEntityTooLarge)
+}
+
+func limitLoginRequestBody(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		originalBody := r.Body
+		body, err := io.ReadAll(http.MaxBytesReader(w, originalBody, loginMaxBodyBytes))
+		if closeErr := originalBody.Close(); closeErr != nil {
+			slog.Warn("failed to close login request body", "err", closeErr)
+		}
+		if err != nil {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+				writeLoginBodyTooLarge(w)
+				return
+			}
+			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next(w, r)
+	}
 }
 
 // loginPlayerDB is the narrow database surface used by the login handler.
@@ -64,10 +92,10 @@ func handleLogin(database loginPlayerDB, loginAttempts *auth.LoginAttemptTracker
 		// The unauthenticated login body is a name and a password: cap it far
 		// below the general admin limit (VULN-027) so this pre-auth surface
 		// cannot be used for oversized allocation at all.
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, loginMaxBodyBytes)
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-				http.Error(w, `{"error":"request body too large"}`, http.StatusRequestEntityTooLarge)
+				writeLoginBodyTooLarge(w)
 				return
 			}
 			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
