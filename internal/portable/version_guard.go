@@ -2,7 +2,6 @@ package portable
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/zax0rz/darkpawns/internal/releaseauth"
@@ -14,18 +13,12 @@ import (
 // judge direction and must not guess (pre-release and rehearsal builds flow
 // through --archive, and a wrong guess here would strand an operator).
 func compareReleaseVersions(a, b string) (int, error) {
-	nums := func(tag string) ([3]int, error) {
-		var out [3]int
+	nums := func(tag string) ([3]string, error) {
+		var out [3]string
 		if !releaseauth.StableTag.MatchString(tag) {
 			return out, fmt.Errorf("%q is not a stable release tag", tag)
 		}
-		for i, part := range strings.Split(strings.TrimPrefix(tag, "v"), ".") {
-			n, err := strconv.Atoi(part)
-			if err != nil {
-				return out, err
-			}
-			out[i] = n
-		}
+		copy(out[:], strings.Split(strings.TrimPrefix(tag, "v"), "."))
 		return out, nil
 	}
 	an, err := nums(a)
@@ -38,6 +31,10 @@ func compareReleaseVersions(a, b string) (int, error) {
 	}
 	for i := range an {
 		switch {
+		case len(an[i]) < len(bn[i]):
+			return -1, nil
+		case len(an[i]) > len(bn[i]):
+			return 1, nil
 		case an[i] < bn[i]:
 			return -1, nil
 		case an[i] > bn[i]:
