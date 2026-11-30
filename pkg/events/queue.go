@@ -22,8 +22,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/zax0rz/darkpawns/internal/dpclock"
 )
 
 // EventFunc is the callback signature for event handlers.
@@ -72,11 +70,8 @@ type EventQueue struct {
 	mu       sync.Mutex
 	events   eventHeap
 	nextID   atomic.Uint64
-	stopCh   chan struct{}
-	stopOnce sync.Once
 	pulse    int64 // current game pulse, incremented by Process()
 	pulseDur time.Duration
-	started  bool
 }
 
 // NewEventQueue creates a new event queue.
@@ -91,7 +86,6 @@ func NewEventQueue(pulseDuration time.Duration) *EventQueue {
 		pulseDuration = 100 * time.Millisecond // 10 pulses/sec, matching original
 	}
 	return &EventQueue{
-		stopCh:   make(chan struct{}),
 		pulseDur: pulseDuration,
 	}
 }
@@ -235,46 +229,6 @@ func (eq *EventQueue) Pulse() int64 {
 	eq.mu.Lock()
 	defer eq.mu.Unlock()
 	return eq.pulse
-}
-
-// Start begins a background goroutine that calls Process() at each pulse.
-// This is optional; callers can also call Process() manually from their
-// own game loop (as the original C code does from heartbeat()).
-func (eq *EventQueue) Start(ctx context.Context) {
-	if dpclock.Frozen() {
-		return
-	}
-	eq.mu.Lock()
-	if eq.started {
-		eq.mu.Unlock()
-		return
-	}
-	eq.started = true
-	eq.mu.Unlock()
-
-	ticker := time.NewTicker(eq.pulseDur)
-	go func() {
-		for {
-			select {
-			case <-ticker.C:
-				eq.Process(ctx)
-			case <-ctx.Done():
-				ticker.Stop()
-				return
-			case <-eq.stopCh:
-				ticker.Stop()
-				return
-			}
-		}
-	}()
-}
-
-// Stop halts the background goroutine started by Start().
-// Safe to call multiple times; subsequent calls are no-ops.
-func (eq *EventQueue) Stop() {
-	eq.stopOnce.Do(func() {
-		close(eq.stopCh)
-	})
 }
 
 // TimeUntilNext returns the duration until the next event fires.

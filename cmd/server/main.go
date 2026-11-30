@@ -709,11 +709,6 @@ func main() {
 	gameWorld.GetOrInitBoards(*worldDir)
 	gameWorld.Boards.SetWorld(gameWorld)
 
-	// Start event queue (MobProg delayed events, etc.).
-	// Mob AI is driven by the game loop's OnMobileActivity below (PULSE_MOBILE
-	// = 4s), faithful to C's mobile_activity() (DP-1035).
-	gameWorld.StartEventQueue()
-
 	// Notification workers never run on the game loop. No credentials in the
 	// API responses: portal credentials use encrypted storage; environment values
 	// remain a compatibility fallback.

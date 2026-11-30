@@ -396,12 +396,10 @@ func NewWorld(parsed *parser.World) (*World, error) {
 	// Initialize typed event bus
 	w.Events = events.NewInProcessBus()
 
-	// Start event processing loop (MobProg delayed events, etc.).
-	// Source: events.c event_process() — called once per pulse in heartbeat().
-	// Mob AI itself is driven solely by the game loop's OnMobileActivity
-	// (PULSE_MOBILE = 4s), faithful to C's mobile_activity(); there is no
-	// separate AI ticker in C (DP-1035).
-	w.StartEventQueue()
+	// The event queue has one driver: the server heartbeat's OnEventProcess,
+	// as C's heartbeat() calls event_process() once per pulse
+	// (src/comm.c:800-804). Starting a second, real-time driver here made
+	// delayed events fire at half their C delay, off the game loop.
 
 	// PointUpdate is driven only by the server heartbeat, in C order after
 	// weather and affects (src/comm.c:825-830), in live and DP_CLOCK modes.
