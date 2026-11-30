@@ -653,3 +653,40 @@ func TestAccountBudgetTrackerEvictsAtCap(t *testing.T) {
 		t.Fatal("new account record was not added")
 	}
 }
+
+func TestAccountBudgetTrackerConfigurationIsSynchronized(t *testing.T) {
+	tracker := NewAccountBudgetTracker(1, time.Hour)
+	const iterations = 5_000
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	workers.Add(4)
+
+	go func() {
+		defer workers.Done()
+		<-start
+		for i := range iterations {
+			threshold := i % 2
+			tracker.Configure(threshold, time.Hour)
+		}
+	}()
+	for worker := range 3 {
+		go func(worker int) {
+			defer workers.Done()
+			<-start
+			for i := range iterations {
+				account := fmt.Sprintf("account-%d", i%7)
+				switch worker {
+				case 0:
+					tracker.Fail(account)
+				case 1:
+					tracker.RecordSuccess(account)
+				case 2:
+					tracker.Rename(account, "renamed-"+account)
+				}
+			}
+		}(worker)
+	}
+
+	close(start)
+	workers.Wait()
+}
