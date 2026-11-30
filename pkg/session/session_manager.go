@@ -46,6 +46,16 @@ func (m *Manager) Mu() any {
 //   - Removing from the sessions map
 //   - Freeing compression/showstr state (not applicable in Go version)
 func (m *Manager) UnregisterAndClose(playerName string) {
+	m.unregisterAndClose(playerName, false)
+}
+
+// UnregisterAndCloseForExtraction closes a descriptor before the caller queues
+// the character for the next extraction pass, matching do_purge's order.
+func (m *Manager) UnregisterAndCloseForExtraction(playerName string) {
+	m.unregisterAndClose(playerName, true)
+}
+
+func (m *Manager) unregisterAndClose(playerName string, retainWorldBody bool) {
 	m.playerLifecycleMu.Lock()
 	defer m.playerLifecycleMu.Unlock()
 	// Release any entry-name hold with the descriptor, as close_socket does
@@ -90,7 +100,7 @@ func (m *Manager) UnregisterAndClose(playerName string) {
 		m.ipConnMu.Unlock()
 	}
 
-	m.cleanupSession(s, playerName)
+	m.cleanupSession(s, playerName, retainWorldBody)
 
 	// Close the WebSocket connection
 	if s.conn != nil {

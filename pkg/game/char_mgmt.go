@@ -252,6 +252,12 @@ func (w *World) ExtractPendingPlayers() []*Player {
 		if current, ok := w.GetPlayer(p.GetName()); !ok || current != p || p.GetFlags()&extractMask == 0 {
 			continue
 		}
+		// C's extract_char_final cancels GET_ACTION before running follower
+		// cleanup or returning a descriptor to the menu (handler.c:1100-1104).
+		if w.EventQueue != nil {
+			w.EventQueue.CancelBySource(p.ID)
+		}
+		p.ClearAmbushAction()
 		// src/handler.c:1116-1117: master and followers are still room occupants.
 		w.DieFollower(p)
 		w.mu.Lock()
@@ -342,6 +348,12 @@ func (w *World) ExtractPendingPlayers() []*Player {
 		m.mu.Lock()
 		m.Flags &^= 1 << uint(MobFlagExtract)
 		m.mu.Unlock()
+		// C's extract_char_final cancels GET_ACTION immediately after the
+		// pending flag is cleared (handler.c:1100-1104,1231-1234).
+		if w.EventQueue != nil {
+			w.EventQueue.CancelBySource(m.ID)
+		}
+		m.clearAmbushAction()
 		w.DieFollowerMob(m)
 		// src/handler.c:1158-1159: a body hosting a descriptor (do_switch)
 		// returns its rider to the original body before the character is

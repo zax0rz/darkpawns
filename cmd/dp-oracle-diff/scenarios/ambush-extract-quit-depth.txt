@@ -1,0 +1,46 @@
+# depth-case: extract.ambush-pending-quit
+# C's extract_char_final cancels GET_ACTION before returning the descriptor to
+# CON_MENU (src/handler.c:1100-1104,1172-1174). The ambusher quits before the
+# two-violence-pulse callback; the later clock advance must not resolve it.
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 16303 1 8105 80
+
+[setup:oracle]
+Ambushquit
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Ambushquit
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8105
+skillset Ambushquit 'ambush' 100
+
+[probe]
+ambush trainee
+quit
+~dpclock pulse 40

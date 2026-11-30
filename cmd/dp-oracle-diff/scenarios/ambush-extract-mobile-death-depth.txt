@@ -1,0 +1,86 @@
+# depth-case: extract.ambush-pending-mobile-death
+# A switched mobile sets ambush and is killed by a connected implementor
+# before the action is due. C's extraction pass cancels GET_ACTION from the
+# body before freeing it (src/handler.c:1100-1104,1158-1159).
+
+[fixture]
+empty-players
+quiet-mobs
+set-room-flag 8105 4 off
+spawn-mob 69 1 8105 80
+spawn-mob 16303 1 8105 80
+
+[setup:oracle]
+SwitchBattle
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+SwitchBattle
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:observer]
+BattleWatch
+Y
+watchpass
+watchpass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:observer]
+BattleWatch
+y
+watchpass
+watchpass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8105
+teleport BattleWatch 8105
+load obj 4802
+skillset SwitchBattle 'ambush' 0
+set mob clone level 39
+set player BattleWatch hitroll 100
+set player BattleWatch damroll 100
+goto 8162
+restore clone
+set mob clone hit 1
+switch clone
+
+[probe]
+ambush trainee
+send:observer kill clone
+~dpclock pulse 20
+~dpclock pulse 20

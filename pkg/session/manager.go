@@ -1823,7 +1823,7 @@ func (m *Manager) enterWorld(name string, s *Session) error {
 // cleanupSession performs all teardown for a session. Idempotent — safe to call
 // multiple times for the same session. Both Unregister and UnregisterAndClose
 // delegate here to guarantee consistent cleanup ordering.
-func (m *Manager) cleanupSession(s *Session, playerName string) {
+func (m *Manager) cleanupSession(s *Session, playerName string, retainWorldBody bool) {
 	m.untrackDescriptor(s)
 	if s.activePCSwitch() {
 		m.detachPCSwitch(s, false)
@@ -1915,8 +1915,11 @@ func (m *Manager) cleanupSession(s *Session, playerName string) {
 		}
 	}
 
-	// 5. Remove from world
-	m.world.RemovePlayerBody(s.player)
+	// 5. Remove from world after a normal session close. do_purge closes the
+	// descriptor first, then queues extract_char for the next heartbeat.
+	if !retainWorldBody {
+		m.world.RemovePlayerBody(s.player)
+	}
 
 	// 6. Close send channel (guarded + sync.Once makes this idempotent)
 	s.CloseSend()
@@ -2038,7 +2041,7 @@ func (m *Manager) unregisterSession(s *Session, key string) {
 	}
 	m.mu.Unlock()
 	if ok && current == s {
-		m.cleanupSession(s, key)
+		m.cleanupSession(s, key, false)
 		return
 	}
 	if s.cancelFunc != nil {
@@ -2073,7 +2076,7 @@ func (m *Manager) unregister(playerName string) {
 	m.mu.Unlock()
 
 	if ok {
-		m.cleanupSession(s, playerName)
+		m.cleanupSession(s, playerName, false)
 	}
 }
 
@@ -2111,7 +2114,7 @@ func (m *Manager) closeDuplicateSessions(quitting *Session) {
 		if !ok || current != duplicate.session {
 			continue
 		}
-		m.cleanupSession(duplicate.session, duplicate.name)
+		m.cleanupSession(duplicate.session, duplicate.name, false)
 		duplicate.session.Close()
 	}
 }

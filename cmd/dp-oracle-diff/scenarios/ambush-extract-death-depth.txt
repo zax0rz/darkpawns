@@ -1,0 +1,75 @@
+# depth-case: extract.ambush-pending-player-death
+# A player sets the delayed action, then the implementor kills that player
+# before it is due. The next heartbeat extracts the player after event_process
+# (src/comm.c:804-805); extract_char_final cancels the action.
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 16303 1 8105 80
+
+[setup:oracle]
+Chopgod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Chopgod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:peer]
+Ambushvictim
+Y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:peer]
+Ambushvictim
+y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8105
+teleport Ambushvictim 8105
+skillset Ambushvictim 'ambush' 100
+
+[probe]
+send:peer ambush trainee
+kill Ambushvictim
+~dpclock pulse 40

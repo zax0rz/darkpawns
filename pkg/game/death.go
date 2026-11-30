@@ -471,13 +471,11 @@ func (w *World) handleMobDeath(victim combat.Combatant, killer combat.Combatant,
 	// Find the MobInstance
 	w.mu.Lock()
 	var deadMob *MobInstance
-	var deadMobID int
 	var equipmentItems []*ObjectInstance
 	var inventoryItems []*ObjectInstance
-	for id, mob := range w.activeMobs {
+	for _, mob := range w.activeMobs {
 		if mob == victim {
 			deadMob = mob
-			deadMobID = id
 			break
 		}
 	}
@@ -524,13 +522,6 @@ func (w *World) handleMobDeath(victim combat.Combatant, killer combat.Combatant,
 	// (src/handler.c:1147-1151); sweeping them here would end their turns a
 	// heartbeat early and drop those draws.
 	w.stopRawKillBody(deadMob)
-
-	// Cancel all pending events for this mob.
-	// Source: events.c event_cancel() — in original, extract_char would
-	// clean up any pending events tied to the character.
-	if w.EventQueue != nil {
-		w.EventQueue.CancelBySource(deadMobID)
-	}
 
 	// make_corpse: create a container object in the room
 	// Transfer BOTH inventory items AND all equipped slots into the corpse container
