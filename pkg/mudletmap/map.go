@@ -83,10 +83,23 @@ func AreaNames(world World) map[int]string {
 		names[room.Zone] = name
 		count[name]++
 	}
-	for zone, name := range names {
+	zones := make([]int, 0, len(names))
+	for zone := range names {
+		zones = append(zones, zone)
+	}
+	sort.Ints(zones)
+	used := make(map[string]bool, len(names))
+	for _, zone := range zones {
+		name := names[zone]
 		if count[name] > 1 {
-			names[zone] = fmt.Sprintf("%s (zone %d)", name, zone)
+			name = fmt.Sprintf("%s (zone %d)", name, zone)
 		}
+		base := name
+		for suffix := 2; used[name]; suffix++ {
+			name = fmt.Sprintf("%s #%d", base, suffix)
+		}
+		names[zone] = name
+		used[name] = true
 	}
 	return names
 }
