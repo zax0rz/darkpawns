@@ -50,6 +50,11 @@ func NewAuditLogger(filename string) (*AuditLogger, error) {
 	if err != nil {
 		return nil, err
 	}
+	// OpenFile's mode applies only when creating the file. Reapply it so an
+	// existing log follows the same permission setting.
+	if err := file.Chmod(0o600); err != nil {
+		return nil, errors.Join(fmt.Errorf("set audit log mode for %s: %w", clean, err), file.Close())
+	}
 
 	return &AuditLogger{file: file}, nil
 }
