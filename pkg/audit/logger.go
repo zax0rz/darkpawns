@@ -125,16 +125,17 @@ func Init(filename string) error {
 	loggerMu.Lock()
 	defer loggerMu.Unlock()
 
+	logger, err := NewAuditLogger(filename)
+	if err != nil {
+		return err
+	}
+
 	if globalLogger != nil {
 		if err := globalLogger.Close(); err != nil {
 			slog.Warn("audit logger close on re-init failed", "error", err)
 		}
 	}
 
-	logger, err := NewAuditLogger(filename)
-	if err != nil {
-		return err
-	}
 	globalLogger = logger
 	return nil
 }

@@ -58,6 +58,35 @@ func TestAuditInit_RepeatedCalls(t *testing.T) {
 	}
 }
 
+func TestAuditInit_FailedReplacementKeepsCurrentLogger(t *testing.T) {
+	tmpDir := t.TempDir()
+	first := filepath.Join(tmpDir, "audit.log")
+	if err := Init(first); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	t.Cleanup(func() {
+		loggerMu.Lock()
+		if globalLogger != nil {
+			_ = globalLogger.Close()
+			globalLogger = nil
+		}
+		loggerMu.Unlock()
+	})
+
+	if err := Init(filepath.Join(tmpDir, "invalid..log")); err == nil {
+		t.Fatal("Init accepted an invalid replacement path")
+	}
+	LogEvent(AuditEvent{EventType: "test", Action: "after failed replacement", Success: true})
+
+	data, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatalf("read existing audit log: %v", err)
+	}
+	if !bytes.Contains(data, []byte(`"action":"after failed replacement"`)) {
+		t.Fatalf("current logger stopped recording after replacement failure: %s", data)
+	}
+}
+
 func TestAuditInit_ConcurrentLogEvent(t *testing.T) {
 	tmpDir := t.TempDir()
 	first := filepath.Join(tmpDir, "audit1.log")
