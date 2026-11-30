@@ -167,13 +167,8 @@ func (m *Manager) SetOnLive(apply func(*Live)) {
 // ApplyLive pushes the current snapshot into the applier registered by boot.
 func (m *Manager) ApplyLive() {
 	m.mu.Lock()
-	live := liveFrom(m.effective)
-	onLive := m.onLive
-	m.mu.Unlock()
-	m.live.Store(live)
-	if onLive != nil {
-		onLive(cloneLive(live))
-	}
+	defer m.mu.Unlock()
+	m.publishLocked()
 }
 
 func (m *Manager) publishLive() { m.ApplyLive() }
