@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/gofrs/flock"
 )
 
 // ConfigApplyReceipt is the durable transaction record the console polls.
@@ -87,12 +89,22 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 		return err
 	}
 	defer func() { result = errors.Join(result, unlock()) }()
+	configLock := flock.New(filepath.Join(instance, ".network-config.lock"))
+	if err := configLock.Lock(); err != nil {
+		return fmt.Errorf("lock network configuration for apply: %w", err)
+	}
+	defer func() { result = errors.Join(result, configLock.Unlock()) }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := pendingUpdate(instance); err != nil {
 		return err
 	}
-	// Authoritative revision check, under the lifecycle lock: the console's
-	// control server checked too, but a save can land in between. A refusal
-	// leaves the world exactly as it is and says so in the receipt.
+	// Authoritative revision check, under both instance locks: the console's
+	// control server checked too, but a save can land in between. Holding the
+	// network-config lock through the transaction keeps later saves from
+	// changing the configuration being applied. A refusal leaves the world
+	// exactly as it is and says so in the receipt.
 	if cfg, err := Load(instance); err != nil {
 		return err
 	} else if cfg.ConfigRevision != revision {
