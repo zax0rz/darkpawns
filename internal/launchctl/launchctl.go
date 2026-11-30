@@ -52,6 +52,9 @@ func New(address, token string) *Client {
 	if err != nil || host != "127.0.0.1" {
 		return nil
 	}
+	if strings.Trim(port, "0123456789") != "" {
+		return nil
+	}
 	number, err := strconv.Atoi(port)
 	if err != nil || number < 1 || number > 65535 {
 		return nil
