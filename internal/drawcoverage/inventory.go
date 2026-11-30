@@ -4,6 +4,7 @@ import (
 	"debug/dwarf"
 	"debug/elf"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -208,7 +209,7 @@ func loadDWARFLines(dw *dwarf.Data) ([]lineEntry, error) {
 		var le dwarf.LineEntry
 		for {
 			err := lr.Next(&le)
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				break
 			}
 			if err != nil {

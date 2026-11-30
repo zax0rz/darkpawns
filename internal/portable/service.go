@@ -112,7 +112,7 @@ func queryStartupTaskActionWithRetry(name string) (windowsTaskActionRecord, erro
 			"error", firstErr.Error())
 		data, err = runWindowsTaskQuery(budgetCtx, name)
 		if err != nil {
-			return windowsTaskActionRecord{}, fmt.Errorf("query owned startup task after two attempts (first: %v; second: %w)", firstErr, err)
+			return windowsTaskActionRecord{}, fmt.Errorf("query owned startup task after two attempts (first: %w; second: %w)", firstErr, err)
 		}
 		slog.Warn("startup task query succeeded on the retry; the first attempt failed",
 			"task", name,

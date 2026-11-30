@@ -220,7 +220,7 @@ func waitReadyWithRetry(ctx context.Context, instance string) (RuntimeStatus, er
 			"first_error", firstErr.Error())
 		return status, nil
 	}
-	return status, fmt.Errorf("background start did not become ready after two attempts (first: %v; second: %w); inspect %s",
+	return status, fmt.Errorf("background start did not become ready after two attempts (first: %w; second: %w); inspect %s",
 		firstErr, waitErr, filepath.Join(instance, "lib", "logs", "launcher.log"))
 }
 

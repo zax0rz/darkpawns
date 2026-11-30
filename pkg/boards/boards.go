@@ -396,7 +396,7 @@ func (bs *BoardSystem) RenameAuthorWithPrepare(oldName, newName string, prepare 
 	if err := bs.persistRenamedBoards(orderedBoards); err != nil {
 		bs.applyBoardAuthorChanges(changes, false)
 		if rollbackErr := bs.persistRenamedBoards(orderedBoards); rollbackErr != nil {
-			return nil, fmt.Errorf("save renamed board author: %v; rollback: %w", err, rollbackErr)
+			return nil, fmt.Errorf("save renamed board author: %w; rollback: %w", err, rollbackErr)
 		}
 		return nil, fmt.Errorf("save renamed board author: %w", err)
 	}

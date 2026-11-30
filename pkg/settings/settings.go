@@ -264,7 +264,7 @@ func Validate(c Config, secretSet map[string]bool) error {
 	}
 	var contactErr error
 	if err := validateContact(c.Contact, secretSet[SecretContactSMTP], secretSet[SecretContactTurnstile]); err != nil {
-		if _, ok := err.(*ContactIncompleteError); !ok {
+		if _, ok := errors.AsType[*ContactIncompleteError](err); !ok {
 			return err
 		}
 		contactErr = err

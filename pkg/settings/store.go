@@ -443,7 +443,7 @@ func (m *Manager) commit(revision int64, changed []string, warnIncomplete bool, 
 	}
 	validateErr := m.validateLocked(next)
 	if validateErr != nil {
-		if _, incomplete := validateErr.(*ContactIncompleteError); !incomplete {
+		if _, ok := errors.AsType[*ContactIncompleteError](validateErr); !ok {
 			return SaveResult{}, validateErr
 		}
 	}
@@ -478,7 +478,7 @@ func (m *Manager) validateLocked(cfg Config) error {
 	if err == nil {
 		return nil
 	}
-	if _, ok := err.(*ContactIncompleteError); ok {
+	if _, ok := errors.AsType[*ContactIncompleteError](err); ok {
 		return err
 	}
 	return err
@@ -658,7 +658,7 @@ func (m *Manager) RestoreValidate(raw []byte) (RestorePreview, error) {
 	candidate.StaffPush = bundle.StaffPush
 	candidate.Contact = bundle.Contact
 	if err := m.validateLocked(candidate); err != nil {
-		if _, ok := err.(*ContactIncompleteError); !ok {
+		if _, ok := errors.AsType[*ContactIncompleteError](err); !ok {
 			return preview, err
 		}
 		preview.Warning = err.Error()
@@ -1029,7 +1029,7 @@ func (m *Manager) migrateFromEnvironment() (Config, []string, error) {
 	}
 	cfg.Revision = 1
 	if err := Validate(cfg, sealedSet(cfg)); err != nil {
-		if _, ok := err.(*ContactIncompleteError); !ok {
+		if _, ok := errors.AsType[*ContactIncompleteError](err); !ok {
 			// A bad exported value must not wedge the boot; drop the whole
 			// group to defaults and note it. The operator still has the env.
 			notes = append(notes, "imported settings invalid ("+err.Error()+"); review in the console")

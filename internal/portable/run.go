@@ -261,7 +261,7 @@ func publisherVerifyForLaunch(bundle string, names ...string) error {
 			"first_error", first.Error())
 		return nil
 	}
-	return fmt.Errorf("publisher verification failed after retry (first: %v; second: %w)", first, err)
+	return fmt.Errorf("publisher verification failed after retry (first: %w; second: %w)", first, err)
 }
 
 // transientOpenError reports whether err is a failure to open a file that a
