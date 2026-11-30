@@ -191,8 +191,8 @@ func TestDelayMinimum(t *testing.T) {
 	}
 }
 
-// TestMultipleEventsSamePulse verifies correct ordering when multiple
-// events are scheduled for the same pulse.
+// TestMultipleEventsSamePulse verifies C's newest-first ordering for equal
+// pulse keys (src/queue.c:68-88).
 func TestMultipleEventsSamePulse(t *testing.T) {
 	eq := NewEventQueue(10 * time.Millisecond)
 	ctx := context.Background()
@@ -221,10 +221,39 @@ func TestMultipleEventsSamePulse(t *testing.T) {
 	}
 
 	mu.Lock()
-	if len(order) != 2 {
-		t.Fatalf("expected 2 events fired, got %d", len(order))
+	defer mu.Unlock()
+	if len(order) != 2 || order[0] != "B" || order[1] != "A" {
+		t.Fatalf("same-pulse event order = %v, want [B A] (newest first)", order)
 	}
-	mu.Unlock()
+}
+
+func TestReenqueueGetsNewestEqualPulseOrder(t *testing.T) {
+	eq := NewEventQueue(10 * time.Millisecond)
+	ctx := context.Background()
+	var order []string
+
+	var firstFired bool
+	first := func(_ context.Context, _, _, _, _ int, _ string, _ int) int64 {
+		order = append(order, "A")
+		if !firstFired {
+			firstFired = true
+			return 1
+		}
+		return 0
+	}
+	second := func(_ context.Context, _, _, _, _ int, _ string, _ int) int64 {
+		order = append(order, "B")
+		return 0
+	}
+
+	eq.Create(1, 100, 0, 0, 0, "rescheduled", 1, first)
+	eq.Create(2, 101, 0, 0, 0, "existing", 1, second)
+	eq.Process(ctx)
+	eq.Process(ctx)
+
+	if len(order) != 3 || order[0] != "A" || order[1] != "A" || order[2] != "B" {
+		t.Fatalf("event order after re-enqueue = %v, want [A A B]", order)
+	}
 }
 
 // TestFreeAll verifies that FreeAll clears all events.
