@@ -375,9 +375,15 @@ func (t *LoginAttemptTracker) FailAndCheck(ip string) (allowed bool) {
 		a = &loginAttempts{}
 		t.attempts[ip] = a
 	}
-	if a.failures >= t.threshold && t.lockout > time.Since(a.lastFailAt) {
-		a.lastFailAt = time.Now()
-		return false
+	if a.failures >= t.threshold {
+		if t.lockout > time.Since(a.lastFailAt) {
+			a.lastFailAt = time.Now()
+			return false
+		}
+		// The old threshold has expired. Start a fresh record before counting
+		// this failure, matching IsLocked's expired-entry behavior.
+		a = &loginAttempts{}
+		t.attempts[ip] = a
 	}
 	a.failures++
 	a.lastFailAt = time.Now()
