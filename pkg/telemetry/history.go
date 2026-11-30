@@ -127,6 +127,10 @@ func (h *History) Snapshot() Snapshot {
 	s := h.state
 	s.Points = append([]Point{}, s.Points...)
 	s.Activity = append([]Activity{}, s.Activity...)
+	if s.Release.UpdatedAt != nil {
+		updatedAt := *s.Release.UpdatedAt
+		s.Release.UpdatedAt = &updatedAt
+	}
 	return s
 }
 
