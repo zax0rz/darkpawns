@@ -182,6 +182,7 @@ func (m *Manager) loadActivePenalties() {
 
 	// NOW() has no SQLite equivalent, so the deadline is computed in Go and
 	// bound; PostgreSQL takes the parameter just as happily.
+	//nolint:sqlclosecheck // closed by errlog.Close in the deferred call below
 	rows, err := m.query(`
 		SELECT player_name, penalty_type, issued_at, expires_at, reason, issued_by
 		FROM player_penalties
@@ -224,6 +225,7 @@ func (m *Manager) loadWordFilters() {
 		return
 	}
 
+	//nolint:sqlclosecheck // closed by errlog.Close in the deferred call below
 	rows, err := m.query(`
 		SELECT id, pattern, is_regex, action, created_by, created_at
 		FROM word_filters
@@ -520,6 +522,7 @@ func (m *Manager) ListReports() ([]AbuseReport, error) {
 		return nil, nil
 	}
 
+	//nolint:sqlclosecheck // closed by errlog.Close in the deferred call below
 	rows, err := m.query(`
 		SELECT id, reporter, target, report_type, description, room_vnum, timestamp, status, reviewed_by, reviewed_at, resolution
 		FROM abuse_reports

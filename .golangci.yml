@@ -8,6 +8,8 @@ linters:
     - staticcheck
     - unused
     - gocritic
+    - nilerr
+    - sqlclosecheck
 
   settings:
     errcheck:
@@ -41,6 +43,16 @@ linters:
         linters:
           - staticcheck
         text: "nil pointer dereference|pointer can be nil"
+      # nilerr and sqlclosecheck cover non-game production code only; the
+      # player-facing runtime packages and tests are out of scope.
+      - path: ^pkg/(game|combat|command|spells|events|session)/
+        linters:
+          - nilerr
+          - sqlclosecheck
+      - path: _test\.go
+        linters:
+          - nilerr
+          - sqlclosecheck
       # Third-party / generated directories
       - path: admin-ui/
         linters:
