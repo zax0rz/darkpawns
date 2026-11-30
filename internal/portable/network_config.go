@@ -15,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"github.com/gofrs/flock"
 )
 
 // ErrConfigConflict is a stale-revision refusal, mirroring the game settings
@@ -249,11 +251,16 @@ func ReadNetworkConfig(instance string) (NetworkConfig, error) {
 // file when it starts, so later saves cannot replace what a rollback
 // restores. The live world is untouched: instance.json is read
 // at start, so the change becomes real on the next restart.
-func SaveNetworkConfig(instance string, proposal NetworkProposal) (SaveNetworkResult, error) {
+func SaveNetworkConfig(instance string, proposal NetworkProposal) (result SaveNetworkResult, resultErr error) {
 	instance, err := canonicalInstance(instance)
 	if err != nil {
 		return SaveNetworkResult{}, err
 	}
+	lock := flock.New(filepath.Join(instance, ".network-config.lock"))
+	if err := lock.Lock(); err != nil {
+		return SaveNetworkResult{}, fmt.Errorf("lock network configuration: %w", err)
+	}
+	defer func() { resultErr = errors.Join(resultErr, lock.Unlock()) }()
 	cfg, err := Load(instance)
 	if err != nil {
 		return SaveNetworkResult{}, err
