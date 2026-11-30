@@ -1,0 +1,108 @@
+# depth-case: ambush.same-pulse-newest-first
+# Both actors schedule ambushes while DP_CLOCK is frozen, so their events share
+# the same absolute pulse. C queue_enq inserts equal keys at the head
+# (src/queue.c:68-88); the second ambush therefore resolves first.
+# The witness captures the order of both attacks when the pulse is released.
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 16303 1 8105 80
+
+[setup:oracle]
+Ambushfirst
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Ambushfirst
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:peer]
+Ambushnewest
+Y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:peer]
+Ambushnewest
+y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:witness]
+Ambushwitness
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:witness]
+Ambushwitness
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8105
+teleport Ambushnewest 8105
+teleport Ambushwitness 8105
+skillset Ambushfirst 'ambush' 100
+skillset Ambushnewest 'ambush' 100
+set mob trainee maxhit 50000
+set mob trainee hit 50000
+
+[probe]
+ambush trainee
+send:peer ambush trainee
+~dpclock pulse 40

@@ -43,14 +43,22 @@ type Event struct {
 	When      int64  // absolute pulse number when event fires
 	Func      EventFunc
 	Cancelled bool
+	sequence  uint64 // queue insertion order; ties fire newest first like src/queue.c
 }
 
-// eventHeap implements heap.Interface for priority queue ordering by When.
+// eventHeap implements heap.Interface for priority queue ordering by When,
+// then newest insertion first for equal pulses. C's queue_enq inserts equal
+// keys at the front of their bucket (src/queue.c:68-88).
 type eventHeap []*Event
 
-func (h eventHeap) Len() int           { return len(h) }
-func (h eventHeap) Less(i, j int) bool { return h[i].When < h[j].When }
-func (h eventHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h eventHeap) Len() int { return len(h) }
+func (h eventHeap) Less(i, j int) bool {
+	if h[i].When != h[j].When {
+		return h[i].When < h[j].When
+	}
+	return h[i].sequence > h[j].sequence
+}
+func (h eventHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
 
 func (h *eventHeap) Push(x any) {
 	*h = append(*h, x.(*Event))
@@ -70,7 +78,8 @@ type EventQueue struct {
 	mu       sync.Mutex
 	events   eventHeap
 	nextID   atomic.Uint64
-	pulse    int64 // current game pulse, incremented by Process()
+	sequence uint64 // incremented while locked for every queue insertion
+	pulse    int64  // current game pulse, incremented by Process()
 	pulseDur time.Duration
 }
 
@@ -118,8 +127,16 @@ func (eq *EventQueue) Create(delay int64, source, target, obj, argument int, tri
 		Func:      fn,
 	}
 
-	heap.Push(&eq.events, evt)
+	eq.enqueueLocked(evt)
 	return id
+}
+
+// enqueueLocked gives each queue insertion a fresh sequence. Re-enqueued
+// events are newer queue entries too, matching queue_enq's equal-key order.
+func (eq *EventQueue) enqueueLocked(evt *Event) {
+	eq.sequence++
+	evt.sequence = eq.sequence
+	heap.Push(&eq.events, evt)
 }
 
 // Cancel removes an event from the queue.
@@ -203,7 +220,7 @@ func (eq *EventQueue) Process(ctx context.Context) int {
 		if newDelay > 0 {
 			eq.mu.Lock()
 			evt.When = eq.pulse + newDelay
-			heap.Push(&eq.events, evt)
+			eq.enqueueLocked(evt)
 			eq.mu.Unlock()
 		}
 		processed++
