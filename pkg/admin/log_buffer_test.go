@@ -1,6 +1,9 @@
 package admin
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -131,5 +134,22 @@ func TestLogBuffer_SlogHandlerIntegration(t *testing.T) {
 	entries := lb.GetRecent(1)
 	if len(entries) != 0 {
 		t.Errorf("buffer should start empty")
+	}
+}
+
+func TestLogBufferSlogHandlerIncludesContextAttrsAndGroups(t *testing.T) {
+	lb := NewLogBuffer(10)
+	var base bytes.Buffer
+	logger := slog.New(NewSlogHandler(slog.NewTextHandler(&base, nil), lb))
+	logger.With("request_id", "abc").WithGroup("request").With("player", "Ada").InfoContext(context.Background(), "joined", "zone", 42)
+
+	entries := lb.GetRecent(1)
+	if len(entries) != 1 {
+		t.Fatalf("entries = %d, want 1", len(entries))
+	}
+	for _, want := range []string{"request_id=abc", "request.player=Ada", "request.zone=42"} {
+		if !strings.Contains(entries[0], want) {
+			t.Errorf("buffer entry %q missing %q", entries[0], want)
+		}
 	}
 }
