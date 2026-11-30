@@ -255,7 +255,7 @@ type (
 	}
 )
 
-func registerWorldCompletion(api huma.API, world *game.World, auditLogger *audit.AuditLogger) {
+func registerWorldCompletion(api huma.API, world *game.World, auditLogger *audit.AuditLogger, kicker sessionKicker) {
 	huma.Register(api, huma.Operation{OperationID: "get-zone", Method: http.MethodGet, Path: "/admin/zones/{number}", Summary: "Get one zone"},
 		func(ctx context.Context, in *zoneNumberInput) (*zoneOutput, error) {
 			n, err := strconv.Atoi(in.Number)
@@ -318,11 +318,16 @@ func registerWorldCompletion(api huma.API, world *game.World, auditLogger *audit
 			return out, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "kick-player", Method: http.MethodPost, Path: "/admin/players/{name}/kick", Summary: "Disconnect one online player"},
-		func(ctx context.Context, in *playerInput) (*struct{}, error) {
-			if _, ok := world.GetPlayer(in.Name); !ok {
-				return nil, apidoc.NewPlainError(http.StatusNotFound, `{"error":"player not found"}`)
+		func(ctx context.Context, in *playerInput) (*statusOutput, error) {
+			rec := runLegacy(ctx, handlePlayerDetail(world, auditLogger, kicker), http.MethodPost, "/admin/players/"+in.Name+"/kick", nil)
+			if rec.Code != http.StatusOK {
+				return nil, recorderError(rec)
 			}
-			return nil, &jsonResponseError{status: http.StatusNotImplemented, body: map[string]string{"error": "kick not yet implemented"}}
+			out := &statusOutput{}
+			if err := json.Unmarshal(rec.Body.Bytes(), &out.Body); err != nil {
+				return nil, err
+			}
+			return out, nil
 		})
 
 	type shopInput struct {

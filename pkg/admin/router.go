@@ -259,7 +259,11 @@ func newRouter(world *game.World, auditLogger *audit.AuditLogger, logBuffer *Log
 	registerRooms(ri.api, world)
 	registerWorldSearch(ri.api, world)
 	registerMetrics(ri.api, world)
-	registerWorldCompletion(ri.api, world, auditLogger)
+	var kicker sessionKicker
+	if ks, ok := liveSessions.(sessionKicker); ok {
+		kicker = ks
+	}
+	registerWorldCompletion(ri.api, world, auditLogger, kicker)
 	var olcState OLCReadStateProvider
 	if provider, ok := liveSessions.(OLCReadStateProvider); ok {
 		olcState = provider
@@ -271,10 +275,6 @@ func newRouter(world *game.World, auditLogger *audit.AuditLogger, logBuffer *Log
 	var olcPresence OLCPresenceProvider
 	if provider, ok := liveSessions.(OLCPresenceProvider); ok {
 		olcPresence = provider
-	}
-	var kicker sessionKicker
-	if ks, ok := liveSessions.(sessionKicker); ok {
-		kicker = ks
 	}
 	registerOLC(ri.api, world, database, olcState, olcWrites, olcPresence, auditLogger, olc.NewDraftStore())
 	registerFileEdit(ri.api, world, database, auditLogger)
