@@ -1302,8 +1302,10 @@ func (w *World) makeCorpse(name string, sex int, inventory []*ObjectInstance, eq
 			if err := w.MoveObjectToContainer(item, corpse); err != nil {
 				slog.Error("failed to move item to corpse",
 					"player", name, "item_vnum", item.VNum, "error", err)
-				//nolint:errcheck // best-effort fallback — item already detached, scatter to floor
-				w.MoveObjectToRoom(item, roomVNum)
+				if fallbackErr := w.MoveObjectToRoom(item, roomVNum); fallbackErr != nil {
+					slog.Error("failed to move item to floor after corpse transfer failure",
+						"player", name, "item_vnum", item.VNum, "room", roomVNum, "error", fallbackErr)
+				}
 			}
 		}
 	}
@@ -1312,8 +1314,10 @@ func (w *World) makeCorpse(name string, sex int, inventory []*ObjectInstance, eq
 			if err := w.MoveObjectToContainer(item, corpse); err != nil {
 				slog.Error("failed to move equipped item to corpse",
 					"player", name, "item_vnum", item.VNum, "error", err)
-				//nolint:errcheck // best-effort fallback
-				w.MoveObjectToRoom(item, roomVNum)
+				if fallbackErr := w.MoveObjectToRoom(item, roomVNum); fallbackErr != nil {
+					slog.Error("failed to move equipped item to floor after corpse transfer failure",
+						"player", name, "item_vnum", item.VNum, "room", roomVNum, "error", fallbackErr)
+				}
 			}
 		}
 	}
@@ -1325,8 +1329,10 @@ func (w *World) makeCorpse(name string, sex int, inventory []*ObjectInstance, eq
 		if err := w.MoveObjectToContainer(moneyObj, corpse); err != nil {
 			slog.Error("failed to move gold to corpse",
 				"player", name, "error", err)
-			//nolint:errcheck // best-effort fallback
-			w.MoveObjectToRoom(moneyObj, roomVNum)
+			if fallbackErr := w.MoveObjectToRoom(moneyObj, roomVNum); fallbackErr != nil {
+				slog.Error("failed to move gold to floor after corpse transfer failure",
+					"player", name, "item_vnum", moneyObj.VNum, "room", roomVNum, "error", fallbackErr)
+			}
 		}
 	}
 
