@@ -126,6 +126,17 @@ func queryStartupTaskActionWithRetry(name string) (windowsTaskActionRecord, erro
 }
 
 func readService(instance string) (serviceRecord, error) {
+	return readServiceWithMissingDefinition(instance, false)
+}
+
+func readServiceForRemoval(instance string) (serviceRecord, error) {
+	// Removal can resume after the owned definition was deleted but daemon-reload
+	// failed. The record still identifies the exact path; a present definition
+	// must continue to pass the same ownership check as normal operations.
+	return readServiceWithMissingDefinition(instance, true)
+}
+
+func readServiceWithMissingDefinition(instance string, allowMissingDefinition bool) (serviceRecord, error) {
 	var record serviceRecord
 	if err := readJSON(filepath.Join(instance, ".service.json"), &record); err != nil {
 		return record, err
@@ -143,18 +154,21 @@ func readService(instance string) (serviceRecord, error) {
 	if want != "" {
 		info, err := os.Lstat(want)
 		if err != nil {
-			return record, err
-		}
-		if !info.Mode().IsRegular() {
-			return record, errors.New("automatic-start definition is not a regular file")
-		}
-		data, err := os.ReadFile(want)
-		if err != nil {
-			return record, err
-		}
-		sum := sha256.Sum256(data)
-		if hex.EncodeToString(sum[:]) != record.SHA256 {
-			return record, errors.New("automatic-start definition was modified externally; restore it before removing it")
+			if !allowMissingDefinition || !errors.Is(err, os.ErrNotExist) {
+				return record, err
+			}
+		} else {
+			if !info.Mode().IsRegular() {
+				return record, errors.New("automatic-start definition is not a regular file")
+			}
+			data, err := os.ReadFile(want)
+			if err != nil {
+				return record, err
+			}
+			sum := sha256.Sum256(data)
+			if hex.EncodeToString(sum[:]) != record.SHA256 {
+				return record, errors.New("automatic-start definition was modified externally; restore it before removing it")
+			}
 		}
 	}
 	if runtime.GOOS == "windows" {
@@ -321,7 +335,7 @@ func RemoveService(ctx context.Context, instance string) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, unlock()) }()
-	record, err := readService(instance)
+	record, err := readServiceForRemoval(instance)
 	if err != nil {
 		return err
 	}
@@ -353,7 +367,10 @@ func RemoveService(ctx context.Context, instance string) (result error) {
 		}
 	}
 	if record.Path != "" {
-		if err := os.Remove(record.Path); err != nil {
+		if err := verifyServiceDefinition(record, true); err != nil {
+			return err
+		}
+		if err := os.Remove(record.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
@@ -363,6 +380,28 @@ func RemoveService(ctx context.Context, instance string) (result error) {
 		}
 	}
 	return os.Remove(filepath.Join(instance, ".service.json"))
+}
+
+func verifyServiceDefinition(record serviceRecord, allowMissing bool) error {
+	info, err := os.Lstat(record.Path)
+	if err != nil {
+		if allowMissing && errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("automatic-start definition is not a regular file")
+	}
+	data, err := os.ReadFile(record.Path)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
+	if hex.EncodeToString(sum[:]) != record.SHA256 {
+		return errors.New("automatic-start definition was modified externally; restore it before removing it")
+	}
+	return nil
 }
 
 func xmlText(value string) string {
