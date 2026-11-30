@@ -511,7 +511,7 @@ func setShopTemper(path string, shopVNum, temper int) error {
 		return fmt.Errorf("fault-shop-temper: shop %d: temper line %q is not an integer", shopVNum, lines[i])
 	}
 	lines[i] = strconv.Itoa(temper)
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600); err != nil { // #nosec G304,G306 -- same disposable-tree path, fixed content
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600); err != nil { // #nosec G304,G306,G703 -- faultPaths validates the target and keeps writes inside disposable harness trees; content is a bounded parsed temper.
 		return fmt.Errorf("fault-shop-temper: write %s: %w", path, err)
 	}
 	return nil

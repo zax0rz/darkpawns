@@ -108,9 +108,9 @@ func ExtractInventory(oracleBin string) (*Inventory, error) {
 		if data[i] != 0xe8 {
 			continue
 		}
-		rel := int64(int32(binary.LittleEndian.Uint32(data[i+1 : i+5])))
+		rel := int64(int32(binary.LittleEndian.Uint32(data[i+1 : i+5]))) // #nosec G115 -- x86-64 E8 encodes a signed 32-bit rel32 displacement; sign extension decodes it.
 		callVaddr := base + uint64(i)
-		dest := uint64(int64(callVaddr+5) + rel)
+		dest := uint64(int64(callVaddr+5) + rel) // #nosec G115 -- verified local x86-64 ELF VA plus signed rel32; convert the result back to a virtual address.
 		prim, ok := targetByAddr[dest]
 		if !ok {
 			continue

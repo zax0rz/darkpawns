@@ -393,7 +393,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 				return err
 			}
 			if entry.IsDir() {
-				_ = os.Chmod(path, 0o750)
+				_ = os.Chmod(path, 0o750) // #nosec G122 -- tmp is a private os.MkdirTemp root used only by this harness before cleanup.
 			}
 			return nil
 		})
@@ -1366,7 +1366,7 @@ func applyOracleHouseControlFixtures(oracleData string, fixtures []oraclediff.Ho
 		binary.LittleEndian.PutUint32(record[8:], exitNum)
 		binary.LittleEndian.PutUint32(record[24:], 0) // HOUSE_PRIVATE
 		binary.LittleEndian.PutUint64(record[32:], owner)
-		binary.LittleEndian.PutUint32(record[40:], uint32(len(fixture.Guests)))
+		binary.LittleEndian.PutUint32(record[40:], uint32(len(fixture.Guests))) // #nosec G115 -- guest count is capped at 50 above; wire field is uint32.
 		for i, guestID := range fixture.Guests {
 			guest, err := houseFixtureUint64("guest ID", guestID)
 			if err != nil || guest == 0 {
@@ -1590,43 +1590,43 @@ func decodeShippedPlayerRecord(rec []byte) (*db.PlayerRecord, int64, error) {
 	sex := cSexToGo(rec[offSex])
 	class := int(rec[offClass])
 	level := int(rec[offLevel])
-	hometown := int(int16(binary.LittleEndian.Uint16(rec[offHometown : offHometown+2])))
-	birth := int64(binary.LittleEndian.Uint64(rec[offBirth : offBirth+8]))
-	played := int64(int32(binary.LittleEndian.Uint32(rec[offPlayed : offPlayed+4])))
+	hometown := int(int16(binary.LittleEndian.Uint16(rec[offHometown : offHometown+2]))) // #nosec G115 -- src/structs.h char_file_u.hometown is C sh_int.
+	birth := int64(binary.LittleEndian.Uint64(rec[offBirth : offBirth+8]))               // #nosec G115 -- src/structs.h char_file_u.birth is signed C time_t.
+	played := int64(int32(binary.LittleEndian.Uint32(rec[offPlayed : offPlayed+4])))     // #nosec G115 -- src/structs.h char_file_u.played is C int.
 	weight := int(rec[offWeight])
 	height := int(rec[offHeight])
 	cPwd := readCString(rec[offPwd : offPwd+lenPwd])
-	alignment := int(int32(binary.LittleEndian.Uint32(rec[offAlignment : offAlignment+4])))
+	alignment := int(int32(binary.LittleEndian.Uint32(rec[offAlignment : offAlignment+4]))) // #nosec G115 -- src/structs.h char_special_data_saved.alignment is C int.
 	rawID := binary.LittleEndian.Uint64(rec[offIDNum : offIDNum+8])
 	if rawID > math.MaxInt64 {
 		return nil, 0, fmt.Errorf("idnum %d overflows int64", rawID)
 	}
-	idnum := int64(rawID)
+	idnum := int64(rawID) // #nosec G115 -- src/structs.h char_special_data_saved.idnum is C long; the max check above rejects overflow.
 
-	wimpLevel := int(int32(binary.LittleEndian.Uint32(rec[offWimpLevel : offWimpLevel+4])))
+	wimpLevel := int(int32(binary.LittleEndian.Uint32(rec[offWimpLevel : offWimpLevel+4]))) // #nosec G115 -- src/structs.h player_special_data_saved.wimp_level is C int.
 	freezeLevel := int(rec[offFreezeLevel])
-	invisLevel := int(int16(binary.LittleEndian.Uint16(rec[offInvisLevel : offInvisLevel+2])))
-	loadRoom := int(int16(binary.LittleEndian.Uint16(rec[offLoadRoom : offLoadRoom+2])))
+	invisLevel := int(int16(binary.LittleEndian.Uint16(rec[offInvisLevel : offInvisLevel+2]))) // #nosec G115 -- src/structs.h player_special_data_saved.invis_level is C sh_int.
+	loadRoom := int(int16(binary.LittleEndian.Uint16(rec[offLoadRoom : offLoadRoom+2])))       // #nosec G115 -- src/structs.h player_special_data_saved.load_room is C sh_int.
 	pref0 := binary.LittleEndian.Uint32(rec[offPref : offPref+4])
 	badPws := int(rec[offBadPws])
-	condDrunk := int(int8(rec[offConditions]))
-	condFull := int(int8(rec[offConditions+1]))
-	condThirst := int(int8(rec[offConditions+2]))
-	race := int(int32(binary.LittleEndian.Uint32(rec[offRace : offRace+4])))
+	condDrunk := int(int8(rec[offConditions]))                               // #nosec G115 -- src/structs.h player_special_data_saved.conditions uses C sbyte.
+	condFull := int(int8(rec[offConditions+1]))                              // #nosec G115 -- src/structs.h player_special_data_saved.conditions uses C sbyte.
+	condThirst := int(int8(rec[offConditions+2]))                            // #nosec G115 -- src/structs.h player_special_data_saved.conditions uses C sbyte.
+	race := int(int32(binary.LittleEndian.Uint32(rec[offRace : offRace+4]))) // #nosec G115 -- src/structs.h player_special_data_saved.race is C int.
 	origCon := int(rec[offOrigCon])
 	clanRank := int(rec[offClanRank])
-	spellsToLearn := int(int32(binary.LittleEndian.Uint32(rec[offSpellsToLearn : offSpellsToLearn+4])))
-	olcZone := int(int32(binary.LittleEndian.Uint32(rec[offOlcZone : offOlcZone+4])))
-	clan := int(int32(binary.LittleEndian.Uint32(rec[offClan : offClan+4])))
+	spellsToLearn := int(int32(binary.LittleEndian.Uint32(rec[offSpellsToLearn : offSpellsToLearn+4]))) // #nosec G115 -- src/structs.h player_special_data_saved.spells_to_learn is C int.
+	olcZone := int(int32(binary.LittleEndian.Uint32(rec[offOlcZone : offOlcZone+4])))                   // #nosec G115 -- src/structs.h player_special_data_saved.olc_zone is C int.
+	clan := int(int32(binary.LittleEndian.Uint32(rec[offClan : offClan+4])))                            // #nosec G115 -- src/structs.h player_special_data_saved.clan is C int.
 
 	stats := game.CharStats{
-		Str:    int(int8(rec[offAbilities])),
-		StrAdd: int(int8(rec[offAbilities+1])),
-		Int:    int(int8(rec[offAbilities+2])),
-		Wis:    int(int8(rec[offAbilities+3])),
-		Dex:    int(int8(rec[offAbilities+4])),
-		Con:    int(int8(rec[offAbilities+5])),
-		Cha:    int(int8(rec[offAbilities+6])),
+		Str:    int(int8(rec[offAbilities])),   // #nosec G115 -- src/structs.h char_ability_data.str is C sbyte.
+		StrAdd: int(int8(rec[offAbilities+1])), // #nosec G115 -- src/structs.h char_ability_data.str_add is C sbyte.
+		Int:    int(int8(rec[offAbilities+2])), // #nosec G115 -- src/structs.h char_ability_data.intel is C sbyte.
+		Wis:    int(int8(rec[offAbilities+3])), // #nosec G115 -- src/structs.h char_ability_data.wis is C sbyte.
+		Dex:    int(int8(rec[offAbilities+4])), // #nosec G115 -- src/structs.h char_ability_data.dex is C sbyte.
+		Con:    int(int8(rec[offAbilities+5])), // #nosec G115 -- src/structs.h char_ability_data.con is C sbyte.
+		Cha:    int(int8(rec[offAbilities+6])), // #nosec G115 -- src/structs.h char_ability_data.cha is C sbyte.
 	}
 
 	p := game.RestoreCharacterWithStats(int(idnum), name, class, race, stats)
@@ -1637,18 +1637,18 @@ func decodeShippedPlayerRecord(rec []byte) (*db.PlayerRecord, int64, error) {
 	if p.Inventory != nil {
 		p.Inventory.SetCapacity(p.GetStr(), p.GetStrAdd(), p.GetDex(), p.GetLevel())
 	}
-	p.SetExp(int(int32(binary.LittleEndian.Uint32(rec[offExp : offExp+4]))))
-	p.Mana = int(int16(binary.LittleEndian.Uint16(rec[offMana : offMana+2])))
-	p.MaxMana = int(int16(binary.LittleEndian.Uint16(rec[offMaxMana : offMaxMana+2])))
-	p.Health = int(int16(binary.LittleEndian.Uint16(rec[offHit : offHit+2])))
-	p.MaxHealth = int(int16(binary.LittleEndian.Uint16(rec[offMaxHit : offMaxHit+2])))
-	p.Move = int(int16(binary.LittleEndian.Uint16(rec[offMove : offMove+2])))
-	p.MaxMove = int(int16(binary.LittleEndian.Uint16(rec[offMaxMove : offMaxMove+2])))
-	p.AC = int(int16(binary.LittleEndian.Uint16(rec[offArmor : offArmor+2])))
-	p.Gold = int(int32(binary.LittleEndian.Uint32(rec[offGold : offGold+4])))
-	p.BankGold = int(int32(binary.LittleEndian.Uint32(rec[offBankGold : offBankGold+4])))
-	p.Hitroll = int(int8(rec[offHitroll]))
-	p.Damroll = int(int8(rec[offDamroll]))
+	p.SetExp(int(int32(binary.LittleEndian.Uint32(rec[offExp : offExp+4]))))              // #nosec G115 -- src/structs.h char_point_data.exp is C int.
+	p.Mana = int(int16(binary.LittleEndian.Uint16(rec[offMana : offMana+2])))             // #nosec G115 -- src/structs.h char_point_data.mana is C sh_int.
+	p.MaxMana = int(int16(binary.LittleEndian.Uint16(rec[offMaxMana : offMaxMana+2])))    // #nosec G115 -- src/structs.h char_point_data.max_mana is C sh_int.
+	p.Health = int(int16(binary.LittleEndian.Uint16(rec[offHit : offHit+2])))             // #nosec G115 -- src/structs.h char_point_data.hit is C sh_int.
+	p.MaxHealth = int(int16(binary.LittleEndian.Uint16(rec[offMaxHit : offMaxHit+2])))    // #nosec G115 -- src/structs.h char_point_data.max_hit is C sh_int.
+	p.Move = int(int16(binary.LittleEndian.Uint16(rec[offMove : offMove+2])))             // #nosec G115 -- src/structs.h char_point_data.move is C sh_int.
+	p.MaxMove = int(int16(binary.LittleEndian.Uint16(rec[offMaxMove : offMaxMove+2])))    // #nosec G115 -- src/structs.h char_point_data.max_move is C sh_int.
+	p.AC = int(int16(binary.LittleEndian.Uint16(rec[offArmor : offArmor+2])))             // #nosec G115 -- src/structs.h char_point_data.armor is C sh_int.
+	p.Gold = int(int32(binary.LittleEndian.Uint32(rec[offGold : offGold+4])))             // #nosec G115 -- src/structs.h char_point_data.gold is C int.
+	p.BankGold = int(int32(binary.LittleEndian.Uint32(rec[offBankGold : offBankGold+4]))) // #nosec G115 -- src/structs.h char_point_data.bank_gold is C int.
+	p.Hitroll = int(int8(rec[offHitroll]))                                                // #nosec G115 -- src/structs.h char_point_data.hitroll is C sbyte.
+	p.Damroll = int(int8(rec[offDamroll]))                                                // #nosec G115 -- src/structs.h char_point_data.damroll is C sbyte.
 	p.Alignment = alignment
 	p.Hometown = hometown
 	p.Height = height
@@ -1695,7 +1695,7 @@ func decodeShippedPlayerRecord(rec []byte) (*db.PlayerRecord, int64, error) {
 	}
 	p.SetRoom(room)
 
-	lastLogon := int64(binary.LittleEndian.Uint64(rec[offLastLogon : offLastLogon+8]))
+	lastLogon := int64(binary.LittleEndian.Uint64(rec[offLastLogon : offLastLogon+8])) // #nosec G115 -- src/structs.h char_file_u.last_logon is signed C time_t.
 	p.LastLogon = lastLogon
 	host := readCString(rec[offHost : offHost+lenHost])
 
