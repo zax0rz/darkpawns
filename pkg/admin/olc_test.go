@@ -28,6 +28,19 @@ type fakeOLCWriteStateProvider struct {
 	presence []bool
 }
 
+type afterClaimOLCWriteStateProvider struct {
+	*fakeOLCWriteStateProvider
+	afterClaim func(olc.Kind, int)
+}
+
+func (f *afterClaimOLCWriteStateProvider) ClaimOLC(kind olc.Kind, number int, owner olc.Owner, ttl time.Duration) (olc.Owner, bool) {
+	holder, claimed := f.fakeOLCWriteStateProvider.ClaimOLC(kind, number, owner, ttl)
+	if claimed && f.afterClaim != nil {
+		f.afterClaim(kind, number)
+	}
+	return holder, claimed
+}
+
 func newFakeOLCWriteStateProvider() *fakeOLCWriteStateProvider {
 	return &fakeOLCWriteStateProvider{
 		registry: olc.NewRegistry(),
@@ -335,6 +348,77 @@ func TestOLCNewEntityDraftsUseFaithfulDefaults(t *testing.T) {
 			commit := doOLCJSONRequest(t, handler, http.MethodPost, path+"/draft/commit", nil)
 			if commit.Code != http.StatusOK {
 				t.Fatalf("commit status = %d; body: %s", commit.Code, commit.Body.String())
+			}
+		})
+	}
+}
+
+func TestOLCDraftOpenClaimsBeforeSnapshot(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		path string
+		kind olc.Kind
+		vnum int
+	}{
+		{name: "room", path: "/admin/olc/room/1001", kind: olc.KindRoom, vnum: 1001},
+		{name: "mob", path: "/admin/olc/mob/2001", kind: olc.KindMob, vnum: 2001},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			world := newOLCTestWorld(t)
+			state := &afterClaimOLCWriteStateProvider{fakeOLCWriteStateProvider: newFakeOLCWriteStateProvider()}
+			state.afterClaim = func(kind olc.Kind, number int) {
+				if kind != test.kind || number != test.vnum {
+					t.Fatalf("claimed %s %d; want %s %d", kind, number, test.kind, test.vnum)
+				}
+				switch kind {
+				case olc.KindRoom:
+					room, ok := world.SnapshotRoom(number)
+					if !ok {
+						t.Fatal("room missing at claim")
+					}
+					room.Name = "changed after claim"
+					if !world.CommitEditedRoom(room) {
+						t.Fatal("room mutation at claim failed")
+					}
+				case olc.KindMob:
+					mob, ok := world.SnapshotMob(number)
+					if !ok {
+						t.Fatal("mob missing at claim")
+					}
+					mob.Level = 30
+					if !world.CommitEditedMob(mob) {
+						t.Fatal("mob mutation at claim failed")
+					}
+				}
+			}
+			setJWTSecret(t)
+			t.Setenv("ADMIN_STORE_PATH", filepath.Join(t.TempDir(), "admin-store.json"))
+			database := newOLCTestDatabase(t, 31, 1)
+			defer func() { _ = database.Close() }()
+			handler, err := NewRouter(world, nil, NewLogBuffer(10), database, state)
+			if err != nil {
+				t.Fatalf("NewRouter: %v", err)
+			}
+			opened := doOLCJSONRequest(t, handler, http.MethodPost, test.path, nil)
+			if opened.Code != http.StatusOK {
+				t.Fatalf("open status = %d; body: %s", opened.Code, opened.Body.String())
+			}
+			if test.kind == olc.KindRoom {
+				var body roomDraftBody
+				if err := json.Unmarshal(opened.Body.Bytes(), &body); err != nil {
+					t.Fatalf("decode room draft: %v", err)
+				}
+				if body.Room.Name != "changed after claim" {
+					t.Fatalf("room snapshot name = %q; want post-claim room", body.Room.Name)
+				}
+				return
+			}
+			var body entityDraftBody
+			if err := json.Unmarshal(opened.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode entity draft: %v", err)
+			}
+			if body.Mob == nil || body.Mob.Level != 30 {
+				t.Fatalf("mob snapshot level = %+v; want post-claim level 30", body.Mob)
 			}
 		})
 	}
