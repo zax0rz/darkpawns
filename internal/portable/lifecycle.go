@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -273,13 +274,81 @@ func logReadinessFailure(instance, reason string, status RuntimeStatus, waitErr 
 // instance's launcher log, the file Start's own errors point at.
 func tailLauncherLog(instance string) (string, error) {
 	path := filepath.Join(instance, "lib", "logs", "launcher.log")
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	if len(lines) > readinessDiagnosticLines {
-		lines = lines[len(lines)-readinessDiagnosticLines:]
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if readinessDiagnosticLines <= 0 {
+		return "", nil
+	}
+
+	const chunkSize = 32 << 10
+	chunk := make([]byte, chunkSize)
+	var data, carry []byte
+	lines := make([]string, 0, readinessDiagnosticLines)
+	trimmingTrailingNewlines := true
+	startedWithNewline := false
+	for offset := info.Size(); offset > 0 && len(lines) < readinessDiagnosticLines; {
+		start := offset - chunkSize
+		if start < 0 {
+			start = 0
+		}
+		readLen := int(offset - start)
+		n, readErr := file.ReadAt(chunk[:readLen], start)
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return "", readErr
+		}
+		if n != readLen {
+			return "", io.ErrUnexpectedEOF
+		}
+		offset = start
+		if offset == 0 {
+			startedWithNewline = n > 0 && chunk[0] == '\n'
+		}
+		data = append(data[:0], chunk[:n]...)
+		data = append(data, carry...)
+		carry = carry[:0]
+		cursor := len(data)
+		if trimmingTrailingNewlines {
+			for cursor > 0 && data[cursor-1] == '\n' {
+				cursor--
+			}
+			if cursor > 0 {
+				trimmingTrailingNewlines = false
+			}
+		}
+		for cursor > 0 && len(lines) < readinessDiagnosticLines {
+			newline := cursor - 1
+			for newline >= 0 && data[newline] != '\n' {
+				newline--
+			}
+			if newline < 0 {
+				break
+			}
+			lines = append(lines, string(data[newline+1:cursor]))
+			cursor = newline
+		}
+		if len(lines) == readinessDiagnosticLines {
+			break
+		}
+		if cursor > 0 {
+			if offset == 0 {
+				lines = append(lines, string(data[:cursor]))
+				break
+			}
+			carry = append(carry, data[:cursor]...)
+		}
+	}
+	if startedWithNewline && len(lines) < readinessDiagnosticLines {
+		lines = append(lines, "")
+	}
+	for left, right := 0, len(lines)-1; left < right; left, right = left+1, right-1 {
+		lines[left], lines[right] = lines[right], lines[left]
 	}
 	return strings.Join(lines, "\n"), nil
 }

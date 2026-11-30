@@ -5,10 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -171,5 +173,82 @@ func TestWaitReadyWithRetryFailsAfterBothAttempts(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "launcher.log") {
 		t.Fatalf("error = %v, want the launcher.log pointer", err)
+	}
+}
+
+func TestTailLauncherLogReadsBoundedTail(t *testing.T) {
+	instance := t.TempDir()
+	path := filepath.Join(instance, "lib", "logs", "launcher.log")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const prefixSize = 32 << 20
+	if err := os.Truncate(path, prefixSize); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tail strings.Builder
+	tail.WriteByte('\n') // Terminate the sparse prefix as one invalid log line.
+	lines := make([]string, 40)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("record-%02d-%s", i, strings.Repeat("x", 1800))
+		tail.WriteString(lines[i])
+		tail.WriteByte('\n')
+	}
+	if _, err := file.WriteString(tail.String()); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join(lines[len(lines)-readinessDiagnosticLines:], "\n")
+
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got, err := tailLauncherLog(instance)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("tailLauncherLog returned %d bytes, want last %d lines totaling %d bytes", len(got), readinessDiagnosticLines, len(want))
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 16<<20 {
+		t.Fatalf("tailLauncherLog allocated %d bytes for the tail of a %d-byte log", allocated, prefixSize+int64(tail.Len()))
+	}
+}
+
+func TestTailLauncherLogPreservesTrimmedSplitSemantics(t *testing.T) {
+	for _, input := range []string{"", "\n", "first\nsecond", "\nfirst\n\nlast\n"} {
+		t.Run(fmt.Sprintf("input-%d-bytes", len(input)), func(t *testing.T) {
+			instance := t.TempDir()
+			path := filepath.Join(instance, "lib", "logs", "launcher.log")
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimRight(input, "\n"), "\n")
+			if len(lines) > readinessDiagnosticLines {
+				lines = lines[len(lines)-readinessDiagnosticLines:]
+			}
+			want := strings.Join(lines, "\n")
+			got, err := tailLauncherLog(instance)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Fatalf("tailLauncherLog = %q, want %q", got, want)
+			}
+		})
 	}
 }
