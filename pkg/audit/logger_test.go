@@ -31,6 +31,27 @@ func TestAuditLogger_CloseReturnsError(t *testing.T) {
 	}
 }
 
+func TestAuditLogger_CloseClosesAfterSyncFailure(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("create pipe: %v", err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+
+	if err := writer.Sync(); err == nil {
+		t.Skip("this platform can sync a pipe")
+	}
+
+	logger := &AuditLogger{file: writer}
+	if err := logger.Close(); err == nil {
+		t.Fatal("Close should return the sync error")
+	}
+	if _, err := writer.Stat(); err == nil {
+		t.Fatal("Close left the file descriptor open after Sync failed")
+	}
+}
+
 func TestAuditInit_RepeatedCalls(t *testing.T) {
 	tmpDir := t.TempDir()
 	first := filepath.Join(tmpDir, "audit1.log")
