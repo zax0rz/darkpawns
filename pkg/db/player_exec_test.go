@@ -1,6 +1,7 @@
 package db
 
 import (
+	"path/filepath"
 	"testing"
 )
 
@@ -39,9 +40,8 @@ func TestDeletePlayerExecutes(t *testing.T) {
 // TestSavePlayerExecutes verifies that SavePlayer runs the full update
 // statement without error.
 func TestSavePlayerExecutes(t *testing.T) {
-	db := newFakeDB(t, false)
+	db := openGameStore(t, "sqlite://"+filepath.Join(t.TempDir(), "game.db"))
 	p := &PlayerRecord{
-		ID:        42,
 		Name:      "alice",
 		RoomVNum:  1001,
 		Level:     5,
@@ -68,8 +68,29 @@ func TestSavePlayerExecutes(t *testing.T) {
 		Inventory: []byte("[]"),
 		Equipment: []byte("{}"),
 	}
+	if err := db.CreatePlayer(p); err != nil {
+		t.Fatalf("CreatePlayer error: %v", err)
+	}
 	if err := db.SavePlayer(p); err != nil {
 		t.Fatalf("SavePlayer error: %v", err)
+	}
+}
+
+func TestSavePlayerReturnsErrorWhenNoRowUpdated(t *testing.T) {
+	store := openGameStore(t, "sqlite://"+filepath.Join(t.TempDir(), "game.db"))
+	record := &PlayerRecord{
+		Name:      "Removed",
+		Inventory: []byte("[]"),
+		Equipment: []byte("[]"),
+	}
+	if err := store.CreatePlayer(record); err != nil {
+		t.Fatalf("CreatePlayer: %v", err)
+	}
+	if _, err := store.Exec(`DELETE FROM players WHERE id = ?`, record.ID); err != nil {
+		t.Fatalf("delete fixture player: %v", err)
+	}
+	if err := store.SavePlayer(record); err == nil {
+		t.Fatal("SavePlayer returned nil after updating no player rows")
 	}
 }
 

@@ -592,8 +592,18 @@ func playerUpdate(p *PlayerRecord) (string, []any) {
 
 func (db *DB) SavePlayer(p *PlayerRecord) error {
 	query, args := playerUpdate(p)
-	_, err := db.exec(query, args...)
-	return err
+	result, err := db.exec(query, args...)
+	if err != nil {
+		return err
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("save player %q: read affected row count: %w", p.Name, err)
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("save player %q: no row was updated", p.Name)
+	}
+	return nil
 }
 
 // ErrPlayerRecordChanged prevents an offline editor from overwriting a save
