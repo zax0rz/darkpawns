@@ -532,6 +532,31 @@ func TestFailAndCheckBoundsConcurrentOvershoot(t *testing.T) {
 	}
 }
 
+func TestFailAndCheckExpiredLockoutStartsFreshThreshold(t *testing.T) {
+	tracker := NewLoginAttemptTracker(LoginAttemptConfig{Threshold: 2, Lockout: time.Minute})
+	t.Cleanup(tracker.Stop)
+	const ip = "10.0.0.10"
+	first := tracker.FailAndCheck(ip)
+	second := tracker.FailAndCheck(ip)
+	third := tracker.FailAndCheck(ip)
+	if !first || !second || third {
+		t.Fatal("initial failures did not lock the IP at the threshold")
+	}
+
+	tracker.mu.Lock()
+	tracker.attempts[ip].lastFailAt = time.Now().Add(-2 * time.Minute)
+	tracker.mu.Unlock()
+	if !tracker.FailAndCheck(ip) {
+		t.Fatal("first failure after expiry was not answered")
+	}
+	if !tracker.FailAndCheck(ip) {
+		t.Fatal("second failure after expiry should start a fresh threshold")
+	}
+	if tracker.FailAndCheck(ip) {
+		t.Fatal("third failure after expiry should lock the IP again")
+	}
+}
+
 // L2-004: the opt-in account budget spans source IPs; disabled by default.
 func TestAccountBudgetTracker(t *testing.T) {
 	disabled := NewAccountBudgetTracker(0, 0)
