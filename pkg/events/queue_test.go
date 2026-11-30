@@ -8,19 +8,6 @@ import (
 	"time"
 )
 
-func TestEventQueueStartFreezesWhenDPClockIsSet(t *testing.T) {
-	t.Setenv("DP_CLOCK", "1")
-	eq := NewEventQueue(time.Millisecond)
-
-	eq.Start(context.Background())
-	time.Sleep(20 * time.Millisecond)
-	eq.Stop()
-
-	if got := eq.Pulse(); got != 0 {
-		t.Fatalf("event pulse advanced under DP_CLOCK: %d", got)
-	}
-}
-
 // TestCreateAndProcess verifies basic event creation and processing.
 // Based on event_create() and event_process() in src/events.c.
 func TestCreateAndProcess(t *testing.T) {
@@ -240,30 +227,6 @@ func TestFreeAll(t *testing.T) {
 	}
 }
 
-// TestStartStop verifies the background goroutine starts and stops.
-func TestStartStop(t *testing.T) {
-	eq := NewEventQueue(50 * time.Millisecond)
-	ctx, cancel := context.WithCancel(context.Background())
-
-	var fired atomic.Int64
-	fn := func(_ context.Context, source, target, obj, arg int, trigger string, et int) int64 {
-		fired.Add(1)
-		return 0
-	}
-
-	eq.Create(2, 100, 0, 0, 0, "bg", 1, fn)
-	eq.Start(ctx)
-
-	// Wait for event to fire in background
-	time.Sleep(300 * time.Millisecond)
-
-	if fired.Load() != 1 {
-		t.Fatalf("expected background event to fire, got %d", fired.Load())
-	}
-
-	cancel()
-}
-
 // TestTimeUntilNext verifies TimeUntilNext returns correct duration.
 func TestTimeUntilNext(t *testing.T) {
 	eq := NewEventQueue(100 * time.Millisecond)
@@ -355,14 +318,28 @@ func TestPulseIncrement(t *testing.T) {
 	}
 }
 
-// TestCreateRaceWithBackgroundProcess exercises concurrent Create calls while
-// the background processor is ticking.
-func TestCreateRaceWithBackgroundProcess(t *testing.T) {
+// TestCreateRaceWithProcess exercises concurrent Create calls while another
+// goroutine drives Process, as session goroutines schedule events while the
+// heartbeat processes them.
+func TestCreateRaceWithProcess(t *testing.T) {
 	eq := NewEventQueue(10 * time.Millisecond)
 	ctx := t.Context()
 
 	fn := func(_ context.Context, source, target, obj, arg int, trigger string, et int) int64 { return 0 }
-	eq.Start(ctx)
+
+	done := make(chan struct{})
+	processed := make(chan struct{})
+	go func() {
+		defer close(processed)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				eq.Process(ctx)
+			}
+		}
+	}()
 
 	var wg sync.WaitGroup
 	for i := range 20 {
@@ -376,21 +353,6 @@ func TestCreateRaceWithBackgroundProcess(t *testing.T) {
 	}
 
 	wg.Wait()
-	time.Sleep(200 * time.Millisecond)
-}
-
-// TestStopMultipleCalls verifies that calling Stop() more than once
-// does not panic (regression test for double-close of stopCh).
-func TestStopMultipleCalls(t *testing.T) {
-	eq := NewEventQueue(10 * time.Millisecond)
-	eq.Start(context.Background())
-
-	// First call should close stopCh and stop the goroutine.
-	eq.Stop()
-
-	// Second call must be a no-op (no panic).
-	eq.Stop()
-
-	// A third call for good measure.
-	eq.Stop()
+	close(done)
+	<-processed
 }

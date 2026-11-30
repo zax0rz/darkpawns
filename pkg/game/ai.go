@@ -1,7 +1,6 @@
 package game
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 
@@ -312,19 +311,4 @@ func mobWanderMovementCost(from, to *parser.Room) (int, bool) {
 		return 0, false
 	}
 	return (movementLoss[from.Sector] + movementLoss[to.Sector]) >> 1, true
-}
-
-// StartEventQueue starts the event processing loop used by MobProg delayed
-// events and other scheduled callbacks. The loop runs at 10 pulses per second
-// (100ms), matching the original C code: OPT_USEC = 100000, PASSES_PER_SEC = 10.
-// Source: comm.c game_loop() — heartbeat(++pulse) calls event_process().
-//
-// Mob AI is NOT driven here. It is driven solely by the game loop's
-// OnMobileActivity callback (PULSE_MOBILE = 4s) → World.MobileActivity(),
-// faithful to C's mobile_activity() called from heartbeat() (DP-1035).
-func (w *World) StartEventQueue() {
-	if w.EventQueue != nil {
-		ctx := context.Background()
-		w.EventQueue.Start(ctx)
-	}
 }

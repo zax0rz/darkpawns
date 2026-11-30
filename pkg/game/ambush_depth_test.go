@@ -12,9 +12,6 @@ import (
 func newAmbushDepthWorld(t *testing.T) (*World, *Player, *MobInstance) {
 	t.Helper()
 	w, ch := newCombatTestWorld(t)
-	// Drive the queue manually so the test pins exact game-pulse timing rather
-	// than racing the real-time queue goroutine.
-	w.EventQueue.Stop()
 	ch.SetSkill(SkillAmbush, 100)
 	target := spawnTargetMob(t, w)
 	return w, ch, target
