@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -46,11 +47,13 @@ func writeApplyReceipt(instance string, receipt ConfigApplyReceipt) error {
 	return writePrivate(filepath.Join(instance, configApplyFile), append(data, '\n'))
 }
 
-// These seams let tests observe candidate startup, shutdown, and verification.
+// These seams let transaction tests observe startup, shutdown, verification,
+// and receipt writes.
 var (
-	applyConfigStart  = start
-	applyConfigStop   = stopInstance
-	applyConfigVerify = verifyListener
+	applyConfigReceiptWriter = writeApplyReceipt
+	applyConfigStart         = start
+	applyConfigStop          = stopInstance
+	applyConfigVerify        = verifyListener
 )
 
 // ReadConfigApplyStatus returns the last transaction receipt, or a zero
@@ -97,7 +100,7 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 		return err
 	} else if cfg.ConfigRevision != revision {
 		receipt := ConfigApplyReceipt{State: "refused", StartedAt: time.Now().UTC().Format(time.RFC3339), Error: applyRefusedMessage}
-		if err := writeApplyReceipt(instance, receipt); err != nil {
+		if err := applyConfigReceiptWriter(instance, receipt); err != nil {
 			return err
 		}
 		return ErrConfigConflict
@@ -124,50 +127,57 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 	}
 	running := status.State == "running"
 	receipt := ConfigApplyReceipt{State: "applying", StartedAt: time.Now().UTC().Format(time.RFC3339), WasRunning: running}
-	if err := writeApplyReceipt(instance, receipt); err != nil {
+	if err := applyConfigReceiptWriter(instance, receipt); err != nil {
 		return err
 	}
 	fail := func(listener, message string) error {
 		receipt.State = "rolling-back"
 		receipt.FailedListener = listener
 		receipt.Error = message
-		if err := writeApplyReceipt(instance, receipt); err != nil {
-			return err
+		var receiptErr error
+		writeRollbackReceipt := func() {
+			if err := applyConfigReceiptWriter(instance, receipt); err != nil {
+				slog.Error("failed to write network apply rollback receipt", "instance", instance, "state", receipt.State, "error", err)
+				receiptErr = errors.Join(receiptErr, err)
+			}
 		}
+		writeRollbackReceipt()
 		// A save that landed mid-transaction is about to be replaced by the
 		// rollback; the receipt must say so instead of discarding it silently.
 		if current, err := Load(instance); err == nil && current.ConfigRevision > revision {
 			message = fmt.Sprintf("%s; a newer saved change (revision %d) was replaced by this rollback", message, current.ConfigRevision)
 			receipt.Error = message
-			if err := writeApplyReceipt(instance, receipt); err != nil {
-				return err
-			}
+			writeRollbackReceipt()
 		}
 		restored, restoreErr := restoreApplyRollback(instance)
 		if restoreErr != nil {
 			receipt.State = "rolled-back"
 			receipt.Error = fmt.Sprintf("%s; restoring the previous configuration failed: %v (the snapshot is retained at %s)", message, restoreErr, applyRollbackFile)
-			return writeApplyReceipt(instance, receipt)
+			writeRollbackReceipt()
+			return errors.Join(receiptErr, restoreErr)
 		}
 		if !restored {
 			// Nothing was ever proposed: there is no previous
 			// configuration to fall back to, so report and stop.
 			receipt.State = "rolled-back"
 			receipt.Error = fmt.Sprintf("%s; no previous configuration snapshot exists to restore", message)
-			return writeApplyReceipt(instance, receipt)
+			writeRollbackReceipt()
+			return receiptErr
 		}
 		// The rollback target is installed; its private copy is spent.
 		discardApplySnapshot(instance)
 		if err := applyConfigStop(ctx, instance); err != nil {
-			return errors.Join(fmt.Errorf("%s; stopping the failed world: %w", message, err))
+			return errors.Join(receiptErr, fmt.Errorf("%s; stopping the failed world: %w", message, err))
 		}
 		if _, err := applyConfigStart(ctx, bundle, instance); err != nil {
 			receipt.State = "rolled-back"
 			receipt.Error = fmt.Sprintf("%s; the previous configuration also failed to start: %v; recover with `darkpawns doctor`", message, err)
-			return writeApplyReceipt(instance, receipt)
+			writeRollbackReceipt()
+			return errors.Join(receiptErr, fmt.Errorf("%s; the previous configuration also failed to start: %w", message, err))
 		}
 		receipt.State = "rolled-back"
-		return writeApplyReceipt(instance, receipt)
+		writeRollbackReceipt()
+		return receiptErr
 	}
 
 	// Stop the world if it is running; a stopped world just starts on the
@@ -184,7 +194,7 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 	}
 
 	receipt.State = "verifying"
-	if err := writeApplyReceipt(instance, receipt); err != nil {
+	if err := applyConfigReceiptWriter(instance, receipt); err != nil {
 		return err
 	}
 	cfg, err := Load(instance)
@@ -198,7 +208,7 @@ func ApplyNetworkConfig(ctx context.Context, instance string, revision int64) (r
 	}
 	receipt.State = "committed"
 	receipt.Error = ""
-	if err := writeApplyReceipt(instance, receipt); err != nil {
+	if err := applyConfigReceiptWriter(instance, receipt); err != nil {
 		return err
 	}
 	discardApplySnapshot(instance)
