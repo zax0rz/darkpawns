@@ -177,6 +177,37 @@ func TestUpdateStatusClearsStagingMarkerOnTerminalPhase(t *testing.T) {
 	}
 }
 
+func TestUpdateSpawnFailureClearsStagingMarker(t *testing.T) {
+	instance := t.TempDir()
+	logPath := filepath.Join(instance, "lib", "logs", "launcher.log")
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
+		t.Fatalf("create logs directory: %v", err)
+	}
+	if err := os.Mkdir(logPath, 0o700); err != nil {
+		t.Fatalf("block launcher log path: %v", err)
+	}
+
+	handlers := controlAdminHandlers(instance, "release", func() RuntimeStatus { return RuntimeStatus{State: "running"} })
+	response := httptest.NewRecorder()
+	handlers["/update"](response, httptest.NewRequest(http.MethodPost, "/update", nil))
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("update request returned HTTP %d, want 500", response.Code)
+	}
+	if _, err := os.Stat(markerPath(instance)); !os.IsNotExist(err) {
+		t.Fatalf("staging marker remains after spawn failure: %v", err)
+	}
+
+	statusResponse := httptest.NewRecorder()
+	handlers["/update-status"](statusResponse, httptest.NewRequest(http.MethodGet, "/update-status", nil))
+	var status UpdateStatus
+	if err := json.Unmarshal(statusResponse.Body.Bytes(), &status); err != nil {
+		t.Fatalf("decode update status: %v", err)
+	}
+	if status.State != "idle" {
+		t.Fatalf("update status = %q after failed spawn, want idle", status.State)
+	}
+}
+
 func TestUpdateCheckIsReadOnlyAndReportsDrift(t *testing.T) {
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
