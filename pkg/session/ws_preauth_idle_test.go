@@ -3,12 +3,36 @@ package session
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+func TestPreAuthIdleTimeoutRejectsOverflowingEnvValue(t *testing.T) {
+	const childFlag = "DP_TEST_LOGIN_IDLE_TIMEOUT_CHILD"
+	if os.Getenv(childFlag) == "1" {
+		if got := preAuthIdleTimeout(); got != 120*time.Second {
+			t.Fatalf("LOGIN_IDLE_TIMEOUT overflow = %v, want default 2m", got)
+		}
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestPreAuthIdleTimeoutRejectsOverflowingEnvValue$")
+	for _, value := range os.Environ() {
+		name, _, _ := strings.Cut(value, "=")
+		if name != "LOGIN_IDLE_TIMEOUT" && name != childFlag {
+			cmd.Env = append(cmd.Env, value)
+		}
+	}
+	cmd.Env = append(cmd.Env, "LOGIN_IDLE_TIMEOUT=9223372037", childFlag+"=1")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("child rejected overflowing LOGIN_IDLE_TIMEOUT: %v\n%s", err, output)
+	}
+}
 
 func setPreAuthIdleTimeout(t *testing.T, d time.Duration) {
 	t.Helper()

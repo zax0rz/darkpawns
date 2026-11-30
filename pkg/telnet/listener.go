@@ -63,6 +63,16 @@ var (
 
 func loginIdleTimeout() time.Duration { return time.Duration(loginIdleNanos.Load()) }
 
+const maxLoginIdleTimeoutSeconds = int64((1<<63 - 1) / int64(time.Second))
+
+func parseLoginIdleTimeout(value string) (time.Duration, bool) {
+	seconds, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || seconds < 1 || seconds > maxLoginIdleTimeoutSeconds {
+		return 0, false
+	}
+	return time.Duration(seconds) * time.Second, true
+}
+
 // ApplyLimits replaces the live connection limits. Values below 1 (and a
 // non-positive idle timeout) are refused; the caller validates ranges, this
 // guards the hot path against a zero cap that would reject everyone.
@@ -100,11 +110,11 @@ func init() {
 	// A connection parked at the banner used to idle indefinitely. Tunable via
 	// LOGIN_IDLE_TIMEOUT (seconds). Invalid values keep the default.
 	if v := os.Getenv("LOGIN_IDLE_TIMEOUT"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
+		idle, ok := parseLoginIdleTimeout(v)
+		if !ok {
 			slog.Warn("LOGIN_IDLE_TIMEOUT invalid, using default", "value", v, "default", loginIdleTimeout())
 		} else {
-			loginIdleNanos.Store(int64(time.Duration(n) * time.Second))
+			loginIdleNanos.Store(int64(idle))
 		}
 	}
 }

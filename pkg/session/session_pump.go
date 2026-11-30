@@ -34,12 +34,22 @@ func preAuthIdleTimeout() time.Duration {
 	return time.Duration(preAuthIdleTimeoutNanos.Load())
 }
 
+const maxPreAuthIdleTimeoutSeconds = int64((1<<63 - 1) / int64(time.Second))
+
+func parsePreAuthIdleTimeout(value string) (time.Duration, bool) {
+	seconds, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || seconds < 1 || seconds > maxPreAuthIdleTimeoutSeconds {
+		return 0, false
+	}
+	return time.Duration(seconds) * time.Second, true
+}
+
 func init() {
 	preAuthIdleTimeoutNanos.Store(int64(120 * time.Second))
 	authReadDeadlineNanos.Store(int64(defaultAuthReadDeadline))
 	if v := os.Getenv("LOGIN_IDLE_TIMEOUT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			preAuthIdleTimeoutNanos.Store(int64(time.Duration(n) * time.Second))
+		if idle, ok := parsePreAuthIdleTimeout(v); ok {
+			preAuthIdleTimeoutNanos.Store(int64(idle))
 		} else {
 			slog.Warn("LOGIN_IDLE_TIMEOUT invalid, using default", "value", v, "default", preAuthIdleTimeout().String())
 		}
