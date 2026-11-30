@@ -1,6 +1,7 @@
 package portable
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/hex"
@@ -112,7 +113,7 @@ func publishMudlet(bundle string, c Config) (result error) {
 	return syncUpdateDirectory(c.MudletDirectory)
 }
 
-func preflightHosting(c Config) error {
+func preflightHosting(ctx context.Context, c Config) error {
 	if c.TelnetTLSPort != 0 {
 		if _, err := tls.LoadX509KeyPair(c.ServerEnv["TELNET_TLS_CERT_FILE"], c.ServerEnv["TELNET_TLS_KEY_FILE"]); err != nil {
 			return fmt.Errorf("hosted telnet TLS certificate: %w", err)
@@ -126,7 +127,8 @@ func preflightHosting(c Config) error {
 		if port == 0 {
 			continue
 		}
-		listener, err := net.Listen("tcp", net.JoinHostPort(endpoint.bind, strconv.Itoa(port)))
+		var listenConfig net.ListenConfig
+		listener, err := listenConfig.Listen(ctx, "tcp", net.JoinHostPort(endpoint.bind, strconv.Itoa(port)))
 		if err != nil {
 			return fmt.Errorf("hosted listener port %d is unavailable: %w", port, err)
 		}

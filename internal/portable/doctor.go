@@ -89,7 +89,8 @@ func Doctor(ctx context.Context, bundle, instance string) []Check {
 	status, err := Status(ctx, instance)
 	add("Launcher", err, status.State, "Inspect lib/logs/launcher.log; do not delete a held lock or kill a PID from an old file.")
 	if err == nil && status.State == "stopped" {
-		listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", cfg.HTTPPort))
+		var listenConfig net.ListenConfig
+		listener, err := listenConfig.Listen(ctx, "tcp4", fmt.Sprintf("127.0.0.1:%d", cfg.HTTPPort))
 		if err == nil {
 			err = listener.Close()
 		}
@@ -119,7 +120,7 @@ func Doctor(ctx context.Context, bundle, instance string) []Check {
 	} else {
 		add("SQLite", checkDatabase(ctx, database), "Integrity check passed (read-only)", "Keep the original files and restore a consistent backup; doctor performs no repairs.")
 	}
-	installed, err := ServiceInstalled(instance)
+	installed, err := ServiceInstalled(ctx, instance)
 	detail := "Not installed; configure sign-in startup with " + OperatorCommand(instance, "service", "install")
 	if installed {
 		detail = "Registered for your account"

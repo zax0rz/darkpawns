@@ -17,7 +17,7 @@ import (
 func startControl(t *testing.T, instance string) (ScopedCapability, controlRecord) {
 	t.Helper()
 	_, cancel := context.WithCancel(context.Background())
-	_, closeControl, scoped, err := serveControl(instance, "release", 4350, cancel)
+	_, closeControl, scoped, err := serveControl(context.Background(), instance, "release", 4350, cancel)
 	if err != nil {
 		t.Fatal(err)
 	}

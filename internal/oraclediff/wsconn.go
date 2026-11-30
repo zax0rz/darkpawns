@@ -42,14 +42,14 @@ type WSConn struct {
 
 // NewWSConn starts driverPath under node against wsURL, loading the client at
 // clientPath.
-func NewWSConn(node, driverPath, clientPath, wsURL string) (*WSConn, error) {
+func NewWSConn(ctx context.Context, node, driverPath, clientPath, wsURL string) (*WSConn, error) {
 	c := &WSConn{
 		changed: make(chan struct{}, 1),
 		done:    make(chan struct{}),
 		chrome:  clientChrome(wsURL),
 	}
 	// #nosec G204 -- the harness chooses node, the driver and the client.
-	c.cmd = exec.CommandContext(context.Background(), node, driverPath, clientPath, wsURL)
+	c.cmd = exec.CommandContext(ctx, node, driverPath, clientPath, wsURL)
 	stdin, err := c.cmd.StdinPipe()
 	if err != nil {
 		return nil, err

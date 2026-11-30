@@ -94,19 +94,20 @@ func resolveDestination(bundle, value string) (string, error) {
 	return ancestor, nil
 }
 
-func availablePort(value string) error {
+func availablePort(ctx context.Context, value string) error {
 	port, err := strconv.Atoi(value)
 	if err != nil || port < 1 || port > 65535 {
 		return errors.New("choose a port between 1 and 65535")
 	}
-	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	var listenConfig net.ListenConfig
+	listener, err := listenConfig.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		return fmt.Errorf("port %d is unavailable; choose another port: %w", port, err)
 	}
 	return listener.Close()
 }
 
-func (p setupPlan) validateTelnet(value string) error {
+func (p setupPlan) validateTelnet(ctx context.Context, value string) error {
 	port, err := strconv.Atoi(value)
 	if err != nil || port < 0 || port > 65535 {
 		return errors.New("choose 0 to disable telnet, or a port between 1 and 65535")
@@ -118,7 +119,7 @@ func (p setupPlan) validateTelnet(value string) error {
 	if port == webPort {
 		return errors.New("telnet and web client ports must be different")
 	}
-	return availablePort(value)
+	return availablePort(ctx, value)
 }
 
 func (p setupPlan) summary() string {
@@ -147,8 +148,8 @@ func setupForm(ctx context.Context, bundle string, p *setupPlan, in io.Reader, o
 	form := huh.NewForm(
 		huh.NewGroup(huh.NewInput().Title("Instance folder").Description("A new folder for your world, players and settings. Keep it outside the release folder.").Value(&p.Instance).Validate(func(value string) error { _, err := resolveDestination(bundle, value); return err })).Title(setupLoginArt+"\n\nSetup | 1 of 3: Choose a home"),
 		huh.NewGroup(
-			huh.NewInput().Title("Web client port").Description("Local browser access only. The default is 4350.").Value(&p.Port).Validate(availablePort),
-			huh.NewInput().Title("Telnet port").Description("This computer only (127.0.0.1). Default 7777; 0 disables it.").Value(&p.TelnetPort).Validate(p.validateTelnet),
+			huh.NewInput().Title("Web client port").Description("Local browser access only. The default is 4350.").Value(&p.Port).Validate(func(value string) error { return availablePort(ctx, value) }),
+			huh.NewInput().Title("Telnet port").Description("This computer only (127.0.0.1). Default 7777; 0 disables it.").Value(&p.TelnetPort).Validate(func(value string) error { return p.validateTelnet(ctx, value) }),
 			huh.NewConfirm().Title("Run in the background?").Description("Keep the world running when you close this terminal.").Value(&p.Background),
 			huh.NewConfirm().Title("Start automatically when you sign in?").Description("Register a native startup job for this account.").Value(&p.AutoStart).Validate(func(value bool) error {
 				if value && !p.Background {
@@ -210,14 +211,14 @@ func setupPlain(ctx context.Context, bundle string, p *setupPlan, in io.Reader, 
 	if err != nil {
 		return false, err
 	}
-	p.Port, err = ask("2. Local web port", p.Port, availablePort)
+	p.Port, err = ask("2. Local web port", p.Port, func(value string) error { return availablePort(ctx, value) })
 	if err != nil {
 		return false, err
 	}
 	if p.TelnetPort == "" {
 		p.TelnetPort = "0"
 	}
-	p.TelnetPort, err = ask("Local telnet port (0 disables it)", p.TelnetPort, p.validateTelnet)
+	p.TelnetPort, err = ask("Local telnet port (0 disables it)", p.TelnetPort, func(value string) error { return p.validateTelnet(ctx, value) })
 	if err != nil {
 		return false, err
 	}
@@ -344,10 +345,10 @@ func setupCommand(instance *string, bundle func() (string, error)) *cobra.Comman
 		if err != nil {
 			return err
 		}
-		if err := availablePort(p.Port); err != nil {
+		if err := availablePort(cmd.Context(), p.Port); err != nil {
 			return err
 		}
-		if err := p.validateTelnet(p.TelnetPort); err != nil {
+		if err := p.validateTelnet(cmd.Context(), p.TelnetPort); err != nil {
 			return err
 		}
 		m, err := portable.ReadManifest(base)

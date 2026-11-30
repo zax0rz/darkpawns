@@ -210,11 +210,11 @@ func TestSetupUsesOriginalLoginArt(t *testing.T) {
 func TestSetupTelnetValidationRefusesCollisionsAndAllowsDisable(t *testing.T) {
 	p := setupPlan{Port: "4350"}
 	for _, value := range []string{"4350", "04350", "-1", "65536", "no"} {
-		if p.validateTelnet(value) == nil {
+		if p.validateTelnet(context.Background(), value) == nil {
 			t.Fatal(value)
 		}
 	}
-	if err := p.validateTelnet("0"); err != nil {
+	if err := p.validateTelnet(context.Background(), "0"); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -222,7 +222,7 @@ func TestSetupTelnetValidationRefusesCollisionsAndAllowsDisable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	if p.validateTelnet(strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)) == nil {
+	if p.validateTelnet(context.Background(), strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)) == nil {
 		t.Fatal("occupied telnet port accepted")
 	}
 }

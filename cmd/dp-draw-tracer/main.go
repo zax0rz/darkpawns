@@ -16,6 +16,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"debug/elf"
 	"encoding/binary"
@@ -156,7 +157,9 @@ func runParent() error {
 	}
 
 	// #nosec G204 -- re-execing self as ptrace helper
-	helper := exec.Command(self, "--attach", strconv.Itoa(os.Getpid()))
+	// runParent is the process root: there is no caller to inherit from, and the
+	// helper is bound to this process by the ready pipe and killed explicitly below.
+	helper := exec.CommandContext(context.Background(), self, "--attach", strconv.Itoa(os.Getpid()))
 	helper.Stderr = os.Stderr
 	helper.Env = os.Environ()
 	helper.ExtraFiles = []*os.File{readyW}

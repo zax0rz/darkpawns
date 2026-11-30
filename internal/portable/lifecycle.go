@@ -159,7 +159,8 @@ func start(ctx context.Context, bundle, instance string) (RuntimeStatus, error) 
 		}
 		// Refuse an occupied port before opening any game database. This also avoids
 		// launching over an orphaned game after an abrupt supervisor failure.
-		probe, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", cfg.HTTPPort))
+		var listenConfig net.ListenConfig
+		probe, err := listenConfig.Listen(ctx, "tcp4", fmt.Sprintf("127.0.0.1:%d", cfg.HTTPPort))
 		if err != nil {
 			return status, fmt.Errorf("web port is occupied; diagnose with %s before starting: %w", OperatorCommand(instance, "doctor"), err)
 		}
@@ -173,7 +174,7 @@ func start(ctx context.Context, bundle, instance string) (RuntimeStatus, error) 
 		if err := Verify(bundle, manifest); err != nil {
 			return status, err
 		}
-		if installed, err := ServiceInstalled(instance); err != nil {
+		if installed, err := ServiceInstalled(ctx, instance); err != nil {
 			return status, err
 		} else if installed {
 			if err := startService(ctx, instance); err != nil {
@@ -188,7 +189,7 @@ func start(ctx context.Context, bundle, instance string) (RuntimeStatus, error) 
 			if err != nil {
 				return status, err
 			}
-			if err := spawnSupervisor(launcher, instance); err != nil {
+			if err := spawnSupervisor(ctx, launcher, instance); err != nil {
 				return status, err
 			}
 		}
@@ -210,7 +211,7 @@ func waitReadyWithRetry(ctx context.Context, instance string) (RuntimeStatus, er
 		return status, nil
 	}
 	firstStatus, firstErr := status, waitErr
-	logReadinessFailure(instance, "first readiness attempt failed", firstStatus, firstErr)
+	logReadinessFailure(ctx, instance, "first readiness attempt failed", firstStatus, firstErr)
 
 	status, waitErr = waitReady(ctx, instance, readinessRetryWait)
 	if waitErr == nil {
@@ -249,7 +250,7 @@ func waitReady(ctx context.Context, instance string, wait time.Duration) (Runtim
 // state Status reports, the tail of the launcher log, and the automatic-start
 // task's query output where the platform has one. Evidence only — the caller
 // decides whether to retry.
-func logReadinessFailure(instance, reason string, status RuntimeStatus, waitErr error) {
+func logReadinessFailure(ctx context.Context, instance, reason string, status RuntimeStatus, waitErr error) {
 	attrs := []any{
 		"instance", instance,
 		"reason", reason,
@@ -266,7 +267,7 @@ func logReadinessFailure(instance, reason string, status RuntimeStatus, waitErr 
 	} else {
 		attrs = append(attrs, "launcher_log_tail", tail)
 	}
-	attrs = append(attrs, "startup_task_query", startupTaskQueryOutput(instance))
+	attrs = append(attrs, "startup_task_query", startupTaskQueryOutput(context.WithoutCancel(ctx), instance))
 	slog.Warn("readiness attempt failed", attrs...)
 }
 
@@ -356,15 +357,15 @@ func tailLauncherLog(instance string) (string, error) {
 // startupTaskQueryOutput runs the platform's automatic-start task query and
 // returns its output, for diagnostics only: failures are reported, never
 // acted on.
-func startupTaskQueryOutput(instance string) string {
-	record, err := readService(instance)
+func startupTaskQueryOutput(ctx context.Context, instance string) string {
+	record, err := readService(ctx, instance)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "no automatic-start record"
 		}
 		return fmt.Sprintf("record unavailable: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	switch runtime.GOOS {
 	case "windows":
@@ -393,7 +394,7 @@ func describeQueryOutput(out []byte, err error) string {
 	return text
 }
 
-func spawnSupervisor(launcher, instance string, arguments ...string) (result error) {
+func spawnSupervisor(ctx context.Context, launcher, instance string, arguments ...string) (result error) {
 	log, err := os.OpenFile(filepath.Join(instance, "lib", "logs", "launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -403,7 +404,7 @@ func spawnSupervisor(launcher, instance string, arguments ...string) (result err
 		arguments = []string{"_serve"}
 	}
 	arguments = append(arguments, "--instance", instance)
-	cmd := exec.Command(launcher, arguments...)
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), launcher, arguments...)
 	cmd.Dir = instance
 	cmd.Stdout, cmd.Stderr = log, log
 	detachProcess(cmd)

@@ -29,7 +29,7 @@ func oracleRuntime() string {
 	return fmt.Sprintf("/tmp/dp-census-%d", os.Getuid())
 }
 
-func bootLease(timeout time.Duration) (func(), error) {
+func bootLease(ctx context.Context, timeout time.Duration) (func(), error) {
 	dir := oracleRuntime()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func bootLease(timeout time.Duration) (func(), error) {
 	lock := flock.New(filepath.Join(dir, "boot.lock"))
 	// Admission can queue behind 72 boots; it is separate from the unchanged
 	// per-engine readiness deadline. The worker's 240s watchdog still bounds it.
-	ctx, cancel := context.WithTimeout(context.Background(), max(timeout, 2*time.Minute))
+	ctx, cancel := context.WithTimeout(ctx, max(timeout, 2*time.Minute))
 	defer cancel()
 	ok, err := lock.TryLockContext(ctx, 10*time.Millisecond)
 	if err != nil || !ok {
@@ -49,7 +49,7 @@ func bootLease(timeout time.Duration) (func(), error) {
 // Keep server numbers outside the kernel's automatic client-port range. The
 // boot lease coordinates harnesses; this also avoids an unrelated outgoing
 // connection claiming a just-released reservation during engine boot.
-func reserveOraclePort(port int) (net.Listener, error) {
+func reserveOraclePort(ctx context.Context, port int) (net.Listener, error) {
 	if port == 0 {
 		raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range")
 		if err != nil {
@@ -75,7 +75,8 @@ func reserveOraclePort(port int) (net.Listener, error) {
 		}
 		port = first + int(n.Int64())
 	}
-	return net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	var listenConfig net.ListenConfig
+	return listenConfig.Listen(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", port))
 }
 
 // ownedListener consults kernel socket inodes, never a banner or the mere
@@ -151,10 +152,10 @@ func waitOwnedListener(p *process, port int, timeout time.Duration) error {
 
 // ownedStart keeps the boot lease until every listener belongs to the newly
 // spawned engine. Restarts reserve the same ports before releasing them again.
-func ownedStart(timeout time.Duration, reservations []net.Listener, ports []int, start func() (*process, error)) func() (*process, error) {
+func ownedStart(ctx context.Context, timeout time.Duration, reservations []net.Listener, ports []int, start func() (*process, error)) func() (*process, error) {
 	first := true
 	return func() (*process, error) {
-		release, err := bootLease(timeout)
+		release, err := bootLease(ctx, timeout)
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +163,7 @@ func ownedStart(timeout time.Duration, reservations []net.Listener, ports []int,
 		if !first {
 			reservations = nil
 			for _, port := range ports {
-				ln, listenErr := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+				ln, listenErr := reserveOraclePort(ctx, port)
 				if listenErr != nil {
 					for _, held := range reservations {
 						_ = held.Close()

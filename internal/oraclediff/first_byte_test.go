@@ -2,6 +2,7 @@ package oraclediff
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -101,7 +102,7 @@ func TestWSFirstByteCPUHelper(t *testing.T) {
 
 func TestWSFirstByteWaitUnderCPULoadIgnoresLocalEcho(t *testing.T) {
 	t.Setenv("DP_WS_CPU_HELPER", "1")
-	conn, err := NewWSConn(os.Args[0], "-test.run=^TestWSFirstByteCPUHelper$", "client", "ws://unused")
+	conn, err := NewWSConn(context.Background(), os.Args[0], "-test.run=^TestWSFirstByteCPUHelper$", "client", "ws://unused")
 	if err != nil {
 		t.Fatal(err)
 	}

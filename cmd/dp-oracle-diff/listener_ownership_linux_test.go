@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -24,7 +25,7 @@ func TestForeignListenerRejectedBeforeDial(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.stop()
-	if conn, err := dialWhenReady(p, ln.Addr().String(), time.Second); err == nil {
+	if conn, err := dialWhenReady(context.Background(), p, ln.Addr().String(), time.Second); err == nil {
 		_ = conn.Close()
 		t.Fatal("foreign listener was accepted")
 	}
@@ -50,7 +51,7 @@ func TestOwnedListenerRecognizesSocketInode(t *testing.T) {
 }
 
 func TestGoWHODReserved(t *testing.T) {
-	c, cw, g, gw, h, err := allocatePorts()
+	c, cw, g, gw, h, err := allocatePorts(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

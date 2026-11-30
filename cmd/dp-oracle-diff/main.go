@@ -304,6 +304,8 @@ type harnessSession struct {
 	runSetup       func(oraclediff.Conn, []string) (string, error)
 	cleanups       []func()
 	cleanupMu      sync.Mutex
+	// lifetime is cancelled when the session closes; see prepareHarness.
+	lifetime context.Context
 }
 
 func (h *harnessSession) close() {
@@ -376,7 +378,12 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 	if err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}
+	// The session is the root of this harness: nothing above it carries a
+	// context, so its lifetime context starts here and is cancelled when the
+	// session closes. Every build, listener, dial and engine process hangs off it.
+	ctx, cancel := context.WithCancel(context.Background())
 	h := &harnessSession{
+		lifetime:   ctx,
 		scenario:   scenario,
 		repoRoot:   repoRoot,
 		tmp:        tmp,
@@ -385,6 +392,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 		drawParity: cfg.drawParity,
 		quiescence: cfg.quiescence,
 	}
+	h.deferCleanup(cancel)
 	h.deferCleanup(func() {
 		// Some opt-in filesystem-failure scenarios make a disposable directory
 		// read-only. Restore directory write permission before removing scratch.
@@ -437,7 +445,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 		// binary scripts/oracle_regression.sh handed in through
 		// ORACLE_REGRESSION_SERVER. No shell, and nothing request- or
 		// network-derived reaches argv.
-		build := exec.Command("go", "build", "-o", goBin, "./cmd/server")
+		build := exec.CommandContext(ctx, "go", "build", "-o", goBin, "./cmd/server")
 		build.Dir = repoRoot
 		if output, buildErr := build.CombinedOutput(); buildErr != nil {
 			return nil, fmt.Errorf("build Go server: %w\n%s", buildErr, output)
@@ -603,11 +611,11 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 	if err := applyGoHouseControlFixtures(filepath.Dir(goWorld), scenario.HouseControls); err != nil {
 		return nil, fmt.Errorf("apply Go port house-control fixtures: %w", err)
 	}
-	releasePorts, err := bootLease(cfg.bootTimeout)
+	releasePorts, err := bootLease(ctx, cfg.bootTimeout)
 	if err != nil {
 		return nil, err
 	}
-	oracleListener, whodListener, goTelnetListener, goWHODListener, goHTTPListener, err := allocatePorts()
+	oracleListener, whodListener, goTelnetListener, goWHODListener, goHTTPListener, err := allocatePorts(ctx)
 	releasePorts()
 	if err != nil {
 		return nil, err
@@ -621,8 +629,6 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 	goTelnetPort := goTelnetListener.Addr().(*net.TCPAddr).Port
 	goHTTPPort := goHTTPListener.Addr().(*net.TCPAddr).Port
 
-	ctx, cancel := context.WithCancel(context.Background())
-	h.deferCleanup(cancel)
 	// goEnv and goDB are filled in below, before the Go port first starts. The
 	// engine closures read them lazily, so a <RESTART> step reuses the same
 	// environment and the same durable store as the first boot.
@@ -664,8 +670,8 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 		oracleEngine.stop()
 	})
 
-	oracleEngine.start = ownedStart(cfg.bootTimeout, []net.Listener{oracleListener, whodListener}, []int{oraclePort, oraclePort + 1}, oracleEngine.start)
-	goEngine.start = ownedStart(cfg.bootTimeout, []net.Listener{goTelnetListener, goWHODListener, goHTTPListener}, []int{goTelnetPort, goTelnetPort + 1, goHTTPPort}, goEngine.start)
+	oracleEngine.start = ownedStart(ctx, cfg.bootTimeout, []net.Listener{oracleListener, whodListener}, []int{oraclePort, oraclePort + 1}, oracleEngine.start)
+	goEngine.start = ownedStart(ctx, cfg.bootTimeout, []net.Listener{goTelnetListener, goWHODListener, goHTTPListener}, []int{goTelnetPort, goTelnetPort + 1, goHTTPPort}, goEngine.start)
 	if _, err := oracleEngine.ensure(); err != nil {
 		return nil, err
 	}
@@ -687,7 +693,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 	h.oracleAddr = oracleAddr
 	h.goAddr = goAddr
 	awaitOracle := func() error {
-		c, dialErr := dialWhenReady(oracleEngine.proc, oracleAddr, cfg.bootTimeout)
+		c, dialErr := dialWhenReady(ctx, oracleEngine.proc, oracleAddr, cfg.bootTimeout)
 		if dialErr != nil {
 			return dialErr
 		}
@@ -712,7 +718,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 		return awaitGo()
 	}
 
-	oracleNetConn, err := dialWhenReady(oracleEngine.proc, oracleAddr, cfg.bootTimeout)
+	oracleNetConn, err := dialWhenReady(ctx, oracleEngine.proc, oracleAddr, cfg.bootTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -728,7 +734,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 	if cfg.goTransport == "ws" {
 		readyAddr = fmt.Sprintf("127.0.0.1:%d", goHTTPPort)
 	}
-	goNetConn, err := dialWhenReady(goEngine.proc, readyAddr, cfg.bootTimeout)
+	goNetConn, err := dialWhenReady(ctx, goEngine.proc, readyAddr, cfg.bootTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -741,7 +747,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 			if err := waitOwnedListener(goEngine.proc, goHTTPPort, cfg.bootTimeout); err != nil {
 				return nil, err
 			}
-			c, err := oraclediff.NewWSConn("node",
+			c, err := oraclediff.NewWSConn(ctx, "node",
 				filepath.Join(repoRoot, "internal", "oraclediff", "wsdriver", "driver.mjs"),
 				filepath.Join(repoRoot, "web", "public", "mud-client.js"),
 				goWSURL)
@@ -754,7 +760,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 			}
 			return c, err
 		}
-		c, dialErr := dialWhenReady(goEngine.proc, goAddr, cfg.bootTimeout)
+		c, dialErr := dialWhenReady(ctx, goEngine.proc, goAddr, cfg.bootTimeout)
 		if dialErr != nil {
 			return nil, dialErr
 		}
@@ -790,7 +796,7 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 	var oraclePrimary, goPrimary oraclediff.Conn = oracleConn, goConn
 	if len(scenario.ReloginOracle) > 0 {
 		oracleDial := func() (oraclediff.Conn, error) {
-			c, dialErr := dialWhenReady(oracleEngine.proc, oracleAddr, cfg.bootTimeout)
+			c, dialErr := dialWhenReady(ctx, oracleEngine.proc, oracleAddr, cfg.bootTimeout)
 			if dialErr != nil {
 				return nil, dialErr
 			}
@@ -863,7 +869,7 @@ func (h *harnessSession) setupOracleSide() (res sideSetupResult, sideErr error) 
 	peers := make(map[string]oraclediff.Conn, len(h.scenario.Peers))
 	for _, name := range h.peerNames {
 		peer := h.scenario.Peers[name]
-		oraclePeerNet, dialErr := dialWhenReady(h.oracleEngine.proc, h.oracleAddr, h.bootTimeout)
+		oraclePeerNet, dialErr := dialWhenReady(h.lifetime, h.oracleEngine.proc, h.oracleAddr, h.bootTimeout)
 		if dialErr != nil {
 			return res, fmt.Errorf("dial C oracle %s: %w", name, dialErr)
 		}
@@ -2476,7 +2482,7 @@ func (p *process) kill() {
 	<-p.done
 }
 
-func dialWhenReady(p *process, addr string, timeout time.Duration) (net.Conn, error) {
+func dialWhenReady(ctx context.Context, p *process, addr string, timeout time.Duration) (net.Conn, error) {
 	deadline := time.Now().Add(timeout)
 	var lastErr error
 	for time.Now().Before(deadline) {
@@ -2496,7 +2502,8 @@ func dialWhenReady(p *process, addr string, timeout time.Duration) (net.Conn, er
 		if ownErr := waitOwnedListener(p, port, time.Until(deadline)); ownErr != nil {
 			return nil, ownErr
 		}
-		conn, err := net.DialTimeout("tcp", addr, time.Second)
+		dialer := net.Dialer{Timeout: time.Second}
+		conn, err := dialer.DialContext(ctx, "tcp", addr)
 		if err == nil {
 			if ownErr := waitOwnedListener(p, port, time.Until(deadline)); ownErr != nil {
 				_ = conn.Close()
@@ -2553,11 +2560,11 @@ func requirePersistence(p *process) error {
 
 // allocatePorts reserves all five listeners, including Go WHOD (telnet+1).
 // Callers hold the host boot lease while allocating and during ownedStart.
-func allocatePorts() (oracle, whod, goTelnet, goWHOD, goHTTP net.Listener, err error) {
+func allocatePorts(ctx context.Context) (oracle, whod, goTelnet, goWHOD, goHTTP net.Listener, err error) {
 	for attempt := 0; attempt < 50; attempt++ {
 		var held []net.Listener
 		listen := func(port int) net.Listener {
-			ln, listenErr := reserveOraclePort(port)
+			ln, listenErr := reserveOraclePort(ctx, port)
 			if listenErr != nil {
 				err = listenErr
 				return nil

@@ -43,8 +43,9 @@ type ScopedCapability struct {
 
 // The local operator endpoint is separate from the game's HTTP/admin surface.
 // Its per-run capability is written only inside the private instance directory.
-func serveControl(instance, bundle string, port int, stop context.CancelFunc) (markReady func(), closeControl func(error) error, scoped ScopedCapability, err error) {
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+func serveControl(ctx context.Context, instance, bundle string, port int, stop context.CancelFunc) (markReady func(), closeControl func(error) error, scoped ScopedCapability, err error) {
+	var listenConfig net.ListenConfig
+	listener, err := listenConfig.Listen(ctx, "tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, nil, ScopedCapability{}, err
 	}
@@ -132,7 +133,7 @@ func serveControl(instance, bundle string, port int, stop context.CancelFunc) (m
 			}
 			mu.Unlock()
 		}, func(runErr error) error {
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 			defer cancel()
 			closeErr := server.Shutdown(shutdownCtx)
 			if closeErr != nil {

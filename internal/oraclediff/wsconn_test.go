@@ -1,6 +1,7 @@
 package oraclediff
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +17,7 @@ func TestWSConnDropsLocalEchoAndReadsToQuiescence(t *testing.T) {
 	if err := os.WriteFile(script, []byte(fakeDriver), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := NewWSConn("/bin/sh", script, "client.js", "ws://unused")
+	c, err := NewWSConn(context.Background(), "/bin/sh", script, "client.js", "ws://unused")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -94,8 +94,8 @@ func execWindowsTaskQuery(ctx context.Context, name string) ([]byte, error) {
 // Both attempts share one 15-second budget so the two-attempt error can print
 // within the smoke test's 60-second cap on `start`; JSON decode errors and
 // action mismatches surface immediately without retry.
-func queryStartupTaskActionWithRetry(name string) (windowsTaskActionRecord, error) {
-	budgetCtx, cancelBudget := context.WithTimeout(context.Background(), windowsTaskQueryBudget)
+func queryStartupTaskActionWithRetry(ctx context.Context, name string) (windowsTaskActionRecord, error) {
+	budgetCtx, cancelBudget := context.WithTimeout(ctx, windowsTaskQueryBudget)
 	defer cancelBudget()
 
 	firstWait := windowsTaskQueryFirstWait
@@ -125,18 +125,18 @@ func queryStartupTaskActionWithRetry(name string) (windowsTaskActionRecord, erro
 	return action, nil
 }
 
-func readService(instance string) (serviceRecord, error) {
-	return readServiceWithMissingDefinition(instance, false)
+func readService(ctx context.Context, instance string) (serviceRecord, error) {
+	return readServiceWithMissingDefinition(ctx, instance, false)
 }
 
-func readServiceForRemoval(instance string) (serviceRecord, error) {
+func readServiceForRemoval(ctx context.Context, instance string) (serviceRecord, error) {
 	// Removal can resume after the owned definition was deleted but daemon-reload
 	// failed. The record still identifies the exact path; a present definition
 	// must continue to pass the same ownership check as normal operations.
-	return readServiceWithMissingDefinition(instance, true)
+	return readServiceWithMissingDefinition(ctx, instance, true)
 }
 
-func readServiceWithMissingDefinition(instance string, allowMissingDefinition bool) (serviceRecord, error) {
+func readServiceWithMissingDefinition(ctx context.Context, instance string, allowMissingDefinition bool) (serviceRecord, error) {
 	var record serviceRecord
 	if err := readJSON(filepath.Join(instance, ".service.json"), &record); err != nil {
 		return record, err
@@ -172,7 +172,7 @@ func readServiceWithMissingDefinition(instance string, allowMissingDefinition bo
 		}
 	}
 	if runtime.GOOS == "windows" {
-		action, err := queryStartupTaskActionWithRetry(record.Name)
+		action, err := queryStartupTaskActionWithRetry(ctx, record.Name)
 		if err != nil {
 			return record, err
 		}
@@ -184,8 +184,8 @@ func readServiceWithMissingDefinition(instance string, allowMissingDefinition bo
 	return record, nil
 }
 
-func ServiceInstalled(instance string) (bool, error) {
-	_, err := readService(instance)
+func ServiceInstalled(ctx context.Context, instance string) (bool, error) {
+	_, err := readService(ctx, instance)
 	if os.IsNotExist(err) {
 		// Only a missing record means uninstalled. A missing registered definition is
 		// broken registration and must not silently fall back to another supervisor.
@@ -302,7 +302,7 @@ func InstallService(ctx context.Context, instance string) (result error) {
 }
 
 func startService(ctx context.Context, instance string) error {
-	record, err := readService(instance)
+	record, err := readService(ctx, instance)
 	if err != nil {
 		return err
 	}
@@ -335,7 +335,7 @@ func RemoveService(ctx context.Context, instance string) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, unlock()) }()
-	record, err := readServiceForRemoval(instance)
+	record, err := readServiceForRemoval(ctx, instance)
 	if err != nil {
 		return err
 	}
