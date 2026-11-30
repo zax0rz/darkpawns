@@ -1,0 +1,46 @@
+# depth-case: entry.menu-idle-timeout
+# A death trap returns the actor to the account menu. The final wait
+# crosses both idle checks in src/comm.c:810-813,2170-2186.
+# The harness's trailing barrier must let the timeout output flush
+# before CON_CLOSE disconnects the actor (src/interpreter.c:2356-2358).
+[fixture]
+quiet-mobs
+set-room-flag 8008 1 on
+
+[setup:oracle]
+Barrier
+Y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+recall
+
+[setup:port]
+Barrier
+Y
+oraclepass
+oraclepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+recall
+
+[probe]
+south
+~dpclock pulse 20
+<ENTER>
+x
+~dpclock pulse 630
+<ENTER>

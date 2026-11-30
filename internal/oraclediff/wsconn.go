@@ -34,6 +34,7 @@ type WSConn struct {
 	firstByteWait    time.Duration
 	awaitingResponse bool
 	atCommandPrompt  bool
+	atAccountMenu    bool
 	// chrome strips what the client writes about its own socket (see
 	// clientChrome); it names the URL, so it is built per connection.
 	chrome *strings.Replacer
@@ -100,6 +101,8 @@ func (c *WSConn) Send(line string) error {
 
 // AtCommandPrompt reports whether the previous read ended at a playing "> " prompt.
 func (c *WSConn) AtCommandPrompt() bool { return c.atCommandPrompt }
+
+func (c *WSConn) AtAccountMenu() bool { return c.atAccountMenu }
 
 // SetFirstByteWait separates response latency after Send from trailing silence.
 // Reads without a preceding Send (passive peers and drains) keep plain quiescence.
@@ -176,7 +179,11 @@ func (c *WSConn) take() string {
 	out = strings.TrimPrefix(out, c.pendingEcho)
 	c.pendingEcho = ""
 	cleaned := c.chrome.Replace(out)
-	c.atCommandPrompt = strings.HasSuffix(ansiEscape.ReplaceAllString(cleaned, ""), "> ")
+	if cleaned != "" {
+		prompt := ansiEscape.ReplaceAllString(cleaned, "")
+		c.atCommandPrompt = strings.HasSuffix(prompt, "> ")
+		c.atAccountMenu = strings.HasSuffix(prompt, accountMenuPrompt)
+	}
 	return cleaned
 }
 
