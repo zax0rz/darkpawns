@@ -101,17 +101,17 @@ func registerOLCRoomWrites(api huma.API, world *game.World, database *db.DB, wri
 		if writes == nil || drafts == nil {
 			return nil, huma.NewError(http.StatusServiceUnavailable, "OLC state unavailable")
 		}
-		room, exists := world.SnapshotRoom(vnum)
 		zone, ok := olc.ZoneForVNum(world.GetAllZones(), vnum)
 		if !ok {
 			return nil, huma.NewError(http.StatusNotFound, "no zone covers VNUM")
 		}
-		if !exists {
-			room = newOLCRoom(vnum, zone.Number)
-		}
 		hadClaim := hasOLCClaim(writes, olc.KindRoom, vnum, owner)
 		if holder, claimed := writes.ClaimOLC(olc.KindRoom, vnum, owner, olc.DefaultClaimTTL); !claimed {
 			return nil, roomClaimConflict(writes, olc.KindRoom, vnum, holder)
+		}
+		room, exists := world.SnapshotRoom(vnum)
+		if !exists {
+			room = newOLCRoom(vnum, zone.Number)
 		}
 		draft, err := drafts.Open(owner.Identity(), olc.KindRoom, vnum, room)
 		if err != nil {

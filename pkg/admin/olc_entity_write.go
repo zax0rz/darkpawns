@@ -137,13 +137,16 @@ func openEntityDraft(ctx context.Context, in *entityDraftPathInput, world *game.
 	if writes == nil || drafts == nil {
 		return nil, huma.NewError(http.StatusServiceUnavailable, "OLC state unavailable")
 	}
-	snapshot, err := snapshotEntity(world, kind, vnum)
-	if err != nil {
-		return nil, err
-	}
 	hadClaim := hasOLCClaim(writes, kind, vnum, owner)
 	if holder, claimed := writes.ClaimOLC(kind, vnum, owner, olc.DefaultClaimTTL); !claimed {
 		return nil, entityClaimConflict(writes, kind, vnum, holder)
+	}
+	snapshot, err := snapshotEntity(world, kind, vnum)
+	if err != nil {
+		if !hadClaim {
+			writes.ReleaseOLC(kind, vnum, owner)
+		}
+		return nil, err
 	}
 	draft, err := drafts.OpenEntity(owner.Identity(), kind, vnum, snapshot)
 	if err != nil {
