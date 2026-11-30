@@ -19,17 +19,17 @@ func wireHouseLookup(t *testing.T) {
 	t.Helper()
 	oldNameByID, oldIDByName := getPlayerNameByID, getPlayerIDByName
 	RegisterHousePlayerLookup(
-		func(id int64) string {
+		func(id int64) (string, error) {
 			if id == 7 {
-				return "Houselord"
+				return "Houselord", nil
 			}
-			return ""
+			return "", nil
 		},
-		func(name string) int64 {
+		func(name string) (int64, error) {
 			if strings.EqualFold(name, "Houselord") {
-				return 7
+				return 7, nil
 			}
-			return -1
+			return -1, nil
 		},
 	)
 	t.Cleanup(func() { RegisterHousePlayerLookup(oldNameByID, oldIDByName) })

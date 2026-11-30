@@ -286,26 +286,26 @@ func NewManager(world *game.World, database db.GameStore) *Manager {
 	// database is present the DB-backed pair resolves offline players;
 	// the online-only world scan below is only the no-DB fallback.
 	if hl, ok := database.(interface {
-		HousePlayerLookups() (func(int64) string, func(string) int64)
+		HousePlayerLookups() (func(int64) (string, error), func(string) (int64, error))
 	}); ok && database != nil {
 		nameByID, idByName := hl.HousePlayerLookups()
 		game.RegisterHousePlayerLookup(nameByID, idByName)
 	} else {
 		game.RegisterHousePlayerLookup(
-			func(id int64) string {
+			func(id int64) (string, error) {
 				player := world.GetPlayerByID(int(id))
 				if player == nil {
-					return ""
+					return "", nil
 				}
-				return player.GetName()
+				return player.GetName(), nil
 			},
-			func(name string) int64 {
+			func(name string) (int64, error) {
 				for _, player := range world.GetPlayers() {
 					if strings.EqualFold(player.GetName(), name) {
-						return int64(player.GetID())
+						return int64(player.GetID()), nil
 					}
 				}
-				return -1
+				return -1, nil
 			},
 		)
 	}

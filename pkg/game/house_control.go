@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -61,7 +62,12 @@ func (w *World) HcontrolListHouses(ch *Player) {
 		// Skip houses whose owner no longer exists
 		ownerName := ""
 		if getPlayerNameByID != nil {
-			ownerName = getPlayerNameByID(h.Owner)
+			var err error
+			ownerName, err = getPlayerNameByID(h.Owner)
+			if err != nil {
+				slog.Error("could not look up house owner", "owner_id", h.Owner, "error", err)
+				continue
+			}
 		}
 		if ownerName == "" {
 			continue
@@ -86,7 +92,11 @@ func (w *World) HcontrolListHouses(ch *Player) {
 			for j := 0; j < h.NumOfGuests; j++ {
 				gName := ""
 				if getPlayerNameByID != nil {
-					gName = getPlayerNameByID(h.Guests[j])
+					var err error
+					gName, err = getPlayerNameByID(h.Guests[j])
+					if err != nil {
+						slog.Error("could not look up house guest", "guest_id", h.Guests[j], "error", err)
+					}
 				}
 				if gName == "" {
 					gName = "<UNDEF>"
@@ -152,7 +162,11 @@ func (w *World) HcontrolBuildHouse(ch *Player, arg string) {
 						owner := int64(-1)
 						if lookup := getPlayerIDByName; lookup != nil {
 							w.mu.Unlock()
-							owner = lookup(args[2])
+							var err error
+							owner, err = lookup(args[2])
+							if err != nil {
+								slog.Error("could not look up house owner name", "name", args[2], "error", err)
+							}
 							w.mu.Lock()
 						}
 						if owner < 0 {

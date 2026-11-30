@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,10 @@ func TestManagerUsesDBLookupForOfflinePlayers(t *testing.T) {
 		t.Fatalf("CreatePlayer: %v", err)
 	}
 	nameByID, idByName := database.HousePlayerLookups()
-	offlineID := idByName("offlineorak")
+	offlineID, err := idByName("offlineorak")
+	if err != nil {
+		t.Fatalf("idByName(offlineorak): %v", err)
+	}
 	if offlineID <= 0 {
 		t.Fatalf("idByName(offlineorak) = %d, want a real id", offlineID)
 	}
@@ -52,7 +56,7 @@ func TestManagerUsesDBLookupForOfflinePlayers(t *testing.T) {
 	// NewManager must wire the DB pair, not the online scan.
 	_ = newTestManager(t, w, database)
 	// Sanity: the DB pair itself resolves the offline record.
-	if got := nameByID(offlineID); got != "Offlineorak" {
+	if got, err := nameByID(offlineID); err != nil || got != "Offlineorak" {
 		t.Fatalf("nameByID(offline) = %q, want Offlineorak", got)
 	}
 	var out strings.Builder
@@ -71,6 +75,71 @@ func TestManagerUsesDBLookupForOfflinePlayers(t *testing.T) {
 	w.DoHouse(owner, "guest offlineorak")
 	if !strings.Contains(out.String(), "Guest deleted.") {
 		t.Fatalf("toggle offline guest = %q, want Guest deleted", out.String())
+	}
+}
+
+func TestHouseBootKeepsHouseOnOwnerLookupError(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Cleanup(func() { _ = os.RemoveAll("house") })
+	database, err := db.New("sqlite://" + filepath.Join(t.TempDir(), "game.db"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.CreatePlayer(&db.PlayerRecord{Name: "Offlineorak"}); err != nil {
+		t.Fatalf("CreatePlayer: %v", err)
+	}
+	owner, err := database.GetPlayer("Offlineorak")
+	if err != nil {
+		t.Fatalf("GetPlayer(Offlineorak): %v", err)
+	}
+	ownerID := int64(owner.ID)
+	if ownerID <= 0 {
+		t.Fatalf("idByName(Offlineorak) = %d, want a real id", ownerID)
+	}
+	w, err := game.NewWorld(&parser.World{Rooms: []parser.Room{
+		{VNum: 8162, Name: "House", Zone: 1, Exits: map[string]parser.Exit{
+			"north": {Direction: "north", ToRoom: 8163},
+		}},
+		{VNum: 8163, Name: "Atrium", Zone: 1, Exits: map[string]parser.Exit{
+			"south": {Direction: "south", ToRoom: 8162},
+		}},
+	}})
+	if err != nil {
+		t.Fatalf("NewWorld: %v", err)
+	}
+	t.Cleanup(w.StopAITicker)
+	_ = newTestManager(t, w, database)
+	control := []game.HouseControl{{VNum: 8162, Atrium: 8163, ExitNum: 0, Owner: ownerID, Key: -1}}
+	data, err := json.Marshal(control)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll("house", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join("house", "house_control.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	w.HouseBoot()
+
+	if len(w.HouseControl) != 1 || w.HouseControl[0].Owner != ownerID {
+		t.Fatalf("house control after transient owner lookup error = %+v, want original house retained", w.HouseControl)
+	}
+	persisted, err := os.ReadFile(filepath.Join("house", "house_control.json"))
+	if err != nil {
+		t.Fatalf("read saved house control: %v", err)
+	}
+	var saved []game.HouseControl
+	if err := json.Unmarshal(persisted, &saved); err != nil {
+		t.Fatalf("decode saved house control: %v", err)
+	}
+	if len(saved) != 1 || saved[0].Owner != ownerID {
+		t.Fatalf("saved house control after transient owner lookup error = %+v, want original house retained", saved)
 	}
 }
 

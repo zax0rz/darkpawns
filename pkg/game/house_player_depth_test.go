@@ -17,24 +17,24 @@ func TestDoHouseMatchesCArgumentAndStateBoundaries(t *testing.T) {
 
 	oldNameByID, oldIDByName := getPlayerNameByID, getPlayerIDByName
 	RegisterHousePlayerLookup(
-		func(id int64) string {
+		func(id int64) (string, error) {
 			switch id {
 			case 1:
-				return "Owner"
+				return "Owner", nil
 			case 2:
-				return "Guest"
+				return "Guest", nil
 			default:
-				return ""
+				return "", nil
 			}
 		},
-		func(name string) int64 {
+		func(name string) (int64, error) {
 			switch {
 			case strings.EqualFold(name, "Owner"):
-				return 1
+				return 1, nil
 			case strings.EqualFold(name, "Guest"):
-				return 2
+				return 2, nil
 			default:
-				return -1
+				return -1, nil
 			}
 		},
 	)
@@ -117,17 +117,17 @@ func TestDoHouseHandlesMalformedAndFullGuestControls(t *testing.T) {
 
 	oldNameByID, oldIDByName := getPlayerNameByID, getPlayerIDByName
 	RegisterHousePlayerLookup(
-		func(id int64) string {
+		func(id int64) (string, error) {
 			if id == 2 {
-				return "Guest"
+				return "Guest", nil
 			}
-			return ""
+			return "", nil
 		},
-		func(name string) int64 {
+		func(name string) (int64, error) {
 			if strings.EqualFold(name, "Guest") {
-				return 2
+				return 2, nil
 			}
-			return -1
+			return -1, nil
 		},
 	)
 	defer func() { RegisterHousePlayerLookup(oldNameByID, oldIDByName) }()

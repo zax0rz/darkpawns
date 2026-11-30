@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 )
 
@@ -59,7 +60,11 @@ func (w *World) doHouseGuest(ch *Player, houseIdx int, arg string) {
 	// the callback consults World and must not run while World.mu is held.
 	id := int64(-1)
 	if getPlayerIDByName != nil {
-		id = getPlayerIDByName(arg)
+		var err error
+		id, err = getPlayerIDByName(arg)
+		if err != nil {
+			slog.Error("could not look up house guest name", "name", arg, "error", err)
+		}
 	}
 	if id < 0 {
 		ch.SendMessage("No such player.\r\n")
@@ -104,7 +109,14 @@ func (w *World) listHouseGuests(ch *Player, houseIdx int) {
 	for j := 0; j < h.NumOfGuests; j++ {
 		gName := ""
 		if getPlayerNameByID != nil {
-			gName = getPlayerNameByID(h.Guests[j])
+			var err error
+			gName, err = getPlayerNameByID(h.Guests[j])
+			if err != nil {
+				slog.Error("could not verify house guest during cleanup", "guest_id", h.Guests[j], "error", err)
+				cleaned.Guests[cleaned.NumOfGuests] = h.Guests[j]
+				cleaned.NumOfGuests++
+				continue
+			}
 		}
 		if gName != "" {
 			cleaned.Guests[cleaned.NumOfGuests] = h.Guests[j]
@@ -128,7 +140,11 @@ func (w *World) listHouseGuests(ch *Player, houseIdx int) {
 	for j := 0; j < h.NumOfGuests; j++ {
 		gName := ""
 		if getPlayerNameByID != nil {
-			gName = getPlayerNameByID(h.Guests[j])
+			var err error
+			gName, err = getPlayerNameByID(h.Guests[j])
+			if err != nil {
+				slog.Error("could not look up house guest", "guest_id", h.Guests[j], "error", err)
+			}
 		}
 		if gName != "" {
 			ch.SendMessage(toTitle(toLower(gName)) + "\r\n")
@@ -145,7 +161,11 @@ func (w *World) doHouseTransfer(ch *Player, houseIdx int, arg string) {
 
 	id := int64(-1)
 	if getPlayerIDByName != nil {
-		id = getPlayerIDByName(arg)
+		var err error
+		id, err = getPlayerIDByName(arg)
+		if err != nil {
+			slog.Error("could not look up house transferee", "name", arg, "error", err)
+		}
 	}
 	if id < 0 {
 		ch.SendMessage("No such player.\r\n")
