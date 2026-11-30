@@ -3,6 +3,7 @@ package admin
 // Retention caps for the persistent admin store (L2-025/035).
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -115,14 +116,18 @@ func NewAgentStore(filePath string) (*AgentStore, error) {
 	data, err := os.ReadFile(filePath) // #nosec G703 -- filePath is operator-set (ADMIN_STORE_PATH env), not request-derived
 	if err == nil {
 		var sj storeJSON
-		if json.Unmarshal(data, &sj) == nil {
-			s.agents = sj.Agents
-			s.findings = sj.Findings
-			s.triages = sj.Triages
-			s.nextFindingID = sj.NextFindingID
-			s.nextTriageID = sj.NextTriageID
-			return s, nil
+		if err := json.Unmarshal(data, &sj); err != nil {
+			return nil, fmt.Errorf("decode agent store %q: %w", filePath, err)
 		}
+		s.agents = sj.Agents
+		s.findings = sj.Findings
+		s.triages = sj.Triages
+		s.nextFindingID = sj.NextFindingID
+		s.nextTriageID = sj.NextTriageID
+		return s, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("read agent store %q: %w", filePath, err)
 	}
 
 	// Fresh store with seeded defaults

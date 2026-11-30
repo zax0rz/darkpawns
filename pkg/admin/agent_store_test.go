@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -22,6 +23,29 @@ func TestAgentStore_New(t *testing.T) {
 	agents := store.GetAgents()
 	if len(agents) != 2 {
 		t.Errorf("expected 2 agents (daeron, reek), got %d", len(agents))
+	}
+}
+
+func TestAgentStore_InvalidJSONDoesNotResetStore(t *testing.T) {
+	path, _ := tempStorePath(t)
+	want := []byte(`{"findings":[`)
+	if err := os.WriteFile(path, want, 0o600); err != nil {
+		t.Fatalf("write malformed store: %v", err)
+	}
+
+	store, err := NewAgentStore(path)
+	if err == nil {
+		t.Fatal("expected malformed store to return an error")
+	}
+	if store != nil {
+		t.Fatalf("expected nil store on invalid JSON, got %T", store)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read store after failed load: %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("malformed store was changed: got %q, want %q", got, want)
 	}
 }
 
