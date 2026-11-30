@@ -13,6 +13,8 @@ linters:
     - nilerr
     - sqlclosecheck
     - errorlint
+    - contextcheck
+    - noctx
 
   settings:
     errcheck:
@@ -68,6 +70,17 @@ linters:
         linters:
           - nilerr
           - sqlclosecheck
+      # contextcheck and noctx cover non-game production code only; the
+      # player-facing runtime and tests are out of scope
+      # (docs/plans/PROPOSAL-2026-11-go-ci-checks.md).
+      - path: ^pkg/(game|combat|command|spells|events|session)/
+        linters:
+          - contextcheck
+          - noctx
+      - path: _test\.go
+        linters:
+          - contextcheck
+          - noctx
       # Third-party / generated directories
       - path: admin-ui/
         linters:
