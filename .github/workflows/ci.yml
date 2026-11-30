@@ -272,7 +272,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ~/go/bin
-        key: sec-tools-go1.27.4-govulncheck1.7.0-gosec2.29.0
+        key: sec-tools-go1.27.4-govulncheck1.7.0-gosec2.30.0
 
     # Supply-chain integrity: every dependency's content matches its go.sum hash. Deterministic and
     # fast; a failure means a tampered or corrupted module — always worth blocking. (Same check reek's
@@ -297,21 +297,31 @@ jobs:
         [ -x "$(go env GOPATH)/bin/govulncheck" ] || retry go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
         "$(go env GOPATH)/bin/govulncheck" ./...
 
+    - name: Test gosec report gate
+      run: python3 -m unittest discover -s scripts -p 'test_gosec_report.py'
+
     # Static security scan (HIGH severity) — the same gosec lane reek's toolpass runs nightly.
-    # ENFORCING: the 28 HIGH findings were triaged to zero in this change (all false positives, each
-    # suppressed with a justified `#nosec`). A NEW unjustified HIGH now blocks the merge.
+    # v2.29 can exit zero while reporting no findings because its Go 1.27 loader
+    # failed to type-check packages. Parse its JSON report so load/type errors
+    # fail closed independently of the severity filter or scanner exit status.
     - name: gosec
-      # Pinned (2026-08-26): gosec@latest shipped the G703 taint rule in
-      # v2.29.0 and turned every branch red repo-wide overnight. Rules are
-      # compiled into the binary, so pinning freezes the rule set; bump
-      # deliberately (expect new findings to need triage, like the 28 HIGH
-      # ones below).
+      # Pin the complete rule set; new findings require deliberate triage.
       #
-      # Same pattern as govulncheck: install skipped on a cache hit, retried on
-      # a miss (this is the step that has been failing on sum.golang.org stream
-      # resets); the scan itself runs once so a real HIGH finding is never
-      # retried away.
+      # Cache miss installs are retried for transient sum.golang.org failures;
+      # the scan itself runs exactly once so findings cannot be retried away.
       run: |
         retry() { for i in 1 2 3; do "$@" && return 0; echo "install attempt $i failed; retrying in $((i*5))s"; sleep $((i*5)); done; return 1; }
-        [ -x "$(go env GOPATH)/bin/gosec" ] || retry go install github.com/securego/gosec/v2/cmd/gosec@v2.29.0
-        "$(go env GOPATH)/bin/gosec" -severity=high -quiet ./...
+        gosec_bin="$(go env GOPATH)/bin/gosec"
+        [ -x "$gosec_bin" ] || retry env -u GOEXPERIMENT go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+        gosec_report="$(mktemp)"
+        gosec_log="$(mktemp)"
+        trap 'rm -f "$gosec_report" "$gosec_log"' EXIT
+        if "$gosec_bin" -fmt=json -out="$gosec_report" -severity=high ./... >"$gosec_log" 2>&1; then
+          gosec_status=0
+        else
+          gosec_status=$?
+        fi
+        if ! python3 scripts/check_gosec_report.py --report "$gosec_report" --exit-code "$gosec_status"; then
+          cat "$gosec_log"
+          exit 1
+        fi

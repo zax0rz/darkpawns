@@ -87,7 +87,7 @@ func measure(dir string) (stats, error) {
 		if strings.HasSuffix(p, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(p)
+		src, err := os.ReadFile(p) // #nosec G703 -- research CLI reads source paths chosen by its local operator; no server or request input reaches this call.
 		if err != nil {
 			return s, err
 		}

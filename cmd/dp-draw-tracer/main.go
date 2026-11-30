@@ -136,7 +136,7 @@ func runParent() error {
 
 	logPath := resolveLogPath()
 	if logPath == "" {
-		// #nosec G204 -- trusted local oracle tracer forwarding to verified target binary
+		// #nosec G204,G702 -- target is SHA-verified unless an operator opts in to a non-reference local binary; syscall.Exec passes argv directly without a shell.
 		return syscall.Exec(target, argv, os.Environ())
 	}
 	if err := writeTargetSidecar(logPath, target, actualSHA, isRef); err != nil {
@@ -177,7 +177,7 @@ func runParent() error {
 	_ = readyR.Close()
 
 	// Exec the unchanged reference binary in place; helper catches PTRACE_EVENT_EXEC.
-	// #nosec G204 -- trusted local oracle reference binary
+	// #nosec G204,G702 -- verifyTarget hash-pins the local oracle binary; syscall.Exec forwards argv directly without a shell.
 	return syscall.Exec(target, argv, os.Environ())
 }
 
@@ -557,9 +557,9 @@ func findExternalCalls(path string, targetVaddr uint64, excludeRange symRange) (
 		if data[i] != 0xe8 {
 			continue
 		}
-		rel := int64(int32(binary.LittleEndian.Uint32(data[i+1 : i+5])))
+		rel := int64(int32(binary.LittleEndian.Uint32(data[i+1 : i+5]))) // #nosec G115 -- x86-64 E8 encodes a signed 32-bit rel32 displacement; sign extension decodes it.
 		callVaddr := base + uint64(i)
-		dest := uint64(int64(callVaddr+5) + rel)
+		dest := uint64(int64(callVaddr+5) + rel) // #nosec G115 -- verified local x86-64 ELF VA plus signed rel32; convert the result back to a virtual address.
 		if dest != targetVaddr {
 			continue
 		}
