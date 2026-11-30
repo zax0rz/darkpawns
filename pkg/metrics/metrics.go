@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -43,8 +44,10 @@ var (
 	// Memory metrics
 
 	// registerer is the registry metrics are collected into.
-	registerer prometheus.Registerer = prometheus.DefaultRegisterer
-	initOnce   sync.Once
+	registerer   prometheus.Registerer = prometheus.DefaultRegisterer
+	registererMu sync.RWMutex
+	initOnce     sync.Once
+	collectors   []prometheus.Collector
 
 	// activeConnections mirrors connectionsActive so we can guard against
 	// unmatched close events without reading the Prometheus gauge value.
@@ -52,11 +55,12 @@ var (
 )
 
 // Init creates and registers all metrics with the provided registerer.
-// It is safe to call multiple times; only the first call has effect.
+// Repeated calls register the shared collectors with each registry and select the registry served by Handler.
 func Init(r prometheus.Registerer) {
+	if r == nil {
+		r = prometheus.DefaultRegisterer
+	}
 	initOnce.Do(func() {
-		registerer = r
-
 		connectionsActive = prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "darkpawns_connections_active",
 			Help: "Number of active WebSocket connections",
@@ -133,7 +137,7 @@ func Init(r prometheus.Registerer) {
 			Buckets: prometheus.DefBuckets,
 		})
 
-		registerer.MustRegister(
+		collectors = []prometheus.Collector{
 			connectionsActive,
 			connectionsTotal,
 			connectionsErrors,
@@ -149,8 +153,19 @@ func Init(r prometheus.Registerer) {
 			errorsTotal,
 			dbQueriesTotal,
 			dbQueryDuration,
-		)
+		}
 	})
+	for _, collector := range collectors {
+		if err := r.Register(collector); err != nil {
+			var alreadyRegistered prometheus.AlreadyRegisteredError
+			if !errors.As(err, &alreadyRegistered) {
+				panic(err)
+			}
+		}
+	}
+	registererMu.Lock()
+	registerer = r
+	registererMu.Unlock()
 }
 
 // Connection tracking
@@ -229,7 +244,10 @@ func DBQuery(duration time.Duration) {
 // Handler returns the Prometheus metrics HTTP handler using the configured
 // registry. Init must have been called before Handler is used.
 func Handler() http.Handler {
-	return promhttp.HandlerFor(registerer.(prometheus.Gatherer), promhttp.HandlerOpts{})
+	registererMu.RLock()
+	gatherer := registerer.(prometheus.Gatherer)
+	registererMu.RUnlock()
+	return promhttp.HandlerFor(gatherer, promhttp.HandlerOpts{})
 }
 
 // RegisterMetrics registers all metrics (called automatically on import)
