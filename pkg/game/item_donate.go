@@ -18,14 +18,14 @@ func disposeInventorySnapshot(ch Actor) []*ObjectInstance {
 	}
 }
 
-func disposeAddInventory(ch Actor, obj *ObjectInstance) {
+func disposeAddInventory(ch Actor, obj *ObjectInstance) error {
 	switch v := ch.(type) {
 	case *Player:
-		//nolint:errcheck // best-effort rollback
-		v.Inventory.AddItem(obj)
+		return v.Inventory.AddItem(obj)
 	case *MobInstance:
 		v.AddToInventory(obj)
 	}
+	return nil
 }
 
 func disposeRemoveInventory(ch Actor, obj *ObjectInstance) {
@@ -99,7 +99,10 @@ func (w *World) performDispose(ch Actor, obj *ObjectInstance, mode int, sname st
 		if err := w.MoveObjectToRoomFront(obj, donationRoom); err != nil {
 			slog.Error("donation move failed",
 				"player", ch.GetName(), "item_vnum", obj.VNum, "error", err)
-			disposeAddInventory(ch, obj)
+			if rollbackErr := disposeAddInventory(ch, obj); rollbackErr != nil {
+				slog.Error("failed to restore donated item to inventory",
+					"player", ch.GetName(), "item_vnum", obj.VNum, "error", rollbackErr)
+			}
 			return 0
 		}
 		// C act() receives a NULL actor here (src/act.item.c:511), so it uses the

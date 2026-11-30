@@ -1,6 +1,8 @@
 package game
 
 import (
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -137,6 +139,26 @@ func TestPerformDispose(t *testing.T) {
 		if item == tagged {
 			t.Errorf("NODONATE item should not land in the donation room")
 		}
+	}
+}
+
+func TestPerformDisposeLogsFailedDonationRollback(t *testing.T) {
+	w, ch, _ := newDonateTestWorld(t)
+	item := newDonatableItem(3010, "a copper ring", "ring", 25)
+	if err := ch.Inventory.AddItem(item); err != nil {
+		t.Fatalf("AddItem: %v", err)
+	}
+	// Make the rollback fail after the invalid destination rejects the donation.
+	ch.Inventory.Capacity = 0
+
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	w.performDispose(ch, item, scmdDonate, "donate", -1)
+	if !strings.Contains(logs.String(), "failed to restore donated item to inventory") {
+		t.Fatalf("rollback failure was not logged: %s", logs.String())
 	}
 }
 
