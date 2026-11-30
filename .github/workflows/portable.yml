@@ -7,6 +7,8 @@ on:
       - 'cmd/darkpawns/**'
       - 'internal/portable/**'
       - 'internal/releaseauth/**'
+      - 'internal/launchctl/**'
+      - 'internal/buildcompat/**'
       - 'cmd/dp-release/**'
       - 'bootstrap/**'
       - '.github/workflows/release.yml'
@@ -20,6 +22,33 @@ on:
       - 'scripts/*portable*'
       - 'scripts/test_install_entry.py'
       - 'website/static/install.sh'
+  push:
+    branches: [main]
+    paths:
+      - '.goreleaser.yaml'
+      - '.github/workflows/portable.yml'
+      - 'cmd/darkpawns/**'
+      - 'internal/portable/**'
+      - 'internal/releaseauth/**'
+      - 'internal/launchctl/**'
+      - 'internal/buildcompat/**'
+      - 'cmd/dp-release/**'
+      - 'bootstrap/**'
+      - '.github/workflows/release.yml'
+      - 'cmd/server/**'
+      - 'pkg/**'
+      - 'lib/**'
+      - 'web/**'
+      - 'admin-ui/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'scripts/*portable*'
+      - 'scripts/test_install_entry.py'
+      - 'website/static/install.sh'
+  schedule:
+    # Nightly full matrix, so a macOS-only runtime break from a PR that
+    # skipped the Mac runner surfaces within a day.
+    - cron: '17 7 * * *'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -33,11 +62,52 @@ env:
   GOEXPERIMENT: nojsonv2
 
 jobs:
+  plan:
+    # Hosted macOS arm64 runners are capacity-limited: a queued job that no
+    # runner acquires is cancelled after about 15 minutes. Request a Mac on a
+    # pull request only when it changes the surface that behaves differently
+    # on macOS (launcher, service, updater, installer, release tooling). Every
+    # other event (push to main, nightly, dispatch, release) runs all three.
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.plan.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          ref: ${{ inputs.release_ref || github.ref }}
+      - id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          full='["ubuntu-latest","macos-latest","windows-latest"]'
+          lean='["ubuntu-latest","windows-latest"]'
+          if [ "$EVENT" != pull_request ]; then
+            echo "os=$full" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The pull_request checkout is the merge commit; its first parent is
+          # the base, so this lists exactly the files the PR changes.
+          if ! changed=$(git diff --name-only HEAD^1 HEAD); then
+            echo "::warning::could not list changed files; running the full matrix"
+            echo "os=$full" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mac_surface='^(\.goreleaser\.yaml|\.github/workflows/(portable|release)\.yml|cmd/darkpawns/|cmd/dp-release/|internal/portable/|internal/releaseauth/|internal/launchctl/|internal/buildcompat/|bootstrap/|scripts/[^/]*portable[^/]*|scripts/test_install_entry\.py|website/static/install\.sh|go\.mod|go\.sum)'
+          if grep -qE "$mac_surface" <<<"$changed"; then
+            echo "os=$full" >> "$GITHUB_OUTPUT"
+          else
+            echo "No macOS-specific path changed; macOS runs on main and nightly."
+            echo "os=$lean" >> "$GITHUB_OUTPUT"
+          fi
+
   native:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +131,15 @@ jobs:
           python -m unittest discover -s scripts -p test_publisher_key_copies.py
           node --test scripts/connection-info.test.mjs
           python -m pip install 'websockets>=12,<16'
+      - name: Cross-compile for macOS when the Mac runner is skipped
+        if: runner.os == 'Linux' && !contains(needs.plan.outputs.os, 'macos')
+        shell: bash
+        run: |
+          # The two binaries the macOS bundle ships, then every package's code
+          # and tests type-checked for darwin. dp-draw-tracer is a Linux-only
+          # ptrace tool and never ships.
+          GOOS=darwin GOARCH=arm64 go build ./cmd/darkpawns ./cmd/server
+          GOOS=darwin GOARCH=arm64 go vet $(go list ./... | grep -v '/cmd/dp-draw-tracer$')
       - name: Windows editor access adapter
         if: runner.os == 'Windows'
         run: go test ./pkg/session -run '^TestPortableWindowsEditorDelete$'
