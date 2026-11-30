@@ -202,7 +202,7 @@ func extractArchive(path, destination string) (map[string]any, []string, error) 
 	r := tar.NewReader(gz)
 	for {
 		h, err := r.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

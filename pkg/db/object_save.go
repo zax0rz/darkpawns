@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -61,7 +62,7 @@ func (d *DB) GetObjectSave(name string) (*ObjectSave, error) {
 	s := &ObjectSave{}
 	var raw []byte
 	err := d.queryRow("SELECT identity,kind,objects FROM object_saves WHERE identity=?", ObjectSaveIdentity(name)).Scan(&s.Identity, &s.Kind, &raw)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {

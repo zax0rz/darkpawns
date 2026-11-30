@@ -275,7 +275,7 @@ func corruptMail(t faultTrees, mode mailFaultMode) error {
 				if st != nil {
 					size = st.Size()
 				}
-				return fmt.Errorf("fault-corrupt-mail bad-header: %s has no block to corrupt (send mail first): readErr=%v size=%d", p, err, size)
+				return fmt.Errorf("fault-corrupt-mail bad-header: %s has no block to corrupt (send mail first): readErr=%v size=%d", p, err, size) //nolint:errorlint // err is nil when the file is empty; %w would print %!w(<nil>) and change the diagnostic text
 			}
 			garbage := []byte{0x64, 0x00, 0x00, 0x00} // 100: neither HEADER(-1) nor DELETED(-3)
 			copy(data[:len(garbage)], garbage)

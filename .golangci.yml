@@ -10,6 +10,7 @@ linters:
     - gocritic
     - nilerr
     - sqlclosecheck
+    - errorlint
 
   settings:
     errcheck:
@@ -36,6 +37,14 @@ linters:
       - path: _test\.go
         linters:
           - errcheck
+      # errorlint covers non-game production code only; the player-facing
+      # runtime and tests are out of scope (docs/plans/PROPOSAL-2026-11-go-ci-checks.md).
+      - path: ^pkg/(game|combat|command|spells|events|session)/
+        linters:
+          - errorlint
+      - path: _test\.go
+        linters:
+          - errorlint
       # staticcheck SA5011 (nil-deref) false-positives on the `if x == nil { t.Fatal() }; x.field`
       # guard idiom in tests — surfaced only under the go1.26.5 toolchain (staticcheck stops tracking
       # that t.Fatal is terminal). Scoped to test files; SA5011 still guards non-test code.

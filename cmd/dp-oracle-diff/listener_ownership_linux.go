@@ -131,7 +131,7 @@ func waitOwnedListener(p *process, port int, timeout time.Duration) error {
 	for time.Now().Before(deadline) {
 		select {
 		case <-p.done:
-			return fmt.Errorf("listener ownership: %s exited before readiness: %v\nserver log:\n%s", p.name, p.waitErr, p.log.String())
+			return fmt.Errorf("listener ownership: %s exited before readiness: %v\nserver log:\n%s", p.name, p.waitErr, p.log.String()) //nolint:errorlint // waitErr is nil after a clean exit; %w would print %!w(<nil>) and change the diagnostic text
 		default:
 		}
 		own, foreign, err := ownedListener(p.cmd.Process.Pid, port)

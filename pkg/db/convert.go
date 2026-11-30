@@ -199,7 +199,7 @@ func decodePersistedItems(data []byte, playerName, field string, current, legacy
 		"field", field,
 		"current_format_error", currentErr,
 		"legacy_format_error", legacyErr)
-	return false, fmt.Errorf("decode persisted %s: current format: %w; legacy format: %v", field, currentErr, legacyErr)
+	return false, fmt.Errorf("decode persisted %s: current format: %w; legacy format: %w", field, currentErr, legacyErr)
 }
 
 // restorePersistedMail reconstructs the one synthetic inventory object that
