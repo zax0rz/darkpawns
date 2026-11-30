@@ -68,7 +68,8 @@ func NewFromEnvironment() (*Handler, error) {
 	if to == "" || host == "" || port == "" || user == "" || password == "" || turnstileSecret == "" || len(expectedHostnames) == 0 {
 		return nil, errors.New("contact delivery environment is incomplete")
 	}
-	if _, err := mail.ParseAddress(to); err != nil {
+	recipient, err := mail.ParseAddress(to)
+	if err != nil {
 		return nil, fmt.Errorf("invalid CONTACT_TO: %w", err)
 	}
 	if _, err := strconv.Atoi(port); err != nil {
@@ -82,7 +83,7 @@ func NewFromEnvironment() (*Handler, error) {
 		},
 		send: &smtpSender{
 			address: net.JoinHostPort(host, port), host: host, username: user,
-			password: password, from: user, to: to,
+			password: password, from: user, to: to, recipient: recipient.Address,
 		},
 		limit: newRateLimiter(5, time.Hour),
 	}, nil
@@ -236,6 +237,7 @@ func (v *turnstileVerifier) Verify(ctx context.Context, token, remoteIP string) 
 
 type smtpSender struct {
 	address, host, username, password, from, to string
+	recipient                                   string
 }
 
 func (s *smtpSender) Send(form submission) error {
@@ -248,7 +250,7 @@ func (s *smtpSender) Send(form submission) error {
 		s.to, s.from, form.Email, subjectName, form.Character, form.Years, form.Email, form.Message,
 	)
 	auth := smtp.PlainAuth("", s.username, s.password, s.host)
-	return smtp.SendMail(s.address, auth, s.from, []string{s.to}, []byte(body))
+	return smtp.SendMail(s.address, auth, s.from, []string{s.recipient}, []byte(body))
 }
 
 type rateLimiter struct {
