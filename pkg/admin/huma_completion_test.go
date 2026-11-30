@@ -126,3 +126,30 @@ func TestHumaLoginPreservesPublicFailureBytes(t *testing.T) {
 		t.Fatalf("login without database = %d %q; want legacy 503 bytes", rec.Code, rec.Body.String())
 	}
 }
+
+func TestHumaLoginAppliesBodyLimitBeforeDecode(t *testing.T) {
+	setJWTSecret(t)
+	t.Setenv("ADMIN_STORE_PATH", filepath.Join(t.TempDir(), "admin-store.json"))
+	handler, err := NewRouter(testWorld(t), nil, NewLogBuffer(10), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := `{"player_name":"Aidan","password":"secret"}` + strings.Repeat(" ", 64<<10)
+	req := httptest.NewRequest(http.MethodPost, "/admin/login", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	attempts := auth.NewLoginAttemptTracker(auth.LoginAttemptConfig{Threshold: 10, Lockout: time.Minute})
+	t.Cleanup(attempts.Stop)
+	want := httptest.NewRecorder()
+	oversizedPassword := `{"player_name":"Aidan","password":"` + strings.Repeat("x", 100<<10) + `"}`
+	handleLogin(nil, attempts, auth.NewAccountBudgetTracker(0, 0)).ServeHTTP(want, httptest.NewRequest(http.MethodPost, "/admin/login", strings.NewReader(oversizedPassword)))
+	if want.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("existing login limit response = %d %q; want 413", want.Code, want.Body.String())
+	}
+	if rec.Code != want.Code || rec.Body.String() != want.Body.String() || rec.Header().Get("Content-Type") != want.Header().Get("Content-Type") {
+		t.Fatalf("oversized Huma login = %d %q (%q), want existing response %d %q (%q)", rec.Code, rec.Body.String(), rec.Header().Get("Content-Type"), want.Code, want.Body.String(), want.Header().Get("Content-Type"))
+	}
+}
