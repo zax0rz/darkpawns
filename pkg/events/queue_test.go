@@ -63,6 +63,26 @@ func TestCancel(t *testing.T) {
 	}
 }
 
+func TestCancelRemovesEventsImmediately(t *testing.T) {
+	eq := NewEventQueue(10 * time.Millisecond)
+	fn := func(_ context.Context, _, _, _, _ int, _ string, _ int) int64 { return 0 }
+
+	id := eq.Create(5, 100, 0, 0, 0, "cancel", 1, fn)
+	eq.Create(6, 200, 0, 0, 0, "keep", 1, fn)
+	eq.Cancel(id)
+	if len(eq.events) != 1 || eq.events[0].Source != 200 {
+		t.Fatalf("queue after Cancel = %#v, want only source 200", eq.events)
+	}
+
+	eq.Create(7, 100, 0, 0, 0, "cancel_by_source", 1, fn)
+	if got := eq.CancelBySource(100); got != 1 {
+		t.Fatalf("CancelBySource removed %d events, want 1", got)
+	}
+	if len(eq.events) != 1 || eq.events[0].Source != 200 {
+		t.Fatalf("queue after CancelBySource = %#v, want only source 200", eq.events)
+	}
+}
+
 // TestReenqueue verifies that events with return value > 0 are re-enqueued.
 // Source: events.c event_process() lines 93-99 (3/6/98 ejg change).
 func TestReenqueue(t *testing.T) {
