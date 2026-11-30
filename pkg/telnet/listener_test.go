@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -19,6 +20,28 @@ import (
 	"github.com/zax0rz/darkpawns/pkg/parser"
 	"github.com/zax0rz/darkpawns/pkg/session"
 )
+
+func TestLoginIdleTimeoutRejectsOverflowingEnvValue(t *testing.T) {
+	const childFlag = "DP_TEST_LOGIN_IDLE_TIMEOUT_CHILD"
+	if os.Getenv(childFlag) == "1" {
+		if got := loginIdleTimeout(); got != 120*time.Second {
+			t.Fatalf("LOGIN_IDLE_TIMEOUT overflow = %v, want default 2m", got)
+		}
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestLoginIdleTimeoutRejectsOverflowingEnvValue$")
+	for _, value := range os.Environ() {
+		name, _, _ := strings.Cut(value, "=")
+		if name != "LOGIN_IDLE_TIMEOUT" && name != childFlag {
+			cmd.Env = append(cmd.Env, value)
+		}
+	}
+	cmd.Env = append(cmd.Env, "LOGIN_IDLE_TIMEOUT=9223372037", childFlag+"=1")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("child rejected overflowing LOGIN_IDLE_TIMEOUT: %v\n%s", err, output)
+	}
+}
 
 func newTestManager(t *testing.T) (*session.Manager, *game.World) {
 	t.Helper()
