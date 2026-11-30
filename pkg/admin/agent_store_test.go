@@ -26,7 +26,7 @@ func TestAgentStore_New(t *testing.T) {
 	}
 }
 
-func TestAgentStore_InvalidJSONDoesNotResetStore(t *testing.T) {
+func TestAgentStore_InvalidJSONMovedAsideAndStartsFresh(t *testing.T) {
 	path, _ := tempStorePath(t)
 	want := []byte(`{"findings":[`)
 	if err := os.WriteFile(path, want, 0o600); err != nil {
@@ -34,18 +34,25 @@ func TestAgentStore_InvalidJSONDoesNotResetStore(t *testing.T) {
 	}
 
 	store, err := NewAgentStore(path)
-	if err == nil {
-		t.Fatal("expected malformed store to return an error")
-	}
-	if store != nil {
-		t.Fatalf("expected nil store on invalid JSON, got %T", store)
-	}
-	got, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read store after failed load: %v", err)
+		t.Fatalf("malformed store stopped startup: %v", err)
+	}
+	if len(store.GetAgents()) == 0 {
+		t.Fatal("fresh store after a corrupt file has no seeded agents")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("corrupt store left in place where the next Save would overwrite it: %v", err)
+	}
+	aside, err := filepath.Glob(path + ".corrupt-*")
+	if err != nil || len(aside) != 1 {
+		t.Fatalf("want one moved-aside copy, got %v (%v)", aside, err)
+	}
+	got, err := os.ReadFile(aside[0])
+	if err != nil {
+		t.Fatalf("read moved-aside store: %v", err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatalf("malformed store was changed: got %q, want %q", got, want)
+		t.Fatalf("moved-aside store changed: got %q, want %q", got, want)
 	}
 }
 
