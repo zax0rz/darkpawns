@@ -17,8 +17,9 @@ import (
 
 // Manager handles all moderation operations.
 type Manager struct {
-	mu sync.RWMutex
-	db *sql.DB
+	mu                   sync.RWMutex
+	wordFilterMutationMu sync.Mutex
+	db                   *sql.DB
 
 	hasDB bool
 
@@ -82,6 +83,16 @@ func (m *Manager) query(query string, args ...any) (*sql.Rows, error) {
 
 func (m *Manager) queryRow(query string, args ...any) *sql.Row {
 	return m.db.QueryRow(query, args...)
+}
+
+var insertWordFilterRow = func(m *Manager, pattern string, isRegex bool, action FilterAction, createdBy string) (int, error) {
+	var id int
+	err := m.queryRow(
+		`INSERT INTO word_filters (pattern, is_regex, action, created_by)
+		 VALUES (?, ?, ?, ?) RETURNING id`,
+		pattern, isRegex, action, createdBy,
+	).Scan(&id)
+	return id, err
 }
 
 // execDDL runs one schema statement. Statements are written in SQLite's own
@@ -667,6 +678,9 @@ func (m *Manager) GetWordFilters() []WordFilterEntry {
 // write failed; the filter is still active in memory, but callers should warn
 // the admin that it will not survive a restart.
 func (m *Manager) AddWordFilter(pattern string, isRegex bool, actionStr, createdBy string) error {
+	m.wordFilterMutationMu.Lock()
+	defer m.wordFilterMutationMu.Unlock()
+
 	action := FilterActionCensor
 	switch strings.ToLower(actionStr) {
 	case "censor":
@@ -703,15 +717,12 @@ func (m *Manager) AddWordFilter(pattern string, isRegex bool, actionStr, created
 	if m.hasDB {
 		// Use RETURNING so the in-memory ID matches the DB row and removals hit
 		// the correct row regardless of how loadWordFilters ordered the slice.
-		row := m.queryRow(
-			`INSERT INTO word_filters (pattern, is_regex, action, created_by)
-			 VALUES (?, ?, ?, ?) RETURNING id`,
-			pattern, isRegex, action, createdBy,
-		)
-		if err := row.Scan(&entry.ID); err != nil {
+		id, err := insertWordFilterRow(m, pattern, isRegex, action, createdBy)
+		if err != nil {
 			slog.Error("failed to persist word filter", "error", err)
 			return fmt.Errorf("persist word filter: %w", err)
 		}
+		entry.ID = id
 		// Update the in-memory entry with the real DB id.
 		m.mu.Lock()
 		for i := range m.wordFilters {
@@ -730,6 +741,9 @@ func (m *Manager) AddWordFilter(pattern string, isRegex bool, actionStr, created
 // filter remains active in memory (it would otherwise reappear on the next
 // restart, since loadWordFilters re-loads the still-present row).
 func (m *Manager) RemoveWordFilter(filterID int) {
+	m.wordFilterMutationMu.Lock()
+	defer m.wordFilterMutationMu.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

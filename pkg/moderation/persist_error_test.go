@@ -3,6 +3,7 @@ package moderation
 import (
 	"database/sql"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -108,6 +109,81 @@ func TestRemoveWordFilter_NoDBRemovesMemoryEntry(t *testing.T) {
 
 	if got := len(m.GetWordFilters()); got != 0 {
 		t.Errorf("expected filter removed from memory, got %d filter(s)", got)
+	}
+}
+
+func TestRemoveWordFilterWaitsForPendingInsert(t *testing.T) {
+	m := newModerationManager(t, "sqlite://"+filepath.Join(t.TempDir(), "pending-remove.db"))
+	pattern := uniqueModerationName("pendingremove")
+	previousInsert := insertWordFilterRow
+	insertEntered := make(chan struct{})
+	releaseInsert := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseInsert) }) }
+	insertWordFilterRow = func(manager *Manager, pattern string, isRegex bool, action FilterAction, createdBy string) (int, error) {
+		close(insertEntered)
+		<-releaseInsert
+		return previousInsert(manager, pattern, isRegex, action, createdBy)
+	}
+
+	var workers sync.WaitGroup
+	addDone := make(chan error, 1)
+	workers.Go(func() {
+		addDone <- m.AddWordFilter(pattern, false, "censor", "admin")
+	})
+	removeDone := make(chan struct{})
+	t.Cleanup(func() {
+		release()
+		done := make(chan struct{})
+		go func() {
+			workers.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Error("word-filter workers did not finish during cleanup")
+		}
+		insertWordFilterRow = previousInsert
+	})
+	select {
+	case <-insertEntered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("word-filter insert did not reach the persistence boundary")
+	}
+	filters := m.GetWordFilters()
+	if len(filters) != 1 || filters[0].Pattern != pattern {
+		t.Fatalf("pending in-memory filters = %+v", filters)
+	}
+	filterID := filters[0].ID
+	workers.Go(func() {
+		m.RemoveWordFilter(filterID)
+		close(removeDone)
+	})
+
+	removedDuringInsert := false
+	select {
+	case <-removeDone:
+		removedDuringInsert = true
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+	if err := <-addDone; err != nil {
+		t.Fatalf("AddWordFilter: %v", err)
+	}
+	if !removedDuringInsert {
+		select {
+		case <-removeDone:
+		case <-time.After(3 * time.Second):
+			t.Fatal("RemoveWordFilter did not finish after the insert")
+		}
+	}
+	var rows int
+	if err := m.queryRow(`SELECT COUNT(*) FROM word_filters WHERE pattern = ?`, pattern).Scan(&rows); err != nil {
+		t.Fatalf("count persisted word filters: %v", err)
+	}
+	if rows != 0 {
+		t.Fatalf("removed pending filter still has %d database row(s)", rows)
 	}
 }
 
