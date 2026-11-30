@@ -107,11 +107,23 @@ func TestSupervisionRespectsStopAndPendingRecovery(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(instance, ".updates"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(instance, ".updates", "transaction.json"), []byte("broken journal"), 0o600); err != nil {
+	id := strings.Repeat("a", 32)
+	if err := saveUpdate(instance, updateRecord{
+		ID:        id,
+		Phase:     "prepared",
+		Previous:  filepath.Join(instance, "releases", "previous"),
+		Candidate: filepath.Join(updatePath(instance), id, "release"),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := ensureSupervised(context.Background(), "missing bundle must not launch", instance); err != nil {
 		t.Fatal("pending recovery was not left to the operator", err)
+	}
+	if err := os.WriteFile(filepath.Join(instance, ".updates", "transaction.json"), []byte("broken journal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureSupervised(context.Background(), "missing bundle must not launch", instance); err == nil || !strings.Contains(err.Error(), filepath.Join(instance, ".updates", "transaction.json")) {
+		t.Fatalf("journal parse failure = %v, want an error naming transaction.json", err)
 	}
 	var state supervisionState
 	if err := readJSON(filepath.Join(instance, ".supervision.json"), &state); err != nil || !state.Wanted {

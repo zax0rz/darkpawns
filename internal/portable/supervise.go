@@ -130,7 +130,11 @@ func supervisedStartNeeded(ctx context.Context, instance string) (bool, error) {
 		return false, nil
 	}
 	if err := pendingUpdate(instance); err != nil {
-		return false, nil //nolint:nilerr // the updater/recovery owns the transition, including on failure
+		if errors.Is(err, errUpdateRecoveryRequired) {
+			return false, nil //nolint:nilerr // pending recovery owns this transition; keep the supervisor stopped
+		}
+		path := filepath.Join(updatePath(instance), "transaction.json")
+		return false, fmt.Errorf("check update transaction %s: %w", path, err)
 	}
 	status, err := Status(ctx, instance)
 	return status.State == "stopped", err
