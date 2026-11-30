@@ -248,3 +248,15 @@ func TestCacheServesAndRevalidates(t *testing.T) {
 		t.Fatalf("POST = %d", post.Code)
 	}
 }
+
+func TestCacheMapReturnsIndependentBytes(t *testing.T) {
+	cache := NewCache(keep(), time.Hour)
+	data, version := cache.Map()
+	want := append([]byte(nil), data...)
+	data[0] = '!'
+
+	got, gotVersion := cache.Map()
+	if !bytes.Equal(got, want) || gotVersion != version {
+		t.Fatal("mutating a returned map changed the cached document or version")
+	}
+}

@@ -43,6 +43,11 @@ func (c *Cache) refresh() {
 
 // Map returns the current map document and its version.
 func (c *Cache) Map() ([]byte, string) {
+	data, version := c.snapshot()
+	return append([]byte(nil), data...), version
+}
+
+func (c *Cache) snapshot() ([]byte, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.refresh()
@@ -66,7 +71,7 @@ func (c *Cache) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	data, version := c.Map()
+	data, version := c.snapshot()
 	if data == nil {
 		http.Error(w, "map unavailable", http.StatusServiceUnavailable)
 		return
