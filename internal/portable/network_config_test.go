@@ -1,12 +1,14 @@
 package portable
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -100,6 +102,92 @@ func TestSaveNetworkConfigWaitsForConcurrentWriterLock(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("save did not resume after writer released lock")
+	}
+}
+
+func TestApplyNetworkConfigHoldsNetworkConfigLockThroughTransaction(t *testing.T) {
+	instance := configFixture(t, nil)
+	proposal, err := SaveNetworkConfig(instance, NetworkProposal{
+		Telnet: ListenerProposal{Enabled: true, Port: 42069},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousStart, previousVerify := applyConfigStart, applyConfigVerify
+	started := make(chan struct{})
+	releaseStart := make(chan struct{})
+	var releaseOnce, startedOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseStart) }) }
+	applyConfigStart = func(context.Context, string, string) (RuntimeStatus, error) {
+		startedOnce.Do(func() { close(started) })
+		<-releaseStart
+		return RuntimeStatus{State: "running"}, nil
+	}
+	applyConfigVerify = func(context.Context, string) error { return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	applyDone := make(chan error, 1)
+	applyExited := make(chan struct{})
+	t.Cleanup(func() {
+		release()
+		cancel()
+		select {
+		case <-applyExited:
+		case <-time.After(3 * time.Second):
+			t.Error("apply goroutine did not exit during cleanup")
+		}
+		applyConfigStart, applyConfigVerify = previousStart, previousVerify
+	})
+
+	go func() {
+		defer close(applyExited)
+		applyDone <- ApplyNetworkConfig(ctx, instance, proposal.Config.Revision)
+	}()
+	select {
+	case <-started:
+	case err := <-applyDone:
+		t.Fatalf("apply returned before candidate startup: %v", err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("apply did not reach candidate startup")
+	}
+
+	saveDone := make(chan error, 1)
+	go func() {
+		_, err := SaveNetworkConfig(instance, NetworkProposal{
+			Revision: 1,
+			Telnet:   ListenerProposal{Enabled: true, Port: 42070},
+		})
+		saveDone <- err
+	}()
+	select {
+	case saveErr := <-saveDone:
+		release()
+		applyErr := <-applyDone
+		if applyErr != nil {
+			t.Fatalf("apply: %v", applyErr)
+		}
+		t.Fatalf("save completed during apply: %v", saveErr)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	release()
+	select {
+	case err := <-applyDone:
+		if err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("apply did not finish after candidate startup was released")
+	}
+	select {
+	case err := <-saveDone:
+		if err != nil {
+			t.Fatalf("save after apply: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("save did not resume after apply released the network configuration lock")
+	}
+	if got := revisionOf(t, instance); got != 2 {
+		t.Fatalf("revision after serialized apply and save = %d, want 2", got)
 	}
 }
 
