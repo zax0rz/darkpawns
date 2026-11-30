@@ -42,6 +42,11 @@ func TestVersionChangeDecisionRefusesDowngrades(t *testing.T) {
 	if err := versionChangeDecision(manifest("v0.1.9", "c1"), manifest("v0.1.8", "c2"), true); err != nil {
 		t.Fatalf("--allow-downgrade refused an older release: %v", err)
 	}
+	current := manifest("v18446744073709551616.0.0", "c1")
+	target := manifest("v18446744073709551615.99.99", "c2")
+	if err := versionChangeDecision(current, target, false); err == nil || !strings.Contains(err.Error(), "refusing to downgrade") {
+		t.Fatalf("overflow-sized older release accepted: %v", err)
+	}
 }
 
 func TestVersionChangeDecisionRefusesEqualVersionDifferentCommit(t *testing.T) {
