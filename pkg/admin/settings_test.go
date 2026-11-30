@@ -1,12 +1,14 @@
 package admin
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -327,5 +329,64 @@ func TestSettingsAuditHistoryEndpoint(t *testing.T) {
 	out := settingsRequest(handler, "GET", "/admin/settings/audit", nil, admin, true)
 	if out.Code != 200 || !strings.Contains(out.Body.String(), "settings.save.sessions") {
 		t.Fatalf("audit view: %d %s", out.Code, out.Body.String())
+	}
+}
+
+func TestSettingsAuditHistoryReadsTailWithBoundedMemory(t *testing.T) {
+	logger, err := audit.NewAuditLogger(filepath.Join(t.TempDir(), "audit.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := logger.Filename()
+	if err := logger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const prefixSize = 32 << 20
+	if err := os.Truncate(path, prefixSize); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tail bytes.Buffer
+	tail.WriteByte('\n') // Terminate the sparse, invalid prefix as one log line.
+	for i := range 120 {
+		line, err := json.Marshal(audit.AuditEvent{
+			EventType: "administration",
+			Action:    fmt.Sprintf("settings.test.%03d", i),
+			Details:   strings.Repeat("x", 700),
+			Success:   true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tail.Write(line)
+		tail.WriteByte('\n')
+	}
+	if _, err := file.Write(tail.Bytes()); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	events, err := settingsAuditHistory(logger)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 16<<20 {
+		t.Fatalf("settingsAuditHistory allocated %d bytes for the tail of a %d-byte log", got, prefixSize+int64(tail.Len()))
+	}
+	if len(events) != 100 {
+		t.Fatalf("got %d events, want last 100", len(events))
+	}
+	if events[0].Action != "settings.test.119" || events[99].Action != "settings.test.020" {
+		t.Fatalf("wrong event range/order: first %q, last %q", events[0].Action, events[99].Action)
 	}
 }
