@@ -70,6 +70,89 @@ func TestMailIdentityRenameRefreshesStableIDNameCache(t *testing.T) {
 	}
 }
 
+func TestMailIdentityRefreshPreservesRememberedPlayerAfterStaleSnapshot(t *testing.T) {
+	database := testutil.NewMockDatabase()
+	existing := &db.PlayerRecord{Name: "Existing"}
+	if err := database.CreatePlayer(existing); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := newMailIdentity(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshotStarted := make(chan struct{})
+	releaseSnapshot := make(chan struct{})
+	var snapshotOnce sync.Once
+	release := func() { snapshotOnce.Do(func() { close(releaseSnapshot) }) }
+	identity.database = &mailIdentityRefreshSnapshotDB{
+		GameStore: database,
+		name:      existing.Name,
+		started:   snapshotStarted,
+		release:   releaseSnapshot,
+	}
+	refreshDone := make(chan error, 1)
+	refreshExited := make(chan struct{})
+	go func() {
+		defer close(refreshExited)
+		refreshDone <- identity.refresh()
+	}()
+	t.Cleanup(func() {
+		release()
+		select {
+		case <-refreshExited:
+		case <-time.After(3 * time.Second):
+			t.Error("identity refresh did not exit during cleanup")
+		}
+	})
+	select {
+	case <-snapshotStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("identity refresh did not read its stale snapshot")
+	}
+
+	late := &db.PlayerRecord{Name: "LatePlayer"}
+	if err := database.CreatePlayer(late); err != nil {
+		t.Fatal(err)
+	}
+	rememberStarted := make(chan struct{})
+	rememberDone := make(chan error, 1)
+	go func() {
+		close(rememberStarted)
+		rememberDone <- identity.remember(late)
+	}()
+	select {
+	case <-rememberStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("remember did not start")
+	}
+	rememberedBeforeRefreshFinished := false
+	select {
+	case err := <-rememberDone:
+		if err != nil {
+			t.Fatalf("remember late player: %v", err)
+		}
+		rememberedBeforeRefreshFinished = true
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	release()
+	if err := <-refreshDone; err != nil {
+		t.Fatalf("refresh stale snapshot: %v", err)
+	}
+	if !rememberedBeforeRefreshFinished {
+		if err := <-rememberDone; err != nil {
+			t.Fatalf("remember late player after refresh: %v", err)
+		}
+	}
+	identity.mu.RLock()
+	got := identity.byID[late.ID]
+	identity.mu.RUnlock()
+	if got != late.Name {
+		t.Fatalf("mail identity after stale refresh = %q, want %q", got, late.Name)
+	}
+}
+
 func TestMailIdentityRefreshCannotOverwriteCompletedRename(t *testing.T) {
 	database, err := db.New(filepath.Join(t.TempDir(), "players.db"))
 	if err != nil {
@@ -171,6 +254,26 @@ type mailIdentityStaleSnapshotDB struct {
 	started chan struct{}
 	release chan struct{}
 	once    sync.Once
+}
+
+type mailIdentityRefreshSnapshotDB struct {
+	db.GameStore
+	name    string
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (f *mailIdentityRefreshSnapshotDB) ListPlayerNames() ([]string, error) {
+	return []string{f.name}, nil
+}
+
+func (f *mailIdentityRefreshSnapshotDB) GetPlayer(name string) (*db.PlayerRecord, error) {
+	if name == f.name {
+		f.once.Do(func() { close(f.started) })
+		<-f.release
+	}
+	return f.GameStore.GetPlayer(name)
 }
 
 func (f *mailIdentityStaleSnapshotDB) ListPlayerNames() ([]string, error) {

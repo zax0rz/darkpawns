@@ -79,6 +79,11 @@ func (m *mailIdentity) remember(record *db.PlayerRecord) error {
 		return fmt.Errorf("invalid persistent identity")
 	}
 
+	// Serialize this cache update with refresh's snapshot replacement so a
+	// newly remembered identity cannot be discarded by an older snapshot.
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if previous, exists := m.byID[record.ID]; exists && previous != record.Name {
