@@ -223,8 +223,13 @@ func TestCacheServesAndRevalidates(t *testing.T) {
 		t.Fatalf("GET = %d %q", first.Code, first.Header().Get("Content-Type"))
 	}
 	etag := first.Header().Get("ETag")
-	if etag == "" || get(etag).Code != http.StatusNotModified {
-		t.Fatal("a client with the current map should get 304")
+	if etag == "" {
+		t.Fatal("map response did not include an entity tag")
+	}
+	for _, value := range []string{etag, `"old-version", ` + etag, `W/` + etag, "*"} {
+		if got := get(value); got.Code != http.StatusNotModified {
+			t.Errorf("If-None-Match %q = %d, want 304", value, got.Code)
+		}
 	}
 
 	// A world change is served once the cache's lifetime has passed.

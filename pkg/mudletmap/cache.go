@@ -3,6 +3,7 @@ package mudletmap
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -73,7 +74,7 @@ func (c *Cache) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	etag := `"` + version + `"`
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "no-cache")
-	if r.Header.Get("If-None-Match") == etag {
+	if matchesIfNoneMatch(r.Header.Values("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -84,4 +85,50 @@ func (c *Cache) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(data); err != nil {
 		slog.Debug("Mudlet map write failed", "error", err)
 	}
+}
+
+func matchesIfNoneMatch(values []string, etag string) bool {
+	for _, value := range values {
+		if strings.Trim(value, " \t") == "*" {
+			return true
+		}
+		for i := 0; i < len(value); {
+			for i < len(value) && (value[i] == ' ' || value[i] == '\t' || value[i] == ',') {
+				i++
+			}
+			if i == len(value) {
+				break
+			}
+			if strings.HasPrefix(value[i:], "W/") {
+				i += 2
+			}
+			if i == len(value) || value[i] != '"' {
+				for i < len(value) && value[i] != ',' {
+					i++
+				}
+				continue
+			}
+			start := i
+			i++
+			for i < len(value) && value[i] != '"' {
+				i++
+			}
+			if i == len(value) {
+				break
+			}
+			if value[start:i+1] == etag {
+				return true
+			}
+			i++
+			for i < len(value) && (value[i] == ' ' || value[i] == '\t') {
+				i++
+			}
+			if i < len(value) && value[i] != ',' {
+				for i < len(value) && value[i] != ',' {
+					i++
+				}
+			}
+		}
+	}
+	return false
 }
