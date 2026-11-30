@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -65,8 +66,10 @@ func NewSlogHandler(base slog.Handler, buf *LogBuffer) slog.Handler {
 }
 
 type logBufferHandler struct {
-	base slog.Handler
-	buf  *LogBuffer
+	base   slog.Handler
+	buf    *LogBuffer
+	attrs  []slog.Attr
+	groups []string
 }
 
 func (h *logBufferHandler) Enabled(ctx context.Context, level slog.Level) bool {
@@ -91,8 +94,11 @@ func (h *logBufferHandler) Handle(ctx context.Context, record slog.Record) error
 	sb.WriteString(record.Time.Format(time.RFC3339))
 	sb.WriteByte(' ')
 	sb.WriteString(record.Message)
+	for _, attr := range h.attrs {
+		appendLogBufferAttr(&sb, nil, attr)
+	}
 	record.Attrs(func(a slog.Attr) bool {
-		fmt.Fprintf(&sb, " %s=%v", a.Key, a.Value)
+		appendLogBufferAttr(&sb, h.groups, a)
 		return true
 	})
 	if _, err := h.buf.Write([]byte(sb.String())); err != nil {
@@ -102,15 +108,49 @@ func (h *logBufferHandler) Handle(ctx context.Context, record slog.Record) error
 }
 
 func (h *logBufferHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	stored := append([]slog.Attr(nil), h.attrs...)
+	for _, attr := range attrs {
+		for _, group := range slices.Backward(h.groups) {
+			attr = slog.Attr{Key: group, Value: slog.GroupValue(attr)}
+		}
+		stored = append(stored, attr)
+	}
 	return &logBufferHandler{
-		base: h.base.WithAttrs(attrs),
-		buf:  h.buf,
+		base:   h.base.WithAttrs(attrs),
+		buf:    h.buf,
+		attrs:  stored,
+		groups: append([]string(nil), h.groups...),
 	}
 }
 
 func (h *logBufferHandler) WithGroup(name string) slog.Handler {
-	return &logBufferHandler{
-		base: h.base.WithGroup(name),
-		buf:  h.buf,
+	groups := append([]string(nil), h.groups...)
+	if name != "" {
+		groups = append(groups, name)
 	}
+	return &logBufferHandler{
+		base:   h.base.WithGroup(name),
+		buf:    h.buf,
+		attrs:  append([]slog.Attr(nil), h.attrs...),
+		groups: groups,
+	}
+}
+
+func appendLogBufferAttr(sb *strings.Builder, groups []string, attr slog.Attr) {
+	attr.Value = attr.Value.Resolve()
+	if attr.Equal(slog.Attr{}) {
+		return
+	}
+	if attr.Value.Kind() == slog.KindGroup {
+		nested := append(append([]string(nil), groups...), attr.Key)
+		for _, child := range attr.Value.Group() {
+			appendLogBufferAttr(sb, nested, child)
+		}
+		return
+	}
+	key := attr.Key
+	if len(groups) > 0 {
+		key = strings.Join(append(append([]string(nil), groups...), key), ".")
+	}
+	fmt.Fprintf(sb, " %s=%v", key, attr.Value)
 }
