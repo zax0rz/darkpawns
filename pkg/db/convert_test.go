@@ -93,6 +93,32 @@ func TestRecordToPlayerSkipsMalformedPersistedMailState(t *testing.T) {
 	}
 }
 
+func TestRecordToPlayerRejectsMalformedItemJSON(t *testing.T) {
+	tests := []struct {
+		name      string
+		inventory string
+		equipment string
+		field     string
+	}{
+		{name: "inventory", inventory: "{", equipment: "[]", field: "inventory"},
+		{name: "equipment", inventory: "[]", equipment: "{", field: "equipment"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			record := conversionRecord(tt.inventory)
+			record.Equipment = []byte(tt.equipment)
+			player, err := RecordToPlayer(record, newConversionWorld(t, nil))
+			if err == nil || player != nil {
+				t.Fatalf("RecordToPlayer = (%v, %v), want nil player and decode error", player, err)
+			}
+			if !strings.Contains(err.Error(), tt.field) {
+				t.Fatalf("RecordToPlayer error %q does not identify %s", err, tt.field)
+			}
+		})
+	}
+}
+
 func TestRecordToPlayerKeepsOrdinaryPrototypeInventoryPath(t *testing.T) {
 	proto := parser.Obj{VNum: 42, ShortDesc: "a plain token", Keywords: "token", TypeFlag: game.ITEM_OTHER}
 	world := newConversionWorld(t, []parser.Obj{proto})

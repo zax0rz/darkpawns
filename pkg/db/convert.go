@@ -71,6 +71,18 @@ func RecordToPlayer(r *PlayerRecord, world *game.World) (*game.Player, error) {
 	if err := game.ValidateCharacterData(r.CharacterData); err != nil {
 		return nil, err
 	}
+	var invItems []game.SaveItemData
+	var invVnums []int
+	inventoryCurrentFormat, err := decodePersistedItems(r.Inventory, r.Name, "inventory", &invItems, &invVnums)
+	if err != nil {
+		return nil, err
+	}
+	var eqItems []game.SaveItemData
+	var eqMap map[string]int
+	equipmentCurrentFormat, err := decodePersistedItems(r.Equipment, r.Name, "equipment", &eqItems, &eqMap)
+	if err != nil {
+		return nil, err
+	}
 	stats := game.CharStats{
 		Str:    r.StatStr,
 		StrAdd: r.StatStrAdd,
@@ -108,27 +120,23 @@ func RecordToPlayer(r *PlayerRecord, world *game.World) (*game.Player, error) {
 
 	// Restore inventory — try new SaveItemData format first, fall back to legacy []int.
 	if len(r.Inventory) > 0 {
-		var invItems []game.SaveItemData
-		if err := json.Unmarshal(r.Inventory, &invItems); err == nil {
+		if inventoryCurrentFormat {
 			restoreSavedItems(p, world, invItems, false)
 		} else {
 			// Legacy format: plain []int of vnums
-			var invVnums []int
-			if err := json.Unmarshal(r.Inventory, &invVnums); err == nil {
-				for _, vnum := range invVnums {
-					if proto, ok := world.GetObjPrototype(vnum); ok {
-						obj := world.NewObjectFromProto(proto, -1)
-						// Crash_load's obj_to_char (src/objsave.c:591)
-						// attaches each object to ch->carrying; the
-						// inventory location must be set like the
-						// equipment arm below and restoreSavedItems, or
-						// the restored object's Nowhere location makes a
-						// later corpse move or extraction duplicate it.
-						obj.Location = game.LocInventoryPlayer(p.Name)
-						if p.Inventory.RestoreItem(obj) {
-							slog.Warn("restored item over inventory capacity",
-								"player", p.Name, "vnum", obj.VNum)
-						}
+			for _, vnum := range invVnums {
+				if proto, ok := world.GetObjPrototype(vnum); ok {
+					obj := world.NewObjectFromProto(proto, -1)
+					// Crash_load's obj_to_char (src/objsave.c:591)
+					// attaches each object to ch->carrying; the
+					// inventory location must be set like the
+					// equipment arm below and restoreSavedItems, or
+					// the restored object's Nowhere location makes a
+					// later corpse move or extraction duplicate it.
+					obj.Location = game.LocInventoryPlayer(p.Name)
+					if p.Inventory.RestoreItem(obj) {
+						slog.Warn("restored item over inventory capacity",
+							"player", p.Name, "vnum", obj.VNum)
 					}
 				}
 			}
@@ -137,26 +145,22 @@ func RecordToPlayer(r *PlayerRecord, world *game.World) (*game.Player, error) {
 
 	// Restore equipment — try new SaveItemData format first, fall back to legacy map[string]int.
 	if len(r.Equipment) > 0 {
-		var eqItems []game.SaveItemData
-		if err := json.Unmarshal(r.Equipment, &eqItems); err == nil {
+		if equipmentCurrentFormat {
 			restoreSavedItems(p, world, eqItems, true)
 		} else {
 			// Legacy format: map[string]int of slot name -> vnum
-			var eqMap map[string]int
-			if err := json.Unmarshal(r.Equipment, &eqMap); err == nil {
-				for slotName, vnum := range eqMap {
-					slot, ok := game.ParseEquipmentSlot(slotName)
-					if !ok {
-						continue
-					}
-					if proto, ok := world.GetObjPrototype(vnum); ok {
-						obj := world.NewObjectFromProto(proto, -1)
-						obj.Location = game.LocEquippedPlayer(p.Name, slot)
-						if err := p.Equipment.SetSlot(slot, obj); err != nil {
-							slog.Warn("restore equipment slot", "player", p.Name, "error", err)
-						} else {
-							game.NameEquippedObject(p, obj)
-						}
+			for slotName, vnum := range eqMap {
+				slot, ok := game.ParseEquipmentSlot(slotName)
+				if !ok {
+					continue
+				}
+				if proto, ok := world.GetObjPrototype(vnum); ok {
+					obj := world.NewObjectFromProto(proto, -1)
+					obj.Location = game.LocEquippedPlayer(p.Name, slot)
+					if err := p.Equipment.SetSlot(slot, obj); err != nil {
+						slog.Warn("restore equipment slot", "player", p.Name, "error", err)
+					} else {
+						game.NameEquippedObject(p, obj)
 					}
 				}
 			}
@@ -172,6 +176,30 @@ func RecordToPlayer(r *PlayerRecord, world *game.World) (*game.Player, error) {
 	p.LastLogon = r.LastLogon
 	p.ResetPlayAccounting()
 	return p, nil
+}
+
+// decodePersistedItems accepts the current item representation or its legacy
+// counterpart. A non-empty payload that matches neither format must stop
+// restoration so a later save cannot replace recoverable item data with empty
+// inventory or equipment.
+func decodePersistedItems(data []byte, playerName, field string, current, legacy any) (bool, error) {
+	if len(data) == 0 {
+		return false, nil
+	}
+	currentErr := json.Unmarshal(data, current)
+	if currentErr == nil {
+		return true, nil
+	}
+	legacyErr := json.Unmarshal(data, legacy)
+	if legacyErr == nil {
+		return false, nil
+	}
+	slog.Error("failed to decode persisted player items",
+		"player", playerName,
+		"field", field,
+		"current_format_error", currentErr,
+		"legacy_format_error", legacyErr)
+	return false, fmt.Errorf("decode persisted %s: current format: %w; legacy format: %v", field, currentErr, legacyErr)
 }
 
 // restorePersistedMail reconstructs the one synthetic inventory object that
