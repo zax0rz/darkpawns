@@ -32,6 +32,21 @@ type (
 	}
 )
 
+var errUpdateRecoveryRequired = errors.New("update recovery required")
+
+type updateRecoveryRequiredError struct {
+	id      string
+	command string
+}
+
+func (e updateRecoveryRequiredError) Error() string {
+	return fmt.Sprintf("update %s needs recovery; use %s", e.id, e.command)
+}
+
+func (updateRecoveryRequiredError) Is(target error) bool {
+	return target == errUpdateRecoveryRequired
+}
+
 func validateUpdatesDir(instance string) error {
 	info, err := os.Lstat(filepath.Join(instance, ".updates"))
 	if os.IsNotExist(err) {
@@ -91,7 +106,7 @@ func pendingUpdate(instance string) error {
 		return err
 	}
 	if record.Phase != "committed" && record.Phase != "rolled-back" {
-		return fmt.Errorf("update %s needs recovery; use %s", record.ID, OperatorCommand(instance, "update", "recover"))
+		return updateRecoveryRequiredError{id: record.ID, command: OperatorCommand(instance, "update", "recover")}
 	}
 	return nil
 }
