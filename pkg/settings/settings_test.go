@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -301,6 +302,62 @@ func TestLiveApplierSeesSaves(t *testing.T) {
 	}
 	if observed == nil || observed.TelnetMaxConns != 111 {
 		t.Fatalf("live applier not notified: %+v", observed)
+	}
+}
+
+func TestLivePublicationKeepsCommitOrder(t *testing.T) {
+	m := newManager(t, nil)
+	older := Defaults().Sessions
+	older.TelnetMaxConns = 111
+	if _, err := m.SaveSessions(m.Revision(), older); err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+
+	newer := older
+	newer.TelnetMaxConns = 222
+	olderEntered := make(chan bool, 1)
+	newerApplied := make(chan struct{})
+	releaseOlder := make(chan struct{})
+	var applied atomic.Int64
+	m.SetOnLive(func(live *Live) {
+		if live.TelnetMaxConns == 111 {
+			locked := !m.mu.TryLock()
+			if !locked {
+				m.mu.Unlock()
+			}
+			olderEntered <- locked
+			<-releaseOlder
+		}
+		if live.TelnetMaxConns == 222 {
+			close(newerApplied)
+		}
+		applied.Store(int64(live.TelnetMaxConns))
+	})
+
+	applyDone := make(chan struct{})
+	go func() {
+		m.ApplyLive()
+		close(applyDone)
+	}()
+	publicationLocked := <-olderEntered
+	commitDone := make(chan error, 1)
+	go func() {
+		_, err := m.SaveSessions(m.Revision(), newer)
+		commitDone <- err
+	}()
+	if !publicationLocked {
+		<-newerApplied
+	}
+	close(releaseOlder)
+	if err := <-commitDone; err != nil {
+		t.Fatalf("second save: %v", err)
+	}
+	<-applyDone
+	if got := applied.Load(); got != 222 {
+		t.Fatalf("live applier ended at %d, want newer value 222", got)
+	}
+	if got := m.Live().TelnetMaxConns; got != 222 {
+		t.Fatalf("live snapshot ended at %d, want newer value 222", got)
 	}
 }
 
