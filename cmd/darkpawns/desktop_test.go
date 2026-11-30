@@ -49,9 +49,10 @@ func TestDesktopLaunchCreatesNothingWithoutSetupReview(t *testing.T) {
 	root.SetOut(io.Discard)
 	root.SetErr(io.Discard)
 	var errOut bytes.Buffer
-	code := runLauncher(nil, true, func(args []string) error {
+	code := runLauncher(nil, true, func(args []string, in io.Reader, input *consoleInputState) error {
 		root.SetArgs(args)
-		return root.ExecuteContext(context.Background())
+		root.SetIn(in)
+		return root.ExecuteContext(withConsoleInput(context.Background(), input))
 	}, strings.NewReader("\n"), io.Discard, &errOut)
 	if code != 1 || !strings.Contains(errOut.String(), "setup needs a terminal") {
 		t.Fatalf("exit=%d error=%s", code, errOut.String())
@@ -83,7 +84,7 @@ func TestDesktopExistingWorldOpensReadyAddressAndWaits(t *testing.T) {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetArgs([]string{})
-	code := runLauncher(nil, true, func([]string) error { return cmd.ExecuteContext(context.Background()) }, strings.NewReader("\n"), &out, &out)
+	code := runLauncher(nil, true, func([]string, io.Reader, *consoleInputState) error { return cmd.ExecuteContext(context.Background()) }, strings.NewReader("\n"), &out, &out)
 	if code != 0 || strings.Join(order, ",") != "start,browse" || !strings.Contains(out.String(), "Press Enter to close") || strings.Contains(strings.ToLower(out.String()), "setup") {
 		t.Fatalf("exit=%d calls=%v output=%s", code, order, out.String())
 	}
@@ -119,7 +120,7 @@ func TestDesktopExistingWorldFailuresStayVisibleAndNeverReinstall(t *testing.T) 
 			cmd.SetOut(&out)
 			cmd.SetErr(&out)
 			cmd.SetArgs([]string{})
-			code := runLauncher(nil, true, func([]string) error { return cmd.ExecuteContext(context.Background()) }, strings.NewReader("\n"), &out, &out)
+			code := runLauncher(nil, true, func([]string, io.Reader, *consoleInputState) error { return cmd.ExecuteContext(context.Background()) }, strings.NewReader("\n"), &out, &out)
 			if code != 1 || !strings.Contains(out.String(), "Press Enter to close") {
 				t.Fatalf("exit=%d output=%s", code, out.String())
 			}
