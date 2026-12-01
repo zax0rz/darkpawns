@@ -254,6 +254,32 @@ func TestParseScenarioHouseControlGuestIDs(t *testing.T) {
 	}
 }
 
+func TestParseScenarioClanRecord(t *testing.T) {
+	input := "[fixture]\nclan-record 17 Wolves 42 0 -5 0 0\n[probe]\nclan info Wolves\n"
+	sc, err := ParseScenario("clan-record", strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ClanRecordFixture{ID: 17, Name: "Wolves", Spells: [5]int32{42, 0, -5, 0, 0}}
+	if len(sc.ClanRecords) != 1 || sc.ClanRecords[0] != want {
+		t.Fatalf("ClanRecords = %#v, want %#v", sc.ClanRecords, []ClanRecordFixture{want})
+	}
+
+	for _, record := range []string{
+		"clan-record 0 Wolves 42 0 0 0 0",
+		"clan-record 17  42 0 0 0 0",
+		"clan-record 17 ThisClanNameIsDefinitelyTooLongToFit 42 0 0 0 0",
+		"clan-record 17 Wolves nope 0 0 0 0",
+	} {
+		t.Run(record, func(t *testing.T) {
+			body := "[fixture]\n" + record + "\n[probe]\nclan info Wolves\n"
+			if _, err := ParseScenario("bad-clan-record", strings.NewReader(body)); err == nil {
+				t.Fatalf("ParseScenario accepted %q", record)
+			}
+		})
+	}
+}
+
 func TestParseScenarioPeerDrop(t *testing.T) {
 	input := `[setup:oracle:peer]
 peer

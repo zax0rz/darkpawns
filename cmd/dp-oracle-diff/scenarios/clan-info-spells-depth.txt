@@ -1,0 +1,39 @@
+# depth-case: clan.info-spell-number
+# Seed a valid C clan_rec with one nonzero spell slot so do_clan_info reaches
+# src/clan.c:763-768 and prints the overlapping-buffer append as ordinary output
+# under the pinned reference build (Zach's 2026-11-25 ruling 1, R1a).
+
+[fixture]
+empty-players
+clan-record 17 Wolves 42 0 0 0 0
+
+[setup:oracle]
+Clangod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Clangod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[probe]
+clan info Wolves
