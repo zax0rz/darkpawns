@@ -22,8 +22,8 @@ export async function observeMudlog(signal: AbortSignal, connected: () => void, 
     while (!signal.aborted) {
       const chunk = await reader.read(); if (chunk.done) throw new Error('Mudlog stream disconnected');
       buffer += decoder.decode(chunk.value, { stream: true });
-      const frames = buffer.split('\n\n'); buffer = frames.pop() || '';
-      if (frames.some(frame => frame.split('\n').includes('event: mudlog'))) changed();
+      const frames = buffer.split(/\r?\n\r?\n/); buffer = frames.pop() || '';
+      if (frames.some(frame => frame.split(/\r?\n/).includes('event: mudlog'))) changed();
     }
   } finally { reader.releaseLock(); }
 }
