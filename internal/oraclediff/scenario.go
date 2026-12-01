@@ -75,6 +75,7 @@ type Scenario struct {
 	RoomSectors      []RoomSectorFixture
 	RoomScripts      []RoomScriptFixture
 	HouseControls    []HouseControlFixture
+	ClanRecords      []ClanRecordFixture
 	ScriptTwin       *ScriptTwinFixture
 	// LuaScripts are files written into both servers' script trees, and
 	// MobScripts attach a script to a mobile prototype in both worlds. With
@@ -307,6 +308,15 @@ type HouseControlFixture struct {
 	Guests    []int64
 }
 
+// ClanRecordFixture adds one clan-table record to both disposable engines.
+// The C oracle consumes its native binary clan_rec record while the Go port
+// consumes the equivalent data/clans.json record.
+type ClanRecordFixture struct {
+	ID     int32
+	Name   string
+	Spells [5]int32
+}
+
 // ProbeBlock is one probe command and the raw output it produced.
 type ProbeBlock struct {
 	Command string
@@ -369,6 +379,7 @@ type AudienceProbeBlock struct {
 //	house-control 19676 19674 south 1 19604
 //	house-control 19676 19674 south 1 0 19604 # optional Go-port owner
 //	house-control 8162 8161 north 1 1 19604 guests=1001,1002 # prefilled guest IDs
+//	clan-record 17 Wolves 42 0 0 0 0 # id, name, and five C spell slots
 //	[warmup]            # shared commands sent and discarded after peer setup
 //	get scroll
 //	[peer-drop]         # close one named passive peer before [probe]
@@ -665,6 +676,22 @@ func parseScenario(name string, r io.Reader, allowEmptyProbe bool) (Scenario, er
 				sc.HouseControls = append(sc.HouseControls, HouseControlFixture{
 					VNum: vnum, Atrium: atrium, ExitNum: fixtureDirectionIndex(direction), Owner: owner, PortOwner: portOwner, Key: key, Guests: guestIDs,
 				})
+				continue
+			}
+			if len(fields) == 8 && strings.EqualFold(fields[0], "clan-record") {
+				id, idErr := strconv.ParseInt(fields[1], 10, 32)
+				if idErr != nil || id <= 0 || len(fields[2]) == 0 || len(fields[2]) >= 32 || strings.ContainsRune(fields[2], '\x00') {
+					return Scenario{}, fmt.Errorf("scenario %q line %d: invalid clan-record %q", name, lineNo, line)
+				}
+				fixture := ClanRecordFixture{ID: int32(id), Name: fields[2]}
+				for i := range fixture.Spells {
+					spell, spellErr := strconv.ParseInt(fields[i+3], 10, 32)
+					if spellErr != nil {
+						return Scenario{}, fmt.Errorf("scenario %q line %d: invalid clan-record %q", name, lineNo, line)
+					}
+					fixture.Spells[i] = int32(spell)
+				}
+				sc.ClanRecords = append(sc.ClanRecords, fixture)
 				continue
 			}
 			if len(fields) == 2 && strings.EqualFold(fields[0], "inert-scroll") {
