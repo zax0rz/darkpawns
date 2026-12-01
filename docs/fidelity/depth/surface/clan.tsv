@@ -97,7 +97,7 @@ src/clan.c:719	do_clan_apply	proven	clan.applicant-apply	The named proof scenari
 src/clan.c:730	do_clan_info	proven	clan.info-empty-world	The corrected clan-callsite-gaps vehicle executes this exact C output branch; seed-1 census dp-1371-clan-gaps-v5 is CLEAN (R1/R5e/R5h).
 src/clan.c:754	do_clan_info	proven	clan.info-unknown-clan	The named proof scenario executes this C output call.
 src/clan.c:759	do_clan_info	proven	clan.immortal-info-detail;clan.mortal-info-detail;clan.applicant-info	The named proof scenario executes this C output call.
-src/clan.c:768	do_clan_info	proven	clan.immortal-info-detail;clan.mortal-info-detail;clan.applicant-info	The named proof scenario executes this C output call.
+src/clan.c:768	do_clan_info	proven	clan.info-spell-number	The seeded nonzero spell slot reaches C's overlapping spell-number append; the paired census detects a one-byte mutation to that number (R1a/R1/R5e/R5g/R5h).
 src/clan.c:773	do_clan_info	proven	clan.immortal-info-detail;clan.mortal-info-detail;clan.applicant-info	The named proof scenario executes this C output call.
 src/clan.c:775	do_clan_info	proven	clan.immortal-info-detail;clan.mortal-info-detail;clan.applicant-info	The named proof scenario executes this C output call.
 src/clan.c:777	do_clan_info	proven	clan.immortal-info-detail;clan.mortal-info-detail;clan.applicant-info	The named proof scenario executes this C output call.

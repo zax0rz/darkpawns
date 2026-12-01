@@ -601,8 +601,14 @@ func prepareHarness(scenario oraclediff.Scenario, cfg harnessConfig) (_ *harness
 	}
 
 	goWork := filepath.Join(tmp, "go-work")
-	if err := os.MkdirAll(filepath.Join(goWork, "data"), 0o750); err != nil {
+	if err := os.MkdirAll(goWork, 0o750); err != nil {
 		return nil, fmt.Errorf("create Go runtime directory: %w", err)
+	}
+	if err := applyOracleClanRecordFixtures(oracleData, scenario.ClanRecords); err != nil {
+		return nil, fmt.Errorf("apply C oracle clan-record fixtures: %w", err)
+	}
+	if err := applyGoClanRecordFixtures(filepath.Dir(goWorld), scenario.ClanRecords); err != nil {
+		return nil, fmt.Errorf("apply Go port clan-record fixtures: %w", err)
 	}
 	h.faults = faultTrees{oracleLib: oracleData, goRoot: filepath.Dir(goWorld), goWorld: goWorld}
 	if err := applyFaultFixtures(h.faults, scenario.FaultFixtures); err != nil {
@@ -1387,6 +1393,80 @@ func applyOracleHouseControlFixtures(oracleData string, fixtures []oraclediff.Ho
 		data = append(data, record...)
 	}
 	path := filepath.Join(oracleData, "etc", "hcontrol")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
+const (
+	cClanRecordSize       = 1568
+	cClanRecordNameOffset = 4
+	cClanRecordSpells     = 464
+)
+
+// applyOracleClanRecordFixtures writes the 64-bit Linux C clan_rec records
+// consumed by init_clans (src/clan.c:836-861; src/clan.h:61-78). These offsets
+// include the native padding before long and char* fields. Unspecified record
+// bytes are zero, matching a newly initialized clan.
+func applyOracleClanRecordFixtures(oracleData string, fixtures []oraclediff.ClanRecordFixture) error {
+	if len(fixtures) == 0 {
+		return nil
+	}
+	if len(fixtures) > 20 {
+		return fmt.Errorf("clan fixture has %d records; maximum is 20", len(fixtures))
+	}
+	data := make([]byte, 4+len(fixtures)*cClanRecordSize)
+	binary.LittleEndian.PutUint32(data, uint32(len(fixtures)))
+	for i, fixture := range fixtures {
+		record := data[4+i*cClanRecordSize : 4+(i+1)*cClanRecordSize]
+		binary.LittleEndian.PutUint32(record, uint32(fixture.ID)) // #nosec G115 -- fixture parser restricts the value to C's int32 range.
+		copy(record[cClanRecordNameOffset:cClanRecordNameOffset+32], fixture.Name)
+		for spellIndex, spell := range fixture.Spells {
+			binary.LittleEndian.PutUint32(record[cClanRecordSpells+spellIndex*4:], uint32(spell)) // #nosec G115 -- preserve the int32 bit pattern used by C.
+		}
+	}
+	path := filepath.Join(oracleData, "etc", "clans")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
+func applyGoClanRecordFixtures(gameRoot string, fixtures []oraclediff.ClanRecordFixture) error {
+	if len(fixtures) == 0 {
+		return nil
+	}
+	type clanRecord struct {
+		ID          int32      `json:"id"`
+		Name        string     `json:"name"`
+		Ranks       int        `json:"ranks"`
+		RankName    [20]string `json:"rank_name"`
+		Treasure    int64      `json:"treasure"`
+		Members     int        `json:"members"`
+		Power       int        `json:"power"`
+		AppFee      int        `json:"app_fee"`
+		Dues        int        `json:"dues"`
+		Spells      [5]int32   `json:"spells"`
+		ApplLevel   int        `json:"app_level"`
+		Privilege   [20]int    `json:"privilege"`
+		AtWar       [4]int     `json:"at_war"`
+		Plan        string     `json:"plan"`
+		Description string     `json:"description"`
+		Private     int        `json:"private"`
+	}
+	records := make([]clanRecord, 0, len(fixtures))
+	for _, fixture := range fixtures {
+		records = append(records, clanRecord{ID: fixture.ID, Name: fixture.Name, Spells: fixture.Spells})
+	}
+	data, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal clan records: %w", err)
+	}
+	path := filepath.Join(gameRoot, "data", "clans.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return fmt.Errorf("create Go clan data directory: %w", err)
+	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
