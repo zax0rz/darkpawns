@@ -1,5 +1,5 @@
 import { http, read, ApiError } from '../api/http';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AuthContext, type AuthContextValue, type AuthState, type LoginError } from '../hooks/useAuth';
 
@@ -8,6 +8,7 @@ import { AuthContext, type AuthContextValue, type AuthState, type LoginError } f
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const authRevision = useRef(0);
   const [state, setState] = useState<AuthState>({
     ready: false,
     authenticated: false,
@@ -18,21 +19,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Private query results belong to one sign-in. Clear them before exposing a
   // new identity, including a fresh sign-in by the same demoted character.
   const setIdentity = useCallback((next: AuthState) => {
+    authRevision.current++;
     queryClient.clear();
     setState(next);
   }, [queryClient]);
 
   useEffect(() => {
     let cancelled = false;
+    const revision = authRevision.current;
     (async () => {
       try {
         const data = await read(http.GET('/admin/session'));
-        if (!cancelled) setIdentity({ ready: true, authenticated: true, role: data.role ?? 'player', playerName: data.player_name });
+        if (!cancelled && authRevision.current === revision) setIdentity({ ready: true, authenticated: true, role: data.role ?? 'player', playerName: data.player_name });
         return;
       } catch {
         /* Network failure or signed out — both mean the login page. */
       }
-      if (!cancelled) {
+      if (!cancelled && authRevision.current === revision) {
         setIdentity({ ready: true, authenticated: false, role: null, playerName: null });
       }
     })();
