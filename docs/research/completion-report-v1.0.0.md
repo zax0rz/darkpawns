@@ -205,8 +205,12 @@ draw divergence in the release census always blocks.
   - Cancelled events leave the queue at once (#3206).
   - Events due on the same pulse fire newest first, as in `src/queue.c`
     (#3207).
-- **DP-1624** (bank and horn special procedures for NPCs): open.
-  `TODO(release-day: fixed, or approved with the ruling)`.
+- **DP-1624** (bank and horn object specials for a switched NPC): an
+  **approved divergence for v1.0**, to be fixed after (Zach, 2026-11-30). C
+  runs these specials for a switched NPC (`src/spec_procs.c:2345-2419`), and
+  Go refuses the command. It can only happen when an immortal switches into
+  an NPC holding object 8034, 18224 or 14415. Pinned rows:
+  `TODO(release-day)`.
 - **The Go-only review (Clawpatch, rounds 1 to 3).** It covered the surfaces
   outside the oracle and is outside this report's claim. Round 1 precision
   was 44 of 56 real, and its only high-severity finding was false (PF-197).
