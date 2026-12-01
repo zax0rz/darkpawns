@@ -6,6 +6,7 @@ import { createServer } from 'vite';
 const rawRequests = [
   { endpoint: '/admin/prometheus', module: '/admin/src/api/http.ts', name: 'prometheus' },
   { endpoint: '/admin/mudlog/stream', module: '/admin/src/api/observability.ts', name: 'observeMudlog' },
+  { endpoint: '/admin/settings/export', module: '/admin/src/api/http.ts', name: 'settingsExport' },
 ];
 
 test('raw admin fetches redirect to login on 401', async () => {

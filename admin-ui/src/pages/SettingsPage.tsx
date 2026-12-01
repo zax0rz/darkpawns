@@ -239,9 +239,8 @@ export function SettingsPage() {
     setDrafts((prev) => ({ ...prev, [group]: { ...(prev[group] as object ?? {}), ...patch } }));
 
   const exportDownload = async () => {
-    const response = await fetch(settingsApi.exportUrl, { credentials: 'same-origin', headers: { 'X-Requested-With': 'darkpawns-admin' } });
-    if (!response.ok) { showToast('Export failed.', 'error'); return; }
-    const blob = await response.blob();
+    let blob: Blob;
+    try { blob = await settingsApi.export(); } catch { showToast('Export failed.', 'error'); return; }
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
