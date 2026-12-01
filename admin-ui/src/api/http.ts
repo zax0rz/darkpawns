@@ -46,3 +46,13 @@ export async function prometheus(): Promise<string> {
   }
   return response.text();
 }
+
+// The settings export is a file download, also outside the typed JSON API.
+export async function settingsExport(): Promise<Blob> {
+  const response = await fetch('/admin/settings/export', { credentials: 'same-origin', headers: { 'X-Requested-With': 'darkpawns-admin' } });
+  if (!response.ok) {
+    redirectToLoginOnUnauthorized(response);
+    throw new ApiError(response.status, null, `API error ${response.status}`);
+  }
+  return response.blob();
+}

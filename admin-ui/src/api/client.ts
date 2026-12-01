@@ -1,4 +1,4 @@
-import { http, read, prometheus } from './http';
+import { http, read, prometheus, settingsExport } from './http';
 import type { components } from './schema';
 export { ApiError } from './http';
 
@@ -120,7 +120,7 @@ export const settingsApi = {
     read(http.PUT('/admin/settings/staff_push', { body: body as never })),
   saveContact: (body: Record<string, unknown>) =>
     read(http.PUT('/admin/settings/contact', { body: body as never })),
-  exportUrl: '/admin/settings/export',
+  export: settingsExport,
   restoreValidate: (bundle: unknown) =>
     read(http.POST('/admin/settings/restore/validate', { body: bundle as never })),
   restoreApply: (revision: number, bundle: unknown) =>
