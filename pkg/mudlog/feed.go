@@ -85,10 +85,11 @@ type Feed struct {
 	served  atomic.Int64
 	lastID  atomic.Uint64
 
-	mu   sync.RWMutex // guards ring, subs and seq (dispatcher + readers)
-	ring []Event
-	seq  uint64
-	subs map[*subscriber]struct{}
+	tapMu sync.RWMutex // serializes Stop with the stopped-check and queue send
+	mu    sync.RWMutex // guards ring, subs and seq (dispatcher + readers)
+	ring  []Event
+	seq   uint64
+	subs  map[*subscriber]struct{}
 }
 
 // subscriber receives live events until it is kicked (too slow) or
@@ -142,19 +143,19 @@ func (f *Feed) Start() {
 	}
 }
 
-// Stop ends dispatch after draining what is queued and kicks every
-// subscriber. The queue itself is never closed: tap may race Stop from any
-// goroutine (MudLog runs on the game loop and on sessions, and shutdown is
-// exactly when logging peaks), and a send on a closed channel would panic
-// in the caller. Taps after Stop are dropped and counted; the stopped
-// check is a fast path, the never-closed queue is the guarantee.
+// Stop ends dispatch after draining all accepted taps. The queue is never
+// closed; tapMu serializes the stopped check and queue send with shutdown.
 func (f *Feed) Stop() {
+	f.tapMu.Lock()
+	defer f.tapMu.Unlock()
 	if f.stopped.CompareAndSwap(false, true) {
 		close(f.done)
 	}
 }
 
 func (f *Feed) tap(key, str string, typ, level int, toFile bool) {
+	f.tapMu.RLock()
+	defer f.tapMu.RUnlock()
 	if f.stopped.Load() {
 		f.dropped.Add(1)
 		return
