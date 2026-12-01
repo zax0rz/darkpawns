@@ -112,14 +112,16 @@ func (f *Feed) SubscribeNtfy(ctx context.Context, cfg *NtfyConfig, client *http.
 	}
 	events, kicked, cancel := f.Subscribe(f.LastSeq())
 	go func() {
-		defer cancel()
+		defer func() { cancel() }()
 		limiter := newTokenBucket(cfg.RatePerMin)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-kicked:
-				// Too slow: re-sync from the ring's newest event and go on.
+				// Too slow: remove the superseded subscriber and re-sync from
+				// the ring's newest event.
+				cancel()
 				events, kicked, cancel = f.Subscribe(f.LastSeq())
 				continue
 			case e, ok := <-events:
