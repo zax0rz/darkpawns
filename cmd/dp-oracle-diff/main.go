@@ -1417,7 +1417,7 @@ func applyOracleClanRecordFixtures(oracleData string, fixtures []oraclediff.Clan
 		return fmt.Errorf("clan fixture has %d records; maximum is 20", len(fixtures))
 	}
 	data := make([]byte, 4+len(fixtures)*cClanRecordSize)
-	binary.LittleEndian.PutUint32(data, uint32(len(fixtures)))
+	binary.LittleEndian.PutUint32(data, uint32(len(fixtures))) // #nosec G115 -- fixtures are capped at 20 above
 	for i, fixture := range fixtures {
 		record := data[4+i*cClanRecordSize : 4+(i+1)*cClanRecordSize]
 		binary.LittleEndian.PutUint32(record, uint32(fixture.ID)) // #nosec G115 -- fixture parser restricts the value to C's int32 range.
