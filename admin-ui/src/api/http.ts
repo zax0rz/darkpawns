@@ -9,6 +9,10 @@ export class ApiError extends Error {
   }
 }
 
+export function redirectToLoginOnUnauthorized(response: Response): void {
+  if (response.status === 401) window.location.href = '/login';
+}
+
 export const http = createClient<paths>({
   credentials: 'same-origin',
   headers: { 'X-Requested-With': 'darkpawns-admin' },
@@ -17,7 +21,7 @@ export const http = createClient<paths>({
 http.use({
   async onResponse({ request, response }) {
     if (response.ok) return;
-    if (response.status === 401 && !['/admin/login', '/admin/session'].includes(new URL(request.url).pathname)) { window.location.href = '/login'; }
+    if (!['/admin/login', '/admin/session'].includes(new URL(request.url).pathname)) redirectToLoginOnUnauthorized(response);
     const text = await response.clone().text();
     let payload: unknown = text;
     try { payload = JSON.parse(text); } catch { /* Preserve non-JSON failures. */ }
@@ -36,6 +40,9 @@ export async function read<T>(result: Promise<{ data?: T }>): Promise<T> {
 // Prometheus and SSE are explicitly outside the typed JSON API.
 export async function prometheus(): Promise<string> {
   const response = await fetch('/admin/prometheus', { credentials: 'same-origin', headers: { 'X-Requested-With': 'darkpawns-admin' } });
-  if (!response.ok) throw new ApiError(response.status, null, `API error ${response.status}`);
+  if (!response.ok) {
+    redirectToLoginOnUnauthorized(response);
+    throw new ApiError(response.status, null, `API error ${response.status}`);
+  }
   return response.text();
 }

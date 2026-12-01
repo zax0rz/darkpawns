@@ -1,4 +1,4 @@
-import { http, read } from './http';
+import { http, read, redirectToLoginOnUnauthorized } from './http';
 import type { paths } from './schema';
 export type LogFilters = NonNullable<paths['/admin/logbook']['get']['parameters']['query']>;
 export const dashboard = (range: '24h' | '7d') => read(http.GET('/admin/dashboard', { params: { query: { range } } }));
@@ -15,7 +15,10 @@ export async function exportLogs(filters: LogFilters, format: 'log' | 'csv') {
 // existing SSE transport through fetch rather than weakening cookie guards.
 export async function observeMudlog(signal: AbortSignal, connected: () => void, changed: () => void) {
   const response = await fetch('/admin/mudlog/stream', { credentials: 'same-origin', headers: { 'X-Requested-With': 'darkpawns-admin', Accept: 'text/event-stream' }, signal });
-  if (!response.ok || !response.body) throw new Error(`Mudlog stream unavailable (${response.status})`);
+  if (!response.ok || !response.body) {
+    redirectToLoginOnUnauthorized(response);
+    throw new Error(`Mudlog stream unavailable (${response.status})`);
+  }
   connected();
   const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = '';
   try {
