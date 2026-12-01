@@ -140,7 +140,8 @@ func GetIPFromRequest(r *http.Request) string {
 
 // IPRateLimiter provides per-IP token-bucket rate limiting.
 type IPRateLimiter struct {
-	ips    sync.Map // string -> *rate.Limiter
+	ips    sync.Map   // string -> *rate.Limiter
+	addMu  sync.Mutex // serializes AddIP's count, eviction and insert
 	stopCh chan struct{}
 	once   sync.Once
 }
@@ -190,14 +191,21 @@ func (i *IPRateLimiter) cleanupOnce() {
 }
 
 func (i *IPRateLimiter) AddIP(ip string) *rate.Limiter {
-	// L2-020: distinct addresses grow the map without bound; once past the
-	// cap, evict arbitrary entries until back under it (sync.Map has no
-	// recency; re-added IPs simply get fresh budgets).
+	// L2-020: distinct addresses would grow the map without bound. Adds are
+	// serialized so concurrent new addresses can't all see room under the cap,
+	// and a full map makes room before the insert, so it never holds more than
+	// maxTrackedIPs entries. Eviction is arbitrary (sync.Map has no recency;
+	// re-added IPs simply get fresh budgets).
+	i.addMu.Lock()
+	defer i.addMu.Unlock()
+	if actual, ok := i.ips.Load(ip); ok {
+		return actual.(*rate.Limiter)
+	}
 	size := 0
 	i.ips.Range(func(_, _ any) bool { size++; return true })
-	if size > maxTrackedIPs {
+	if size >= maxTrackedIPs {
 		i.ips.Range(func(key, _ any) bool {
-			if size <= maxTrackedIPs {
+			if size < maxTrackedIPs {
 				return false
 			}
 			i.ips.Delete(key)
@@ -206,8 +214,8 @@ func (i *IPRateLimiter) AddIP(ip string) *rate.Limiter {
 		})
 	}
 	limiter := rate.NewLimiter(rate.Limit(5), 10) // 5 requests per second, burst of 10
-	actual, _ := i.ips.LoadOrStore(ip, limiter)
-	return actual.(*rate.Limiter)
+	i.ips.Store(ip, limiter)
+	return limiter
 }
 
 // maxTrackedIPs caps the per-IP limiter map (L2-020). Eviction is arbitrary
