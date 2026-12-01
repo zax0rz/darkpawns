@@ -456,6 +456,9 @@ func TestReditSaveSurvivesRealRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(dir, "shp", "index"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	zoneData := "#1\nRestart Zone~\n1999 30 2\nS\n"
 	if err := os.WriteFile(filepath.Join(dir, "zon", "1.zon"), []byte(zoneData), 0o644); err != nil {
 		t.Fatal(err)

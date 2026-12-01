@@ -36,11 +36,10 @@ type ShopProto struct {
 // ParseAllShopFiles reads the shop index and every .shp file it lists, the
 // same way index_boot(DB_BOOT_SHOP) does on the C side.
 func ParseAllShopFiles(dir string) ([]ShopProto, error) {
-	indexData, err := os.ReadFile(filepath.Join(dir, "index")) // #nosec G304 -- fixed world-data path from the -world flag
+	indexPath := filepath.Join(dir, "index")
+	indexData, err := os.ReadFile(indexPath) // #nosec G304 -- fixed world-data path from the -world flag
 	if err != nil {
-		// A world tree without a shop index has no shops, exactly like C
-		// refuses to boot without one; the harness copies lib/world wholesale.
-		return nil, nil
+		return nil, fmt.Errorf("read shop index %s: %w", indexPath, err)
 	}
 	var shops []ShopProto
 	for field := range strings.FieldsSeq(string(indexData)) {
