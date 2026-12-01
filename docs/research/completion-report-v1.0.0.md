@@ -185,9 +185,17 @@ draw divergence in the release census always blocks.
 
 - **Lockstep play (the play window).** On `989966d7f`, sessions s00004,
   s00006, s00019 and s00020 diverged.
-  - s00006's reduced scenario fails on `989966d7f` and passes on `1c6b992fd`
-    (`2026-11-30/s06-reduced-on-main-1130`). Which merge fixed it:
-    `TODO(release-day)`.
+  - s00006's reduced scenario (`play-lab-luna-s06-reduced`) is a **live
+    divergence**: it fails on seed 7 on `bc35ca866` (current main) and on
+    `9d584b94d`, 3 of 3 runs (`2026-11-30/s06-seed7-*`). Its first split is
+    at step 106, `~dpclock pulse 22`, draw stream 242104: C draws the NPC
+    attack count (`number(0, 900)`, `src/fight.c:1917`) where Go draws the
+    player's (`number(0, 500)` then parry's `number(0, 10000)`,
+    `src/fight.c:1940,1949`), so the two combat lists are in different
+    orders. Fix: `TODO(release-day)`.
+  - An earlier pass on `1c6b992fd` and a bisect to #3207 both ran on seed 1
+    by mistake. Reduced play-lab scenarios don't record their seed, and the
+    census defaults to seed 1.
   - The others' reductions passed or timed out on the pin, so they are
     inconclusive.
   - The v1.0.0 window runs on the tagged commit (condition 7).
