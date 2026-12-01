@@ -1,0 +1,153 @@
+# Seed: 7 (selected by ORACLE_REGRESSION_SEED; scenario comments are not parsed as metadata)
+# depth-case: combat.kick-reentry-list-order
+# Lockstep differential play session: s00006-elf-warrior-progression
+# character=Plaaag race=elf class=warrior sex=M hometown=Kir Drax'in seed=7 policy=progression goal=train_and_level
+
+[setup:oracle]
+Plaaag
+Y
+oraclepass
+oraclepass
+Y
+M
+E
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaaag
+Y
+oraclepass
+oraclepass
+Y
+M
+E
+W
+K
+Y
+<ENTER>
+1
+
+[relogin:oracle]
+Plaaag
+oraclepass
+<ENTER>
+1
+
+[relogin:port]
+Plaaag
+oraclepass
+<ENTER>
+1
+
+[probe]
+look
+score
+inventory
+equipment
+wimpy 5
+wear all
+north
+east
+~dpclock pulse 40
+<ENTER>
+south
+west
+north
+north
+~dpclock pulse 40
+<ENTER>
+north
+east
+north
+practice
+practice kick
+practice kick
+practice kick
+practice kick
+south
+west
+south
+south
+~dpclock pulse 40
+<ENTER>
+west
+south
+open door south
+south
+~dpclock pulse 40
+<ENTER>
+consider recruit
+kill recruit
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+east
+~dpclock pulse 40
+<ENTER>
+consider recruit
+kill recruit
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
+kick
+~dpclock pulse 22
+<ENTER>
