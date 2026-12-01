@@ -336,8 +336,15 @@ func (ce *CombatEngine) startCombatOpt(attacker, defender Combatant, deferDefend
 		Target:   defender,
 	}
 
-	// Check if already fighting
+	// A damage call may stop an unconscious defender but leave the
+	// attacker's pair intact. If a later damage call reaches C's awake-victim
+	// gate, set_fighting(victim, ch) prepends the defender again even though
+	// that pair already exists (src/fight.c:207-215, 1443-1445, 1630-1632).
 	if _, exists := ce.combatPairs[key]; exists {
+		if afterDamage && defender.GetPosition() > PosStunned && defender.GetFightingBody() == attacker {
+			ce.prependFighterLocked(defender)
+			return nil
+		}
 		return fmt.Errorf("%s is already fighting", attackerName)
 	}
 
