@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -103,6 +104,61 @@ func TestHouseControlFixturesWriteMatchingGuestArrays(t *testing.T) {
 	}
 	if len(records) != 1 || records[0].NumOfGuests != 2 || records[0].Guests[0] != 1001 || records[0].Guests[1] != 1002 {
 		t.Fatalf("Go house guest record = %#v", records)
+	}
+}
+
+func TestClanRecordFixturesWriteMatchingData(t *testing.T) {
+	root := t.TempDir()
+	oracleData := filepath.Join(root, "oracle")
+	if err := os.MkdirAll(filepath.Join(oracleData, "etc"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	fixtures := []oraclediff.ClanRecordFixture{{ID: 17, Name: "Wolves", Spells: [5]int32{42, 0, -5, 0, 0}}}
+	if err := applyOracleClanRecordFixtures(oracleData, fixtures); err != nil {
+		t.Fatalf("write C clan record: %v", err)
+	}
+	cData, err := os.ReadFile(filepath.Join(oracleData, "etc", "clans"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := len(cData), 4+cClanRecordSize; got != want {
+		t.Fatalf("C clan file size = %d, want %d", got, want)
+	}
+	if got := binary.LittleEndian.Uint32(cData); got != 1 {
+		t.Fatalf("C clan count = %d, want 1", got)
+	}
+	record := cData[4:]
+	if got := int32(binary.LittleEndian.Uint32(record)); got != 17 {
+		t.Fatalf("C clan ID = %d, want 17", got)
+	}
+	if got := string(bytes.TrimRight(record[cClanRecordNameOffset:cClanRecordNameOffset+32], "\x00")); got != "Wolves" {
+		t.Fatalf("C clan name = %q, want Wolves", got)
+	}
+	for i, want := range fixtures[0].Spells {
+		got := int32(binary.LittleEndian.Uint32(record[cClanRecordSpells+i*4:]))
+		if got != want {
+			t.Errorf("C clan spell %d = %d, want %d", i, got, want)
+		}
+	}
+
+	gameRoot := filepath.Join(root, "go")
+	if err := applyGoClanRecordFixtures(gameRoot, fixtures); err != nil {
+		t.Fatalf("write Go clan record: %v", err)
+	}
+	goData, err := os.ReadFile(filepath.Join(gameRoot, "data", "clans.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []struct {
+		ID     int32    `json:"id"`
+		Name   string   `json:"name"`
+		Spells [5]int32 `json:"spells"`
+	}
+	if err := json.Unmarshal(goData, &records); err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].ID != 17 || records[0].Name != "Wolves" || records[0].Spells != fixtures[0].Spells {
+		t.Fatalf("Go clan records = %#v", records)
 	}
 }
 
