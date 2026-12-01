@@ -1,6 +1,6 @@
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -39,6 +39,8 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
   const [directory, setDirectory] = useState(() => parentDirectory(searchParams.get('file') || ''));
   const [open, setOpen] = useState<OpenFile | null>(null);
   const [draft, setDraft] = useState('');
+  const draftRef = useRef(draft);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
   const [refusal, setRefusal] = useState('');
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [newName, setNewName] = useState('');
@@ -78,9 +80,10 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
   // Loading a file resets the draft; a script_name with no file yet opens an
   // empty buffer at the engine's proposed path, and saving creates it. Both
   // adjust state during render, keyed on the query result they came from.
+  const fileVersion = file.data ? `${file.data.path}\0${file.data.etag}` : null;
   const [seededFrom, setSeededFrom] = useState<unknown>(null);
-  if (file.data && file.data !== seededFrom) {
-    setSeededFrom(file.data);
+  if (file.data && fileVersion !== seededFrom) {
+    setSeededFrom(fileVersion);
     if (isLua) setDirectory(parentDirectory(file.data.path));
     setOpen({ path: file.data.path, etag: file.data.etag, serverContent: file.data.content });
     setDraft(file.data.content);
@@ -118,14 +121,18 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
   }
 
   const save = useMutation({
-    mutationFn: () => fileEditApi.save(root, open!.path, draft, open!.etag),
-    onSuccess: (saved) => {
+    mutationFn: ({ file, content }: { file: OpenFile; content: string }) => fileEditApi.save(root, file.path, content, file.etag),
+    onSuccess: (saved, submitted) => {
       queryClient.setQueryData(['editable-file', root, saved.path], saved);
+      setSeededFrom(`${saved.path}\0${saved.etag}`);
       setOpen({ path: saved.path, etag: saved.etag, serverContent: saved.content });
-      setDraft(saved.content);
+      const currentDraft = draftRef.current;
+      const nextDraft = currentDraft === submitted.content ? saved.content : currentDraft;
+      draftRef.current = nextDraft;
+      setDraft(nextDraft);
       setConflict(null);
       setRefusal('');
-      if (isNew) {
+      if (submitted.file.etag === null) {
         setSearchParams({ file: saved.path });
         queryClient.invalidateQueries({ queryKey: ['file-listing', root] });
       }
@@ -278,14 +285,14 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
                   <p className="mt-1 text-xs text-ink-muted">{isNew ? 'New file; saving creates it' : dirty ? 'Unsaved changes' : 'Matches the server copy'}</p>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="ghost" size="plain" type="button" disabled={!canWrite || (!dirty && !isNew) || save.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => save.mutate()} className="border border-accent bg-accent px-3 py-2 text-xs font-semibold uppercase tracking-wider text-paper hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-40">{save.isPending ? 'Saving…' : isNew ? 'Create' : 'Save'}</Button>
+                  <Button variant="ghost" size="plain" type="button" disabled={!canWrite || (!dirty && !isNew) || save.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => save.mutate({ file: open, content: draft })} className="border border-accent bg-accent px-3 py-2 text-xs font-semibold uppercase tracking-wider text-paper hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-40">{save.isPending ? 'Saving…' : isNew ? 'Create' : 'Save'}</Button>
                   {isLua && !isNew && <Button variant="ghost" size="plain" type="button" disabled={!canWrite || remove.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => window.confirm(`Delete scripts/${open.path}? Anything that runs it will fail to load.`) && remove.mutate()} className="border border-rule bg-paper px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40">Delete</Button>}
                 </div>
               </div>
               {!canWrite && <div className="mb-3 border border-rule bg-paper-deep px-4 py-3 text-sm text-ink-muted">Read only. Editing this file requires <strong className="text-ink">{writeRequirement}</strong>.</div>}
               {canWrite && <div className="mb-3 border border-accent bg-paper-deep px-4 py-3 text-sm text-ink"><strong className="text-accent">Applies immediately.</strong> {isLua ? 'The next trigger runs the saved bytes; there is no draft or undo.' : 'Players see the saved text at once; there is no draft or undo.'}</div>}
               {refusal && <div className="mb-3 border border-accent bg-paper-deep px-4 py-3 font-mono text-xs text-accent" role="alert">Not saved. {refusal}</div>}
-              <CodeEditor key={`${root}:${open.path}`} label={open.path} value={draft} language={isLua ? 'lua' : 'text'} readOnly={!canWrite} onChange={setDraft} />
+              <CodeEditor key={`${root}:${open.path}`} label={open.path} value={draft} language={isLua ? 'lua' : 'text'} readOnly={!canWrite} onChange={(value) => { draftRef.current = value; setDraft(value); }} />
             </>
           )}
         </section>
