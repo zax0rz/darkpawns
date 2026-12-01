@@ -74,3 +74,29 @@ Three later sessions converged on this:
   `run`.
 - PF-196 and `2026-11-30-the-second-heartbeat.md` for the blind review's
   unique find.
+
+## Addendum: round 3, with a reproduce rule (PF-198)
+
+Round 3 (2026-11-30, run `20261130T230843-bcdb23`) covered 18 new slices:
+scripting, parsing, OLC, file editing, boards, the small shared packages, and
+five admin-UI flows. Its brief added one rule because of the high above: a
+finding is real only once its triage records a reproduction (a failing test,
+a probe, or a quoted line showing the defect), in a new `repro` column.
+
+| Round | Findings | Real | False positive | Uncertain | Real with a recorded repro |
+|---|---:|---:|---:|---:|---:|
+| 1 (no repro rule) | 56 | 44 | 10 | 2 | not recorded |
+| 3 (repro rule) | 17 | 16 | 0 | 1 | 16 of 16 |
+
+No high-severity findings in round 3.
+
+This is suggestive, not causal. The packages, the code's age and the number
+of findings all differ between rounds, and the rule acts at triage, so it may
+move findings from "real" to "uncertain" rather than make the review more
+accurate. A fair test would triage one finding set twice, with and without
+the rule.
+
+Ten of the sixteen real findings became PRs (#3209-#3213, #3215-#3220).
+Review of #3220 found the class half-fixed (two of three raw admin fetches),
+and #3221 finished it. Five more touch world data or player-visible output
+and were handed to Claude; one went to a private write-up.
