@@ -6,10 +6,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // NewZoneMax is the upper bound in zedit_new_zone (src/zedit.c:116).
 const NewZoneMax = 326
+
+var zoneIndexUpdateMu sync.Mutex
 
 type NewZoneFile struct {
 	Extension string
@@ -42,6 +45,12 @@ func WriteNewZoneFiles(worldPath string, number int) error {
 // UpdateNewZoneIndex inserts the new file before the first existing entry
 // with a greater number, matching zedit_create_index's sorted insertion.
 func UpdateNewZoneIndex(worldPath string, number int, extension string) error {
+	// The index replacement is a read-modify-write transaction. Concurrent
+	// zone creation used to interleave these operations through one shared
+	// newindex path, losing entries or removing index entirely.
+	zoneIndexUpdateMu.Lock()
+	defer zoneIndexUpdateMu.Unlock()
+
 	directory := filepath.Join(worldPath, extension)
 	oldPath := filepath.Clean(filepath.Join(directory, "index"))
 	newPath := filepath.Clean(filepath.Join(directory, "newindex"))
