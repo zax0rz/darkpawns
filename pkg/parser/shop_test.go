@@ -3,6 +3,7 @@ package parser
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -82,14 +83,33 @@ func TestParseAllShopFiles_FieldOrder(t *testing.T) {
 	}
 }
 
-// TestParseAllShopFiles_MissingIndex — a world tree without a shop index has
-// no shops; parsing is a no-op, not an error.
-func TestParseAllShopFiles_MissingIndex(t *testing.T) {
-	shops, err := ParseAllShopFiles(t.TempDir())
-	if err != nil {
-		t.Fatalf("ParseAllShopFiles on empty dir: %v", err)
+func TestParseAllShopFiles_UnreadableIndex(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(*testing.T, string)
+	}{
+		{name: "missing", setup: func(*testing.T, string) {}},
+		{name: "directory", setup: func(t *testing.T, indexPath string) {
+			if err := os.Mkdir(indexPath, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	}
-	if len(shops) != 0 {
-		t.Fatalf("parsed %d shops from empty dir, want 0", len(shops))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			indexPath := filepath.Join(dir, "index")
+			tt.setup(t, indexPath)
+			shops, err := ParseAllShopFiles(dir)
+			if err == nil {
+				t.Fatal("ParseAllShopFiles error = nil, want unreadable-index error")
+			}
+			if shops != nil {
+				t.Fatalf("shops = %#v, want nil on boot failure", shops)
+			}
+			if !strings.Contains(err.Error(), indexPath) {
+				t.Fatalf("error %q does not identify index path %q", err, indexPath)
+			}
+		})
 	}
 }

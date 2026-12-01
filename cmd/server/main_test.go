@@ -105,6 +105,9 @@ func parseableWorld(t *testing.T) string {
 			t.Fatalf("create parseable world: %v", err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(worldDir, "shp", "index"), nil, 0o600); err != nil {
+		t.Fatalf("create empty shop index: %v", err)
+	}
 	return worldDir
 }
 
