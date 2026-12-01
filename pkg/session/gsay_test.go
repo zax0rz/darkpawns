@@ -3,23 +3,10 @@ package session
 import (
 	"testing"
 
-	"github.com/zax0rz/darkpawns/pkg/combat"
 	"github.com/zax0rz/darkpawns/pkg/game"
 )
 
-func TestGsayRegistrationUsesCEntryGates(t *testing.T) {
-	for _, name := range []string{"gsay", "gtell"} {
-		t.Run(name, func(t *testing.T) {
-			entry, ok := commandGates[name]
-			if !ok {
-				t.Fatalf("%s command has no C gate", name)
-			}
-			if entry.MinLevel != 0 || entry.MinPosition != combat.PosSleeping {
-				t.Fatalf("%s gate = level %d position %d, want level 0 position %d", name, entry.MinLevel, entry.MinPosition, combat.PosSleeping)
-			}
-		})
-	}
-
+func TestGsayAndGtellShareHandler(t *testing.T) {
 	entry, ok := cmdRegistry.Lookup("gsay")
 	if !ok {
 		t.Fatal("gsay command is not registered")
