@@ -426,12 +426,42 @@ func npcSteal(w *World, me *MobInstance, victim *Player) {
 // a mob special enters cast_spell() directly, so the procedure must emit the
 // verbal component before dispatching call_magic (spell_parser.c:827-909).
 func castMobSpell(w *World, me *MobInstance, victim combat.Combatant, spellNum int) bool {
-	// C's GET_WIS/GET_INT and GET_MOB_WAIT gates send only to the mob, whose
-	// descriptor is absent; retaining the gate avoids inventing player bytes.
+	// Port of C cast_spell() gates in exact order (src/spell_parser.c:832-901).
+	// Every refusal sends only to the caster (send_to_char/stc), whose
+	// descriptor is absent on autonomous/combat mob specs, and consumes zero
+	// RNG draws before returning 0 (gate divergence s00089; R3/R5g).
+	if spellNum < 0 || spellNum > 299 { // TOP_SPELL_DEFINE (src/spells.h:260, spell_parser.c:832)
+		return false
+	}
 	// GET_MOB_WAIT is the Lua timer counter, tested nonzero like C's
-	// `if (GET_MOB_WAIT(ch))` (src/spell_parser.c:844-848): the unclamped
+	// `if (GET_MOB_WAIT(ch))` (src/spell_parser.c:845-849): the unclamped
 	// violence drain can leave it negative, and negative still refuses.
 	if me.GetWis() == 0 || me.GetInt() == 0 || me.GetMobWait() != 0 {
+		return false
+	}
+	info := spells.GetSpellInfo(spellNum)
+	if info == nil {
+		return false
+	}
+	// src/spell_parser.c:851-872: GET_POS(ch) < SINFO.min_position (e.g. a
+	// fighting mob picking POS_STANDING SPELL_FLAMESTRIKE in magic_user).
+	if me.GetPosition() < int(info.MinPosition) {
+		return false
+	}
+	// src/spell_parser.c:873-877: IS_AFFECTED(ch, AFF_CHARM) && ch->master == tch.
+	if me.IsAffected(affCharm) && victim != nil && w.MasterBody(me) == any(victim) {
+		return false
+	}
+	// src/spell_parser.c:878-893: TAR_SELF_ONLY / TAR_NOT_SELF target gates.
+	self := victim == combat.Combatant(me)
+	if !self && info.HasTarget(spells.TarSelfOnly) {
+		return false
+	}
+	if self && info.HasTarget(spells.TarNotSelf) {
+		return false
+	}
+	// src/spell_parser.c:894-901: MAG_GROUPS requires AFF_GROUP.
+	if info.HasRoutine(spells.RoutineGroups) && !me.IsAffected(affGroup) {
 		return false
 	}
 	spells.SaySpell(me, spellNum, victim, nil, w)

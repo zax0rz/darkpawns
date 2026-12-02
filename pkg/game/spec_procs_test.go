@@ -702,11 +702,55 @@ func TestSpecMagicUser_OutsideGate(t *testing.T) {
 
 	room.Flags = nil
 	dprng.ResetStream(seed)
+	// C's SPELL_METEOR_SWARM has min_position = POS_STANDING (src/spell_parser.c:1537),
+	// so even outdoors cast_spell() rejects it while GET_POS(ch) == POS_FIGHTING
+	// (src/spell_parser.c:851-872) without emitting SaySpell or drawing RNG (s00089).
 	if !specMagicUser(w, nil, mob, "", "") {
 		t.Fatal("specMagicUser should handle the outdoor meteor-swarm switch arm")
 	}
-	if got := lastMsg(); got == "" {
-		t.Error("outdoor room should permit the meteor-swarm cast")
+	if got := lastMsg(); got != "" {
+		t.Errorf("fighting mob must be refused by cast_spell min_position=POS_STANDING for meteor swarm, got %q", got)
+	}
+}
+
+// TestCastMobSpellGatesMatchC verifies C's cast_spell() gates in exact order
+// (src/spell_parser.c:832-901): min_position, AFF_CHARM vs master,
+// TAR_SELF_ONLY, TAR_NOT_SELF, and MAG_GROUPS, each returning false with zero
+// RNG draws (gate divergence s00089).
+func TestCastMobSpellGatesMatchC(t *testing.T) {
+	w, player, _ := newSpecProcTestWorld(t)
+	mob := newSpecProcTestMob(t, w, 1001, 37)
+	mob.Intel, mob.Wis = 18, 18
+	mob.CopyBaseAttributes()
+
+	// 1. min_position: SPELL_FLAMESTRIKE requires POS_STANDING (spell_parser.c:1377).
+	mob.SetPosition(combat.PosFighting)
+	if castMobSpell(w, mob, player, spells.SpellFlamestrike) {
+		t.Fatal("expected castMobSpell to refuse SPELL_FLAMESTRIKE while PosFighting")
+	}
+
+	// 2. AFF_CHARM && ch->master == tch (spell_parser.c:873-877).
+	mob.SetPosition(combat.PosStanding)
+	mob.SetAffected(affCharm)
+	AddFollowerMob(w, mob, player)
+	if castMobSpell(w, mob, player, spells.SpellMagicMissile) {
+		t.Fatal("expected castMobSpell to refuse casting on master while AFF_CHARM")
+	}
+	mob.RemoveAffected(affCharm)
+
+	// 3. TAR_SELF_ONLY with non-self target (spell_parser.c:878-885).
+	if castMobSpell(w, mob, player, spells.SpellProtFromEvil) {
+		t.Fatal("expected castMobSpell to refuse TAR_SELF_ONLY spell on another target")
+	}
+
+	// 4. TAR_NOT_SELF with self target (spell_parser.c:886-893).
+	if castMobSpell(w, mob, mob, spells.SpellFlamestrike) {
+		t.Fatal("expected castMobSpell to refuse TAR_NOT_SELF spell on self")
+	}
+
+	// 5. MAG_GROUPS without AFF_GROUP (spell_parser.c:894-901).
+	if castMobSpell(w, mob, mob, spells.SpellGroupHeal) {
+		t.Fatal("expected castMobSpell to refuse MAG_GROUPS spell without AFF_GROUP")
 	}
 }
 
