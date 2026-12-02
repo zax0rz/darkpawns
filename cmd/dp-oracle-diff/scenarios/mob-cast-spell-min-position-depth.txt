@@ -1,0 +1,67 @@
+# depth-case: spec.cast-mob-spell-min-position
+# Reduced from v1.0 gate divergence s00089-kender-mage-random (seed 90,
+# step 25). On seed 90, during the third ~dpclock pulse 630, a fighting
+# level-37 dragon running SPECIAL(dragon_breath) (src/spec_procs.c:959-962)
+# chains into SPECIAL(magic_user) (src/spec_procs.c:469-470) and picks
+# SPELL_FLAMESTRIKE (min_position = POS_STANDING, src/spell_parser.c:1377).
+# C's cast_spell() (src/spell_parser.c:851-872) refuses with zero draws while
+# POS_FIGHTING; pre-fix Go castMobSpell omitted min_position and drew
+# mag_savingthrow + counterattack hit() (stream=279851).
+
+[setup:oracle]
+Plaadl
+Y
+oraclepass
+oraclepass
+Y
+F
+K
+M
+O
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaadl
+Y
+oraclepass
+oraclepass
+Y
+F
+K
+M
+O
+Y
+<ENTER>
+1
+
+[probe]
+look
+score
+inventory
+equipment
+practice
+practice infravision
+practice flame arrow
+abilities
+say hello
+drop dagger
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+drop backpack
+drop tunic
+practice
+say hello
+say hello
+practice infravision
+practice flame arrow
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+rest
+~dpclock pulse 630
+<ENTER>
