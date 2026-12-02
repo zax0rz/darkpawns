@@ -43,7 +43,7 @@ func startFakePulseServer(t *testing.T, pulseDelay time.Duration, pulseText stri
 		if pulseDelay > 0 {
 			time.Sleep(pulseDelay)
 		}
-		if !deferUntilBarrier && pulseText != "" {
+		if !deferUntilBarrier && (pulseText != "" || emitAsyncPrompt) {
 			out := "\r\n" + pulseText
 			if emitAsyncPrompt {
 				out += "\r\n22H 100M 85V > "
@@ -276,12 +276,9 @@ func TestDeferredPulseFlushIgnoresNegativeVitalsPromptButKeepsProseGuard(t *test
 	}
 }
 
-// TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier proves that
-// "<ENTER>" is not written to the socket until the server process has called
-// read() on "~dpclock pulse N\r\n", preventing C's process_input (src/comm.c:655)
-// from coalescing both lines and executing "<ENTER>" in dp_command_phase(0)
-// ahead of while(dp_seam_take()).
-func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T) {
+// TestRunPulseWithBarrierKeepsBlankAfterPlayingPrompt verifies that a playing
+// prompt does not suppress the synchronization barrier.
+func TestRunPulseWithBarrierKeepsBlankAfterPlayingPrompt(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
@@ -289,6 +286,7 @@ func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T
 	t.Cleanup(func() { _ = ln.Close() })
 
 	firstReadCh := make(chan string, 1)
+	barrierReadCh := make(chan bool, 1)
 	go func() {
 		server, acceptErr := ln.Accept()
 		if acceptErr != nil {
@@ -309,10 +307,13 @@ func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T
 			return
 		}
 		firstReadCh <- string(buf[:n])
-
-		// Read the subsequent "<ENTER>" ("\r\n") and answer with prompt.
-		_, _ = server.Read(buf)
 		_, _ = server.Write([]byte("20H 100M 85V > "))
+		_ = server.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+		_, readErr = server.Read(buf)
+		barrierReadCh <- readErr == nil
+		if readErr == nil {
+			_, _ = server.Write([]byte("20H 100M 85V > "))
+		}
 	}()
 
 	client, err := net.Dial("tcp", ln.Addr().String())
@@ -335,19 +336,23 @@ func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T
 
 	gotFirst := <-firstReadCh
 	if gotFirst != "~dpclock pulse 40\r\n" {
-		t.Fatalf("first server read coalesced barrier line: got %q, want strictly %q", gotFirst, "~dpclock pulse 40\r\n")
+		t.Fatalf("first server read = %q, want pulse control only", gotFirst)
+	}
+	if !<-barrierReadCh {
+		t.Fatal("did not send the blank barrier after a playing prompt")
 	}
 }
 
 // TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately verifies that a
-// character dying to CON_MENU ("Make your choice: ") during a pulse wait does
-// not stall for PulseDrainTimeout waiting for "> ".
+// pulse that reaches CON_MENU does not receive an extra blank that the port
+// could process as a menu choice before C drains its queued input.
 func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
+	barrierReadCh := make(chan bool, 1)
 
 	go func() {
 		server, acceptErr := ln.Accept()
@@ -357,9 +362,11 @@ func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 		defer func() { _ = server.Close() }()
 		r := bufio.NewReader(server)
 		_, _ = r.ReadString('\n') // "~dpclock pulse 20"
+		time.Sleep(25 * time.Millisecond)
 		_, _ = server.Write([]byte("\r\nYou are dead!  Sorry...\r\n\r\nWelcome to Dark Pawns!\r\n   Make your choice: "))
-		_, _ = r.ReadString('\n') // "<ENTER>"
-		_, _ = server.Write([]byte("\r\nWrong option.\r\n\r\n   Make your choice: "))
+		_ = server.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+		_, readErr := r.ReadString('\n')
+		barrierReadCh <- readErr == nil
 	}()
 
 	client, err := net.Dial("tcp", ln.Addr().String())
@@ -369,6 +376,7 @@ func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	conn := NewTCPConn(client)
+	conn.SetFirstByteWait(time.Second)
 	start := time.Now()
 	blk, _, err := RunPulseWithBarrier(conn, 20, 25*time.Millisecond, false)
 	elapsed := time.Since(start)
@@ -378,7 +386,10 @@ func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 	if elapsed >= time.Second {
 		t.Fatalf("CON_MENU death barrier stalled for %v; want < 1s", elapsed)
 	}
-	if !strings.Contains(blk.Output, "You are dead!") || !strings.Contains(blk.Output, "Wrong option.") {
+	if !strings.Contains(blk.Output, "You are dead!") || !strings.Contains(blk.Output, "Make your choice: ") {
 		t.Fatalf("unexpected death+menu output: %q", blk.Output)
+	}
+	if <-barrierReadCh {
+		t.Fatal("synthetic blank reached the account menu after its prompt was already emitted")
 	}
 }

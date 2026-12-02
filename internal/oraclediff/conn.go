@@ -216,8 +216,8 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 	return out, err
 }
 
-// RunPulseWithBarrier executes a "~dpclock pulse N" wait followed by an
-// "<ENTER>" ("") barrier using a single prompt-bounded read:
+// RunPulseWithBarrier executes a "~dpclock pulse N" wait and skips the paired
+// "<ENTER>" ("") barrier if the pulse itself reaches the account menu:
 //
 //  1. Send "~dpclock pulse N".
 //  2. Wait until the server process has read that control line out of its
@@ -228,16 +228,16 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 //     before the next game_loop pass reads "". Without this handoff, "" arriving
 //     in the same read() would be popped by dp_command_phase(0) ahead of the N
 //     pulses.
-//  3. Send "" ("<ENTER>") and read once until the barrier prompt with
-//     PulseDrainTimeout(pulses) as the bound.
+//  3. Read pulse output through quiescence. If death already moved the
+//     descriptor to CON_MENU, do not send a blank that can become a menu
+//     choice. Otherwise send the blank barrier and read through its prompt.
 //
-// Reading once after the barrier eliminates both the race where slow live-world
-// pulse output arrived after an intermediate ReadUntilQuiescent deadline and the
-// multi-second first-byte timeout paid on every quiet pulse wait. Both lockstep
-// and batch replay of "~dpclock pulse N" followed by "<ENTER>" call this
-// function, keeping the pulse+barrier output in pulseBlk and returning an empty
-// barrierBlk so recorded step indices align 1-to-1 with the scenario file.
-// At the account menu the read is passive, and barrierBlk is nil.
+// Combining the pulse-only read with any barrier read keeps late pulse bytes in
+// one block. Batch replay retains an empty barrier block for stable scenario
+// step indices; lockstep records the blank only when a barrier was actually
+// needed. A pager still needs a blank to continue; at CON_MENU the blank is
+// omitted because it would be a real menu choice rather than a transport
+// barrier.
 func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (AudienceProbeBlock, *AudienceProbeBlock, error) {
 	startedAtCmd := connAtCommandPrompt(c)
 	startedAtMenu := connAtAccountMenu(c)
@@ -248,20 +248,29 @@ func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (
 	drainBound := PulseDrainTimeout(pulses)
 	awaitPulseControlRead(c, min(drainBound, 5*time.Second))
 
-	// check_idle_passwords queues the timeout and sets CON_CLOSE
-	// (src/comm.c:2170-2186). An injected menu input could run nanny's
-	// CON_CLOSE arm (src/interpreter.c:2356-2358) ahead of the output pass
-	// (src/comm.c:616-644), dropping buffered bytes. Read the pulse without
-	// injecting input at the account menu, retaining both the text and EOF.
-	barrierSent := !startedAtMenu && !connObservedClose(c)
+	restoreWait := pulsePreflightFirstByteWait(c, quiescence)
+	pulseOut, pulseErr := c.ReadUntilQuiescent(quiescence)
+	restoreWait()
+	if pulseErr != nil && !errors.Is(pulseErr, io.EOF) {
+		return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse after %q: %w\noutput so far:\n%s", stepLine, pulseErr, pulseOut)
+	}
+
+	// A pulse can itself print the terminal prompt. Sending a blank after that
+	// prompt makes it a player command in the new state. After raw_kill moves the
+	// descriptor to CON_MENU, Go can process the blank before the corresponding
+	// menu output is drained, while C leaves it queued for its next game-loop
+	// pass. Do not inject that line after a completed playing or menu prompt.
+	barrierSent := !startedAtMenu && !connObservedClose(c) && !pulseOutputHasAccountMenu(pulseOut)
+	out := pulseOut
 	if barrierSent {
 		if err := c.Send(""); err != nil {
 			return AudienceProbeBlock{}, nil, fmt.Errorf("send barrier after %q: %w", stepLine, err)
 		}
-	}
-	out, err := readConnUntilPrompt(c, quiescence, drainBound, pulseBarrierPrompt, 1)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse after %q: %w\noutput so far:\n%s", stepLine, err, out)
+		barrierOut, barrierErr := readConnUntilPrompt(c, quiescence, drainBound, pulseBarrierPrompt, 1)
+		if barrierErr != nil && !errors.Is(barrierErr, io.EOF) {
+			return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse barrier after %q: %w\noutput so far:\n%s", stepLine, barrierErr, out+barrierOut)
+		}
+		out += barrierOut
 	}
 
 	closed := connObservedClose(c)
@@ -273,7 +282,7 @@ func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (
 		Closed:                    closed,
 		PulseBarrier:              barrierSent,
 		StartedAtCommandPrompt:    startedAtCmd,
-		PreBarrierPromptConfirmed: preBarrierPrompt,
+		PreBarrierPromptConfirmed: preBarrierPrompt || promptSatisfied(pulseOut, "> ", 1),
 	}
 	var barrierBlk *AudienceProbeBlock
 	if barrierSent {
@@ -285,6 +294,29 @@ func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (
 		}
 	}
 	return pulseBlk, barrierBlk, nil
+}
+
+// pulsePreflightFirstByteWait bounds the passive read before deciding whether
+// a blank barrier is needed. A short preflight catches an immediate death/menu
+// prompt without paying the pulse-proportional timeout on every quiet wait;
+// any later pulse bytes are still captured by the barrier read.
+func pulsePreflightFirstByteWait(c Conn, quiescence time.Duration) func() {
+	waiter, ok := unwrapConn(c).(FirstByteWaiter)
+	if !ok {
+		return func() {}
+	}
+	previous := waiter.FirstByteWait()
+	wait := max(quiescence, 250*time.Millisecond)
+	if previous > 0 {
+		wait = min(wait, previous)
+	}
+	waiter.SetFirstByteWait(wait)
+	return func() { waiter.SetFirstByteWait(previous) }
+}
+
+func pulseOutputHasAccountMenu(raw string) bool {
+	clean := ansiEscape.ReplaceAllString(raw, "")
+	return strings.HasSuffix(clean, accountMenuPrompt)
 }
 
 // trimDuplicateBarrierPrompt detects when a pulse+barrier read ends with two

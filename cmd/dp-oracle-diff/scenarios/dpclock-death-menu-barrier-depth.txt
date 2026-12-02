@@ -1,0 +1,40 @@
+# depth-case: dpclock.death-menu-barrier-flush
+# The replay pairs a synthetic blank with each pulse. If pulse output has
+# already reached CON_MENU, that blank is a real menu input and must be omitted.
+# The paired empty scenario step remains for stable block indices
+# (comm.c:475-500,520-530; interpreter.c:2165-2285).
+
+[setup:oracle]
+Plaacm
+Y
+oraclepass
+oraclepass
+Y
+F
+R
+C
+O
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaacm
+Y
+oraclepass
+oraclepass
+Y
+F
+R
+C
+O
+Y
+<ENTER>
+1
+
+[probe]
+~dpclock pulse 630
+<ENTER>
+kill old
+~dpclock pulse 20
+<ENTER>
