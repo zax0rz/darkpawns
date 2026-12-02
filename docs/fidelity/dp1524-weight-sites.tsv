@@ -39,3 +39,7 @@ pkg/game/world_bridge.go:165	—	—	leave	Snapshot carries Contents separately;
 pkg/spells/affect_spells.go:2466	src/spells.c create water	GET_OBJ_WEIGHT += water	leave	Drinkcon field arithmetic, matching C.
 pkg/spells/affect_spells.go:2740	—	—	leave	Character height/weight report, not an object.
 pkg/game/cmd_inventory callers via Inventory.GetWeight	—	—	already-matches	Covered by inventory.go row.
+pkg/game/npc_command_items.go:131	src/act.item.c:55 (perform_put)	GET_OBJ_WEIGHT(cont)+GET_OBJ_WEIGHT(obj) incl. contents	switch-to-total	Switched/NPC put capacity gate; both container and moved object fold contents in C.
+pkg/game/skill_actor_steal.go:69	src/act.other.c:451 (do_steal)	GET_OBJ_WEIGHT(obj) incl. contents	switch-to-total	Switched/NPC steal difficulty adds full container weight in C.
+pkg/game/skill_actor_steal.go:208	src/act.other.c:427-428,468-469 (do_steal)	IS_CARRYING_W(ch)+GET_OBJ_WEIGHT(obj) incl. contents	switch-to-total	Switched/NPC steal carry-weight gate includes stolen container contents in C.
+pkg/game/world.go:1490	src/utils.h:543-549 (CAN_CARRY_OBJ/CAN_GET_OBJ)	IS_CARRYING_W(ch)+GET_OBJ_WEIGHT(obj) incl. contents	switch-to-total	Mob arm of canGetObject (scavenger/pickup) must include container contents like player arm (:1497) and C.

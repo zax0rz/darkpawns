@@ -1,0 +1,62 @@
+# depth-case: obj.mob-container-total-weight
+# Verifies that mobile container-weight checks use GET_OBJ_WEIGHT(obj)
+# including contents (src/handler.c:952-956,975-985), matching C:
+#   - perform_put (src/act.item.c:55): switched mob putting a loaded bag
+#     (#8032, bare=2, holding #138 weight=28 -> total=30) into a small pack
+#     (#2105, bare=5, capacity=20) must be refused ("won't fit").
+#   - do_steal (src/act.other.c:451,468-469): switched mob stealing a second
+#     loaded bag (#8032 + #138) from 2.trainee exercises the mobile steal path
+#     with draw parity.
+
+[fixture]
+empty-players
+quiet-mobs
+
+[setup:oracle]
+Mobwt
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Mobwt
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 16307
+load mob 16303
+load mob 16303
+set mob trainee level 39
+load obj 8032
+load obj 138
+put leggings bag
+load obj 2105
+give bag trainee
+give pack trainee
+load obj 8032
+load obj 138
+put leggings bag
+give bag 2.trainee
+
+[probe]
+switch trainee
+put bag pack
+steal bag 2.trainee

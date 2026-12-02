@@ -65,7 +65,8 @@ func CharacterSteal(ctx CharacterCommandContext, _ []string) CharacterCommandRes
 	ohoh := false
 	if !strings.EqualFold(itemName, "coins") && !strings.EqualFold(itemName, "gold") {
 		if item := mobileStealCarriedItem(mob, victim, itemName); item != nil {
-			percent += item.GetWeight()
+			// C do_steal (src/act.other.c:451): GET_OBJ_WEIGHT(obj) includes contents.
+			percent += item.GetTotalWeight()
 			if victim.GetLevel() > mob.GetLevel() {
 				percent += victim.GetLevel() - mob.GetLevel()
 			}
@@ -200,6 +201,8 @@ func mobileStealEquippedItem(thief *MobInstance, victim combat.Combatant, name s
 }
 
 func mobileCanCarryStolen(thief *MobInstance, item *ObjectInstance) bool {
+	// C do_steal (src/act.other.c:427-428,468-469): IS_CARRYING_W(ch) + GET_OBJ_WEIGHT(obj)
+	// includes contents of the stolen container.
 	return mobCarriedItemCount(thief)+1 < mobMaxCarryCount(thief) &&
-		mobCarriedWeight(thief)+item.GetWeight() < mobMaxCarryWeight(thief)
+		mobCarriedWeight(thief)+item.GetTotalWeight() < mobMaxCarryWeight(thief)
 }
