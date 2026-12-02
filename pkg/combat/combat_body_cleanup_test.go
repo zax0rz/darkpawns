@@ -21,6 +21,19 @@ func TestCombatBodyStopOneWay(t *testing.T) {
 	}
 }
 
+func TestCombatBodyOrdinaryStopPreservesParryMarker(t *testing.T) {
+	ce := NewCombatEngine()
+	a, b := cleanupFighter("A"), cleanupFighter("B")
+	if err := ce.StartCombat(a, b); err != nil {
+		t.Fatal(err)
+	}
+	ce.MarkParried(b, "parry")
+	ce.StopCombat(b)
+	if got := ce.consumeParried(b); got != "parry" {
+		t.Fatalf("ordinary stop lost C's pending IS_PARRIED marker: %q", got)
+	}
+}
+
 func TestCombatBodyStopRetarget(t *testing.T) {
 	for _, fled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "dead", true: "fled"}[fled], func(t *testing.T) {
@@ -69,5 +82,18 @@ func TestCombatBodyRetirementIsolation(t *testing.T) {
 	}
 	if two.GetFightingBody() != q || q.GetFightingBody() != two || len(ce.combatOrder) != 2 || ce.combatOrder[0] != q {
 		t.Fatal("retirement disturbed duplicate survivor/order")
+	}
+}
+
+func TestCombatBodyRetirementClearsParryMarker(t *testing.T) {
+	ce := NewCombatEngine()
+	a, b := cleanupFighter("A"), cleanupFighter("B")
+	if err := ce.StartCombat(a, b); err != nil {
+		t.Fatal(err)
+	}
+	ce.MarkParried(b, "dodge")
+	ce.RetireCombatant(b)
+	if _, ok := ce.parried[b]; ok {
+		t.Fatal("retired body retained its pending IS_PARRIED marker")
 	}
 }

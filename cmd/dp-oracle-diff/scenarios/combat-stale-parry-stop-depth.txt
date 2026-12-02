@@ -1,0 +1,76 @@
+# A successful do_parry marks the opponent's IS_PARRIED bit. Moving that
+# opponent uses char_from_room/stop_fighting, which does not clear the bit;
+# its first later perform_violence turn must still lose one attack. The Go
+# engine used to clear the marker from every ordinary StopCombat call.
+# C: src/new_cmds.c:2387; src/handler.c:516-550; src/fight.c:1999-2004,2027-2028.
+# depth-case: combat.stale-parry-survives-stop
+
+[fixture]
+seed-player
+quiet-mobs
+spawn-mob 16303 1 8105 80
+
+[setup:oracle]
+Testor
+testpassword
+<ENTER>
+1
+
+[setup:port]
+Testor
+testpassword
+<ENTER>
+1
+
+[setup:oracle:parrier]
+Parryfighter
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:parrier]
+Parryfighter
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8105
+teleport Parryfighter 8105
+set mob trainee level 31
+set mob trainee maxhit 5000000
+set mob trainee hit 5000000
+set player Parryfighter level 11
+set player Parryfighter maxhit 100000
+set player Parryfighter hit 100000
+set player Parryfighter outlaw on
+skillset Parryfighter 'parry' 100
+load obj 8037
+give sword Parryfighter
+force Parryfighter wield sword
+force Parryfighter hit trainee
+~dpclock pulse 60
+force Parryfighter parry
+teleport trainee 8162
+teleport trainee 8105
+~dpclock pulse 40
+force Parryfighter hit trainee
+
+[probe]
+~dpclock pulse 20
