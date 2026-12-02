@@ -724,43 +724,45 @@ combat	(CombatEngine).ApplyMobDamageRedirectsForDamage	pkg/combat/engine.go	294	
 combat	(CombatEngine).ApplyMobDamageRedirectsAfterAttackerEnrollment	pkg/combat/engine.go	301	src/fight.c:damage	src/fight.c:1368-1440	
 combat	(CombatEngine).startCombat	pkg/combat/engine.go	310			
 combat	(CombatEngine).startCombatOpt	pkg/combat/engine.go	321	src/fight.c:damage; src/handler.c:extract_char	C damage( | src/fight.c:1319-1326 | src/fight.c:1404 | src/handler.c:1194-1209	
-combat	(CombatEngine).PerformInitialAttack	pkg/combat/engine.go	405			
-combat	(CombatEngine).PerformDeferredInitialAttack	pkg/combat/engine.go	431	src/act.offensive.c:do_hit; src/fight.c:damage; src/fight.c:hit	C damage( | C hit( | src/act.offensive.c:126 | src/fight.c:1318-1368	
-combat	(CombatEngine).PerformPendingBodySwing	pkg/combat/engine.go	457	src/fight.c:hit; src/handler.c:extract_char; src/handler.c:extract_pending_chars; src/spells.c:spell_identify	C's hit( | C's hit( | src/fight.c:1763-1779 | src/handler.c:1194-1248 | src/spells.c:581-591	
-combat	(CombatEngine).PerformRangedRetaliation	pkg/combat/engine.go	476	src/act.offensive.c:do_shoot; src/fight.c:damage	src/act.offensive.c:955 | src/fight.c:1314-1458	
-combat	(CombatEngine).StopCombat	pkg/combat/engine.go	485			
-combat	(CombatEngine).stopCombatLocked	pkg/combat/engine.go	495			
-combat	(CombatEngine).RetireCombatant	pkg/combat/engine.go	524			
-combat	(CombatEngine).prependFighterLocked	pkg/combat/engine.go	550	src/fight.c:set_fighting	C's set_fighting(	
-combat	(CombatEngine).removeFighterLocked	pkg/combat/engine.go	566			
-combat	(CombatEngine).Enrolled	pkg/combat/engine.go	582			
-combat	(CombatEngine).IsFighting	pkg/combat/engine.go	597			
-combat	(CombatEngine).PerformRound	pkg/combat/engine.go	609	src/fight.c:perform_violence	c perform_violence(	
-combat	(CombatEngine).findFightingTarget	pkg/combat/engine.go	646			
-combat	(CombatEngine).processCombatPair	pkg/combat/engine.go	664			
-combat	(CombatEngine).scrambleBroadcast	pkg/combat/engine.go	825			
-combat	(CombatEngine).prepareRoundDefense	pkg/combat/engine.go	844			
-combat	(CombatEngine).sendDefenseObserverMessage	pkg/combat/engine.go	881			
-combat	(CombatEngine).sendDefenseRoomMessage	pkg/combat/engine.go	891	src/comm.c:act	src/comm.c:2512-2516 | src/comm.c:2533	
-combat	(CombatEngine).sendDefenseAct	pkg/combat/engine.go	895			
-combat	(CombatEngine).setParried	pkg/combat/engine.go	921			
-combat	(CombatEngine).MarkParried	pkg/combat/engine.go	930			
-combat	(CombatEngine).consumeParried	pkg/combat/engine.go	937			
-combat	(CombatEngine).performOneHit	pkg/combat/engine.go	948	src/fight.c:hit	C hit(	
-combat	(CombatEngine).scriptFight	pkg/combat/engine.go	967			
-combat	(CombatEngine).performOneHitBody	pkg/combat/engine.go	971			
-combat	(CombatEngine).handleSurvivingVictimState	pkg/combat/engine.go	1204	src/fight.c:damage	mirrors damage(	
-combat	(CombatEngine).applyMobCombatRedirects	pkg/combat/engine.go	1250	src/fight.c:damage	src/fight.c:1368-1440	
-combat	(CombatEngine).applyMobCombatRedirectsAfterJail	pkg/combat/engine.go	1255			
-combat	(CombatEngine).redirectAttacker	pkg/combat/engine.go	1327			
-combat	(CombatEngine).sendHitMessage	pkg/combat/engine.go	1347			
-combat	(CombatEngine).sendMissMessage	pkg/combat/engine.go	1356			
-combat	(CombatEngine).handleDeath	pkg/combat/engine.go	1380	src/fight.c:damage; src/fight.c:die_with_killer; src/spec_procs2.c:never_die	C's damage( | src/fight.c:1314 | src/fight.c:586-597 | src/spec_procs2.c:2075-2090	
-combat	(CombatEngine).retireDeathVictim	pkg/combat/engine.go	1418	src/fight.c:die_with_killer; src/handler.c:extract_char; src/handler.c:extract_char_final	src/fight.c:612-617 | src/fight.c:615-616 | src/handler.c:1147 | src/handler.c:1194-1209	
-combat	(CombatEngine).GetCombatTarget	pkg/combat/engine.go	1434			
+combat	(CombatEngine).PerformInitialAttack	pkg/combat/engine.go	412			
+combat	(CombatEngine).PerformDeferredInitialAttack	pkg/combat/engine.go	438	src/act.offensive.c:do_hit; src/fight.c:damage; src/fight.c:hit	C damage( | C hit( | src/act.offensive.c:126 | src/fight.c:1318-1368	
+combat	(CombatEngine).PerformPendingBodySwing	pkg/combat/engine.go	464	src/fight.c:hit; src/handler.c:extract_char; src/handler.c:extract_pending_chars; src/spells.c:spell_identify	C's hit( | C's hit( | src/fight.c:1763-1779 | src/handler.c:1194-1248 | src/spells.c:581-591	
+combat	(CombatEngine).PerformRangedRetaliation	pkg/combat/engine.go	483	src/act.offensive.c:do_shoot; src/fight.c:damage	src/act.offensive.c:955 | src/fight.c:1314-1458	
+combat	(CombatEngine).StopCombat	pkg/combat/engine.go	492			
+combat	(CombatEngine).stopCombatLocked	pkg/combat/engine.go	502			
+combat	(CombatEngine).RetireCombatant	pkg/combat/engine.go	531			
+combat	(CombatEngine).prependFighterLocked	pkg/combat/engine.go	557	src/fight.c:set_fighting	C's set_fighting(	
+combat	(CombatEngine).removeFighterLocked	pkg/combat/engine.go	573			
+combat	(CombatEngine).Enrolled	pkg/combat/engine.go	589			
+combat	(CombatEngine).IsFighting	pkg/combat/engine.go	604			
+combat	(CombatEngine).PerformRound	pkg/combat/engine.go	616	src/fight.c:perform_violence	c perform_violence(	
+combat	(CombatEngine).findFightingTarget	pkg/combat/engine.go	653			
+combat	(CombatEngine).processCombatPair	pkg/combat/engine.go	671			
+combat	(CombatEngine).scrambleBroadcast	pkg/combat/engine.go	832			
+combat	(CombatEngine).prepareRoundDefense	pkg/combat/engine.go	851			
+combat	(CombatEngine).sendDefenseObserverMessage	pkg/combat/engine.go	888			
+combat	(CombatEngine).sendDefenseRoomMessage	pkg/combat/engine.go	898	src/comm.c:act	src/comm.c:2512-2516 | src/comm.c:2533	
+combat	(CombatEngine).sendDefenseAct	pkg/combat/engine.go	902			
+combat	(CombatEngine).setParried	pkg/combat/engine.go	928			
+combat	(CombatEngine).MarkParried	pkg/combat/engine.go	937			
+combat	(CombatEngine).consumeParried	pkg/combat/engine.go	944			
+combat	(CombatEngine).performOneHit	pkg/combat/engine.go	955	src/fight.c:hit	C hit(	
+combat	(CombatEngine).scriptFight	pkg/combat/engine.go	974			
+combat	(CombatEngine).performOneHitBody	pkg/combat/engine.go	978			
+combat	(CombatEngine).handleSurvivingVictimState	pkg/combat/engine.go	1211	src/fight.c:damage	mirrors damage(	
+combat	(CombatEngine).applyMobCombatRedirects	pkg/combat/engine.go	1257	src/fight.c:damage	src/fight.c:1368-1440	
+combat	(CombatEngine).applyMobCombatRedirectsAfterJail	pkg/combat/engine.go	1262			
+combat	(CombatEngine).redirectAttacker	pkg/combat/engine.go	1334			
+combat	(CombatEngine).sendHitMessage	pkg/combat/engine.go	1354			
+combat	(CombatEngine).sendMissMessage	pkg/combat/engine.go	1363			
+combat	(CombatEngine).handleDeath	pkg/combat/engine.go	1387	src/fight.c:damage; src/fight.c:die_with_killer; src/spec_procs2.c:never_die	C's damage( | src/fight.c:1314 | src/fight.c:586-597 | src/spec_procs2.c:2075-2090	
+combat	(CombatEngine).retireDeathVictim	pkg/combat/engine.go	1425	src/fight.c:die_with_killer; src/handler.c:extract_char; src/handler.c:extract_char_final	src/fight.c:612-617 | src/fight.c:615-616 | src/handler.c:1147 | src/handler.c:1194-1209	
+combat	(CombatEngine).GetCombatTarget	pkg/combat/engine.go	1441			
 combat	TestStartCombat_StandsDefenderAtEntry	pkg/combat/engine_defender_stand_test.go	12	src/act.offensive.c:do_rescue; src/fight.c:damage; src/fight.c:set_fighting	C's set_fighting( | src/act.offensive.c:575-576 | src/fight.c:1443-1445 | src/fight.c:207-225	
 combat	TestStartCombat_PreservesStunnedOrAlreadyFightingDefenderPosition	pkg/combat/engine_defender_stand_test.go	33			
 combat	TestPerformDeferredInitialAttack_StandsSleepingDefenderOnlyAtDamagePoint	pkg/combat/engine_defender_stand_test.go	65			
+combat	TestStartCombatAfterDamageReenrollsDefenderAfterStopCombat	pkg/combat/engine_order_test.go	5			
+combat	combatantNames	pkg/combat/engine_order_test.go	42			
 combat	TestProcessCombatPair_ScrambleCapitalized	pkg/combat/engine_standup_test.go	21	src/comm.c:act	C act(	
 combat	(recordingRoller).Number	pkg/combat/engine_standup_test.go	71			
 combat	(recordingRoller).Dice	pkg/combat/engine_standup_test.go	76			
@@ -3317,29 +3319,28 @@ game	(World).actToRoom	pkg/game/item_helpers.go	382	src/comm.c:act	C act(
 game	actToVictim	pkg/game/item_helpers.go	388			
 game	(World).actToRoomExclude	pkg/game/item_helpers.go	395			
 game	atoi	pkg/game/item_helpers.go	404			
-game	(World).canTakeObj	pkg/game/item_transfer.go	11			
-game	(World).getCheckMoney	pkg/game/item_transfer.go	41			
-game	(World).performGetFromContainer	pkg/game/item_transfer.go	67			
-game	(World).fireOnGet	pkg/game/item_transfer.go	94			
-game	(World).fireOnDrop	pkg/game/item_transfer.go	102	src/act.item.c:perform_drop	C perform_drop (	
-game	(World).getFromContainer	pkg/game/item_transfer.go	108	src/act.item.c:get_from_container	C get_from_container(	
-game	(World).performGetFromRoom	pkg/game/item_transfer.go	153	src/act.item.c:perform_get_from_room; src/new_cmds.c:do_palm	src/act.item.c:269-283 | src/new_cmds.c:2122	
-game	(World).getFromRoom	pkg/game/item_transfer.go	178			
-game	(World).DoGet	pkg/game/item_transfer.go	220			
-game	(World).DoGive	pkg/game/item_transfer.go	225			
-game	(World).DoDrop	pkg/game/item_transfer.go	230			
-game	(World).doGet	pkg/game/item_transfer.go	235			
-game	(World).performDropNamed	pkg/game/item_transfer.go	310			
-game	(World).performDrop	pkg/game/item_transfer.go	327			
-game	(World).performDropGold	pkg/game/item_transfer.go	331			
-game	(World).doDrop	pkg/game/item_transfer.go	355			
-game	(World).performGiveAny	pkg/game/item_transfer.go	423	src/act.item.c:perform_give	C perform_give ( | src/act.item.c:667-706	
-game	(World).performGive	pkg/game/item_transfer.go	431			
-game	(World).performGiveToMob	pkg/game/item_transfer.go	472			
-game	(World).giveFindVict	pkg/game/item_transfer.go	515	src/act.item.c:give_find_vict; src/handler.c:get_char_room_vis	C give_find_vict ( | src/act.item.c:709-728 | src/handler.c:1277-1300	
-game	(World).performGiveGold	pkg/game/item_transfer.go	534			
-game	(World).doGiveCoins	pkg/game/item_transfer.go	559			
-game	(World).doGive	pkg/game/item_transfer.go	594			
+game	(World).canTakeObj	pkg/game/item_transfer.go	13			
+game	(World).getCheckMoney	pkg/game/item_transfer.go	43			
+game	(World).performGetFromContainer	pkg/game/item_transfer.go	69			
+game	(World).fireOnGet	pkg/game/item_transfer.go	96			
+game	(World).fireOnDrop	pkg/game/item_transfer.go	104	src/act.item.c:perform_drop	C perform_drop (	
+game	(World).getFromContainer	pkg/game/item_transfer.go	110	src/act.item.c:get_from_container	C get_from_container(	
+game	(World).performGetFromRoom	pkg/game/item_transfer.go	155	src/act.item.c:perform_get_from_room; src/new_cmds.c:do_palm	src/act.item.c:269-283 | src/new_cmds.c:2122	
+game	(World).getFromRoom	pkg/game/item_transfer.go	180			
+game	(World).DoGet	pkg/game/item_transfer.go	222			
+game	(World).DoGive	pkg/game/item_transfer.go	227			
+game	(World).DoDrop	pkg/game/item_transfer.go	232			
+game	(World).doGet	pkg/game/item_transfer.go	237			
+game	(World).performDropNamed	pkg/game/item_transfer.go	312			
+game	(World).performDrop	pkg/game/item_transfer.go	329			
+game	(World).performDropGold	pkg/game/item_transfer.go	333			
+game	(World).doDrop	pkg/game/item_transfer.go	357			
+game	(World).performGiveAny	pkg/game/item_transfer.go	423			
+game	(World).performGive	pkg/game/item_transfer.go	435	src/act.item.c:perform_give	src/act.item.c:670-706	
+game	(World).giveFindVict	pkg/game/item_transfer.go	528	src/act.item.c:give_find_vict; src/handler.c:get_char_room_vis	C give_find_vict ( | src/act.item.c:709-728 | src/handler.c:1277-1300	
+game	(World).performGiveGold	pkg/game/item_transfer.go	545			
+game	(World).doGiveCoins	pkg/game/item_transfer.go	570			
+game	(World).doGive	pkg/game/item_transfer.go	605			
 game	CharacterGet	pkg/game/item_transfer_actor.go	12			
 game	getForMobile	pkg/game/item_transfer_actor.go	21			
 game	getFromRoomMobile	pkg/game/item_transfer_actor.go	92			
@@ -3548,65 +3549,65 @@ game	(World).observeRoom	pkg/game/look.go	352
 game	(World).appendDarkOccupants	pkg/game/look.go	416			
 game	(World).buildRoomView	pkg/game/look.go	454			
 game	(World).roomObjectLines	pkg/game/look.go	485			
-game	roomObjectVisibleFlags	pkg/game/look.go	533			
-game	listsHiddenBody	pkg/game/look.go	566	src/act.informative.c:list_char_to_char	src/act.informative.c:635-638	
-game	(World).appendRoomCharacters	pkg/game/look.go	580	src/act.informative.c:list_char_to_char	src/act.informative.c:630-653	
-game	(World).DoLookTarget	pkg/game/look.go	644			
-game	appendLookedDescription	pkg/game/look.go	714	src/comm.c:send_to_char; src/modify.c:do_string	C's send_to_char( | src/modify.c:762	
-game	descriptionEndsLine	pkg/game/look.go	725			
-game	appendLookedDescriptionPlayer	pkg/game/look.go	733			
-game	(World).appendCharacterLook	pkg/game/look.go	737			
-game	(World).appendLookAtNotifications	pkg/game/look.go	791			
-game	appendCharacterAffectLook	pkg/game/look.go	809	src/act.informative.c:look_at_char	C look_at_char (	
-game	tattooDescription	pkg/game/look.go	834			
-game	appendPeekInventory	pkg/game/look.go	849			
-game	characterInventory	pkg/game/look.go	886			
-game	(World).DoLookDirection	pkg/game/look.go	895			
-game	(World).DoLookIn	pkg/game/look.go	954			
-game	(World).DoExits	pkg/game/look.go	1016			
-game	(World).DoExamine	pkg/game/look.go	1055			
-game	(World).DoDiagnose	pkg/game/look.go	1077			
-game	(World).doLook	pkg/game/look.go	1108			
-game	(World).lookAtRoom	pkg/game/look.go	1115			
-game	(World).LookAtRoomForSpell	pkg/game/look.go	1122			
-game	(World).DoLookForSpell	pkg/game/look.go	1134	src/act.informative.c:do_look; src/spells.c:spell_mindsight	src/act.informative.c:1107 | src/spells.c:942	
-game	(World).listObjToChar	pkg/game/look.go	1142			
-game	(World).getExitForDirection	pkg/game/look.go	1150			
-game	(World).autoExitsText	pkg/game/look.go	1158			
-game	DiagCondition	pkg/game/look.go	1204			
-game	AsActor	pkg/game/look.go	1209			
-game	diagCondition	pkg/game/look.go	1211			
-game	appendObjectExtraDescLook	pkg/game/look.go	1236			
-game	appendObjectLook	pkg/game/look.go	1245			
-game	objectVisibleFlags	pkg/game/look.go	1289	src/oc.c:oc_show_list	src/oc.c:82-170	
-game	coloredObjectVisibleFlags	pkg/game/look.go	1297	src/act.informative.c:show_obj_to_char	src/act.informative.c:132-164	
-game	objectFlagAnnotations	pkg/game/look.go	1301			
-game	glowAnnotation	pkg/game/look.go	1331			
-game	completeObservationColor	pkg/game/look.go	1343			
-game	appendPlayerEquipment	pkg/game/look.go	1347			
-game	appendMobEquipment	pkg/game/look.go	1368			
-game	(World).findObservationObject	pkg/game/look.go	1401			
-game	(World).findObservationObjectWithLocation	pkg/game/look.go	1413	src/act.informative.c:do_examine; src/act.informative.c:look_at_target; src/act.informative.c:look_in_obj; src/handler.c:generic_find	src/act.informative.c:1017 | src/act.informative.c:1152 | src/act.informative.c:924 | src/handler.c:1537-1556	
-game	findExtraDescription	pkg/game/look.go	1427			
-game	(World).playerPresenceLine	pkg/game/look.go	1443			
-game	mobAtDefaultPosition	pkg/game/look.go	1480	src/act.informative.c:list_one_char	src/act.informative.c:511	
-game	mobDefaultPositionLine	pkg/game/look.go	1488	src/act.informative.c:list_one_char	src/act.informative.c:511-526	
-game	mobPresenceLine	pkg/game/look.go	1507			
-game	presenceTags	pkg/game/look.go	1518			
-game	fightingPresence	pkg/game/look.go	1530			
-game	alignAuraTag	pkg/game/look.go	1543			
-game	presenceAuras	pkg/game/look.go	1559			
-game	positionPresence	pkg/game/look.go	1582			
-game	formatRoomFlags	pkg/game/look.go	1600			
-game	observationColors	pkg/game/look.go	1629			
-game	colorLevel	pkg/game/look.go	1638			
-game	writeRoomDescription	pkg/game/look.go	1651	src/act.informative.c:do_description	src/act.informative.c:2802	
-game	doDescription	pkg/game/look.go	1684	src/act.informative.c:do_description	src/act.informative.c:2757-2803 | src/act.informative.c:2789-2796	
-game	isCSpace	pkg/game/look.go	1716			
-game	directionIndex	pkg/game/look.go	1720			
-game	CStoredForm	pkg/game/look.go	1735	src/act.wizard.c:do_stat_character; src/db.c:fread_string; src/medit.c:medit_disp_menu	src/act.wizard.c:733-734 | src/db.c:2705-2717 | src/medit.c:633	
-game	normalizeObservationText	pkg/game/look.go	1739			
-game	startsWithVowel	pkg/game/look.go	1746			
+game	roomObjectVisibleFlags	pkg/game/look.go	537			
+game	listsHiddenBody	pkg/game/look.go	570	src/act.informative.c:list_char_to_char	src/act.informative.c:635-638	
+game	(World).appendRoomCharacters	pkg/game/look.go	584	src/act.informative.c:list_char_to_char	src/act.informative.c:630-653	
+game	(World).DoLookTarget	pkg/game/look.go	648			
+game	appendLookedDescription	pkg/game/look.go	718	src/comm.c:send_to_char; src/modify.c:do_string	C's send_to_char( | src/modify.c:762	
+game	descriptionEndsLine	pkg/game/look.go	729			
+game	appendLookedDescriptionPlayer	pkg/game/look.go	737			
+game	(World).appendCharacterLook	pkg/game/look.go	741			
+game	(World).appendLookAtNotifications	pkg/game/look.go	795			
+game	appendCharacterAffectLook	pkg/game/look.go	813	src/act.informative.c:look_at_char	C look_at_char (	
+game	tattooDescription	pkg/game/look.go	838			
+game	appendPeekInventory	pkg/game/look.go	853			
+game	characterInventory	pkg/game/look.go	890			
+game	(World).DoLookDirection	pkg/game/look.go	899			
+game	(World).DoLookIn	pkg/game/look.go	958			
+game	(World).DoExits	pkg/game/look.go	1020			
+game	(World).DoExamine	pkg/game/look.go	1059			
+game	(World).DoDiagnose	pkg/game/look.go	1081			
+game	(World).doLook	pkg/game/look.go	1112			
+game	(World).lookAtRoom	pkg/game/look.go	1119			
+game	(World).LookAtRoomForSpell	pkg/game/look.go	1126			
+game	(World).DoLookForSpell	pkg/game/look.go	1138	src/act.informative.c:do_look; src/spells.c:spell_mindsight	src/act.informative.c:1107 | src/spells.c:942	
+game	(World).listObjToChar	pkg/game/look.go	1146			
+game	(World).getExitForDirection	pkg/game/look.go	1154			
+game	(World).autoExitsText	pkg/game/look.go	1162			
+game	DiagCondition	pkg/game/look.go	1208			
+game	AsActor	pkg/game/look.go	1213			
+game	diagCondition	pkg/game/look.go	1215			
+game	appendObjectExtraDescLook	pkg/game/look.go	1240			
+game	appendObjectLook	pkg/game/look.go	1249			
+game	objectVisibleFlags	pkg/game/look.go	1293	src/oc.c:oc_show_list	src/oc.c:82-170	
+game	coloredObjectVisibleFlags	pkg/game/look.go	1301	src/act.informative.c:show_obj_to_char	src/act.informative.c:132-164	
+game	objectFlagAnnotations	pkg/game/look.go	1305			
+game	glowAnnotation	pkg/game/look.go	1335			
+game	completeObservationColor	pkg/game/look.go	1347			
+game	appendPlayerEquipment	pkg/game/look.go	1351			
+game	appendMobEquipment	pkg/game/look.go	1372			
+game	(World).findObservationObject	pkg/game/look.go	1405			
+game	(World).findObservationObjectWithLocation	pkg/game/look.go	1417	src/act.informative.c:do_examine; src/act.informative.c:look_at_target; src/act.informative.c:look_in_obj; src/handler.c:generic_find	src/act.informative.c:1017 | src/act.informative.c:1152 | src/act.informative.c:924 | src/handler.c:1537-1556	
+game	findExtraDescription	pkg/game/look.go	1431			
+game	(World).playerPresenceLine	pkg/game/look.go	1447			
+game	mobAtDefaultPosition	pkg/game/look.go	1484	src/act.informative.c:list_one_char	src/act.informative.c:511	
+game	mobDefaultPositionLine	pkg/game/look.go	1492	src/act.informative.c:list_one_char	src/act.informative.c:511-526	
+game	mobPresenceLine	pkg/game/look.go	1511			
+game	presenceTags	pkg/game/look.go	1522			
+game	fightingPresence	pkg/game/look.go	1534			
+game	alignAuraTag	pkg/game/look.go	1547			
+game	presenceAuras	pkg/game/look.go	1563			
+game	positionPresence	pkg/game/look.go	1586			
+game	formatRoomFlags	pkg/game/look.go	1604			
+game	observationColors	pkg/game/look.go	1633			
+game	colorLevel	pkg/game/look.go	1642			
+game	writeRoomDescription	pkg/game/look.go	1655	src/act.informative.c:do_description	src/act.informative.c:2802	
+game	doDescription	pkg/game/look.go	1688	src/act.informative.c:do_description	src/act.informative.c:2757-2803 | src/act.informative.c:2789-2796	
+game	isCSpace	pkg/game/look.go	1720			
+game	directionIndex	pkg/game/look.go	1724			
+game	CStoredForm	pkg/game/look.go	1739	src/act.wizard.c:do_stat_character; src/db.c:fread_string; src/medit.c:medit_disp_menu	src/act.wizard.c:733-734 | src/db.c:2705-2717 | src/medit.c:633	
+game	normalizeObservationText	pkg/game/look.go	1743			
+game	startsWithVowel	pkg/game/look.go	1750			
 game	TestLookAtCharTattooColorLevelsMatchC	pkg/game/look_char_color_test.go	24	src/act.informative.c:list_char_to_char; src/act.informative.c:look_at_char	src/act.informative.c:415-417 | src/act.informative.c:646-650	
 game	TestLookGates	pkg/game/look_depth_test.go	10	src/act.informative.c:do_look	src/act.informative.c:1106-1113	
 game	TestDoExitsBlindnessGate	pkg/game/look_depth_test.go	29			
@@ -3640,6 +3641,7 @@ game	TestObservationResultDefersDeliveryUntilRendered	pkg/game/look_test.go	250
 game	TestLookTargetRoomExtraDescriptionPrecedesObjectExtraDescription	pkg/game/look_test.go	282			
 game	TestRoomObjectLinesStackIdenticalObjectsWithCountPrefix	pkg/game/look_test.go	330	src/oc.c:oc_show_list	src/oc.c:123	
 game	TestRoomObjectLinesPadToC63Bytes	pkg/game/look_test.go	357	src/oc.c:oc_show_list	src/oc.c:111-124	
+game	TestRoomObjectLinesGroupByTotalWeightAndExtraWord0	pkg/game/look_test.go	401	src/act.informative.c:list_obj_to_char; src/oc.c:oc_onlist	C list_obj_to_char ( | src/act.informative.c:259-260 | src/oc.c:64-80	
 game	newWorldTextWorld	pkg/game/look_world_text_test.go	21			
 game	checkWorldText	pkg/game/look_world_text_test.go	41			
 game	TestRoomLookNameIsWrittenAsCSendsIt	pkg/game/look_world_text_test.go	63	src/act.informative.c:look_at_room	src/act.informative.c:805-811 | src/act.informative.c:823-836	
@@ -3993,10 +3995,10 @@ game	mobIsGood	pkg/game/mobact.go	103
 game	getMobVNumSpec	pkg/game/mobact.go	111			
 game	(World).MobileActivity	pkg/game/mobact.go	140	src/mobact.c:mobile_activity	port of mobile_activity(	
 game	(World).mobileActivityForMob	pkg/game/mobact.go	170			
-game	(World).scavengerPickup	pkg/game/mobact.go	516			
-game	(World).mobAssist	pkg/game/mobact.go	548	src/act.offensive.c:do_assist; src/mobact.c:mobile_activity	src/act.offensive.c:54-98 | src/mobact.c:287-291	
-game	(World).roomHasOtherOccupant	pkg/game/mobact.go	606			
-game	(World).runPulseScript	pkg/game/mobact.go	623			
+game	(World).scavengerPickup	pkg/game/mobact.go	530			
+game	(World).mobAssist	pkg/game/mobact.go	562	src/act.offensive.c:do_assist; src/mobact.c:mobile_activity	src/act.offensive.c:54-98 | src/mobact.c:287-291	
+game	(World).roomHasOtherOccupant	pkg/game/mobact.go	620			
+game	(World).runPulseScript	pkg/game/mobact.go	637			
 game	newRealPulseWorld	pkg/game/mobact_entry_test.go	19			
 game	missAfterPulseDraws	pkg/game/mobact_entry_test.go	46			
 game	replayMissedSwing	pkg/game/mobact_entry_test.go	60			
@@ -4088,6 +4090,7 @@ game	TestMobileActivityCharmedAggressiveFollowerStillAttacks	pkg/game/mobact_tes
 game	TestMobileActivityNeutralGoodWithoutEvilHitsAnyAlignment	pkg/game/mobact_test.go	1228			
 game	TestMobileActivityAggressiveAlignmentMatchHitsTwice	pkg/game/mobact_test.go	1244			
 game	TestMobAssistGuards	pkg/game/mobact_test.go	1260	src/act.offensive.c:do_assist	src/act.offensive.c:58-89	
+game	TestMobileActivityRestingMobStaysResting	pkg/game/mobact_test.go	1322	src/mobact.c:mobile_activity	C mobile_activity ( | src/mobact.c:97-100	
 game	(MobInstance).Equipped	pkg/game/mobile_equipment.go	19			
 game	(MobInstance).EquipmentSnapshot	pkg/game/mobile_equipment.go	25			
 game	COrderedMobWorn	pkg/game/mobile_equipment.go	36			
@@ -4310,34 +4313,33 @@ game	TestNoteInstancesDoNotShareText	pkg/game/note_write_test.go	65	src/db.c:rea
 game	TestEmptyNoteStaysBlank	pkg/game/note_write_test.go	88			
 game	TestNoteGateReadsWrittenTextAndPrototypeText	pkg/game/note_write_test.go	107	src/act.comm.c:do_write	src/act.comm.c:1089-1095	
 game	TestDeathObservationCoversGuardedAndRawPaths	pkg/game/notification_death_test.go	11			
-game	(World).NPCCommand	pkg/game/npc_command.go	22			
-game	(World).NPCCommandDirect	pkg/game/npc_command.go	46			
-game	(World).NPCSayCommand	pkg/game/npc_command.go	62			
-game	(World).NPCTellCommand	pkg/game/npc_command.go	63			
-game	(World).NPCEmoteCommand	pkg/game/npc_command.go	64			
-game	(World).NPCGiveCommand	pkg/game/npc_command.go	65			
-game	(World).NPCEchoCommand	pkg/game/npc_command.go	66			
-game	(World).NPCGechoCommand	pkg/game/npc_command.go	67			
-game	(World).NPCAssistCommand	pkg/game/npc_command.go	68			
-game	(World).NPCSocialCommand	pkg/game/npc_command.go	69			
-game	(World).NPCLookCommand	pkg/game/npc_command.go	72			
-game	(World).NPCGossipCommand	pkg/game/npc_command.go	83	src/act.comm.c:do_gen_comm	src/act.comm.c:1146-1298	
-game	(World).NPCShoutCommand	pkg/game/npc_command.go	84			
-game	(World).NPCAuctionCommand	pkg/game/npc_command.go	85			
-game	(World).npcEcho	pkg/game/npc_command.go	87			
-game	(World).npcGlobalEcho	pkg/game/npc_command.go	98			
-game	isASCIIAlpha	pkg/game/npc_command.go	109			
-game	anyOneArg	pkg/game/npc_command.go	115			
-game	(World).npcSay	pkg/game/npc_command.go	126			
-game	(World).npcEmote	pkg/game/npc_command.go	157			
-game	(World).npcTell	pkg/game/npc_command.go	175			
-game	splitMobileTellArgument	pkg/game/npc_command.go	239			
-game	(World).npcVisiblePlayer	pkg/game/npc_command.go	250			
-game	(World).npcGive	pkg/game/npc_command.go	272			
-game	articleAN	pkg/game/npc_command.go	305			
-game	(World).npcCarriedVis	pkg/game/npc_command.go	317			
-game	(World).npcPerformGive	pkg/game/npc_command.go	343			
-game	(World).npcSocial	pkg/game/npc_command.go	391			
+game	(World).NPCCommand	pkg/game/npc_command.go	21			
+game	(World).NPCCommandDirect	pkg/game/npc_command.go	45			
+game	(World).NPCSayCommand	pkg/game/npc_command.go	61			
+game	(World).NPCTellCommand	pkg/game/npc_command.go	62			
+game	(World).NPCEmoteCommand	pkg/game/npc_command.go	63			
+game	(World).NPCGiveCommand	pkg/game/npc_command.go	64			
+game	(World).NPCEchoCommand	pkg/game/npc_command.go	65			
+game	(World).NPCGechoCommand	pkg/game/npc_command.go	66			
+game	(World).NPCAssistCommand	pkg/game/npc_command.go	67			
+game	(World).NPCSocialCommand	pkg/game/npc_command.go	68			
+game	(World).NPCLookCommand	pkg/game/npc_command.go	71			
+game	(World).NPCGossipCommand	pkg/game/npc_command.go	82	src/act.comm.c:do_gen_comm	src/act.comm.c:1146-1298	
+game	(World).NPCShoutCommand	pkg/game/npc_command.go	83			
+game	(World).NPCAuctionCommand	pkg/game/npc_command.go	84			
+game	(World).npcEcho	pkg/game/npc_command.go	86			
+game	(World).npcGlobalEcho	pkg/game/npc_command.go	97			
+game	isASCIIAlpha	pkg/game/npc_command.go	108			
+game	anyOneArg	pkg/game/npc_command.go	114			
+game	(World).npcSay	pkg/game/npc_command.go	125			
+game	(World).npcEmote	pkg/game/npc_command.go	156			
+game	(World).npcTell	pkg/game/npc_command.go	174			
+game	splitMobileTellArgument	pkg/game/npc_command.go	238			
+game	(World).npcVisiblePlayer	pkg/game/npc_command.go	249			
+game	(World).npcGive	pkg/game/npc_command.go	271			
+game	articleAN	pkg/game/npc_command.go	304			
+game	(World).npcCarriedVis	pkg/game/npc_command.go	316			
+game	(World).npcSocial	pkg/game/npc_command.go	340			
 game	CharacterPut	pkg/game/npc_command_items.go	8			
 game	CharacterWear	pkg/game/npc_command_items.go	19			
 game	CharacterWield	pkg/game/npc_command_items.go	28			
@@ -4562,10 +4564,10 @@ game	TestDoDisplay	pkg/game/other_settings_test.go	199	src/act.other.c:do_displa
 game	TestDoWimpyUsesCIsdigitAndOneArgument	pkg/game/other_settings_test.go	260			
 game	(World).doAFK	pkg/game/other_status.go	11			
 game	(World).doAuto	pkg/game/other_status.go	36			
-game	(World).doTransform	pkg/game/other_status.go	118			
-game	(World).doTransformAt	pkg/game/other_status.go	134			
-game	werewolfTransformBonus	pkg/game/other_status.go	210			
-game	vampireTransformBonus	pkg/game/other_status.go	227			
+game	(World).doTransform	pkg/game/other_status.go	115			
+game	(World).doTransformAt	pkg/game/other_status.go	131			
+game	werewolfTransformBonus	pkg/game/other_status.go	207			
+game	vampireTransformBonus	pkg/game/other_status.go	224			
 game	setTransformClimate	pkg/game/other_status_test.go	10			
 game	newTransformTestPlayer	pkg/game/other_status_test.go	25			
 game	TestDoTransformMatchesCStateMachines	pkg/game/other_status_test.go	35			
@@ -6093,37 +6095,37 @@ game	specSummoner	pkg/game/spec_procs.go	346	src/spec_procs.c:summoner	SPECIAL(s
 game	specThief	pkg/game/spec_procs.go	393			
 game	npcSteal	pkg/game/spec_procs.go	406			
 game	castMobSpell	pkg/game/spec_procs.go	428			
-game	specMagicUser	pkg/game/spec_procs.go	442			
-game	mobCombatSpecialTarget	pkg/game/spec_procs.go	523			
-game	specFighter	pkg/game/spec_procs.go	537			
-game	(World).playerFighter	pkg/game/spec_procs.go	564	src/spec_procs.c:fighter; src/spec_procs2.c:wall_guard_ns	SPECIAL(fighter) | src/spec_procs.c:509-535 | src/spec_procs2.c:2268-2270	
-game	(World).playerDirectACMD	pkg/game/spec_procs.go	593	src/spec_procs.c:fighter	src/spec_procs.c:524-530	
-game	specPaladin	pkg/game/spec_procs.go	601			
-game	paladinDispelSpell	pkg/game/spec_procs.go	621			
-game	specGuildGuard	pkg/game/spec_procs.go	629			
-game	guildGuardDirection	pkg/game/spec_procs.go	667	src/act.movement.c:do_move; src/spec_procs.c:guild_guard	src/act.movement.c:365 | src/spec_procs.c:585-599	src/interpreter.c:311-319 (range does not intersect a parsed C function body)
-game	isRemortOnlyClass	pkg/game/spec_procs.go	686			
-game	specPuff	pkg/game/spec_procs.go	696			
-game	puffSay	pkg/game/spec_procs.go	765			
-game	puffEmote	pkg/game/spec_procs.go	769			
-game	specFido	pkg/game/spec_procs.go	774			
-game	specJanitor	pkg/game/spec_procs.go	801			
-game	specCityguard	pkg/game/spec_procs.go	827	src/spec_procs.c:cityguard	src/spec_procs.c:771-821	
-game	cityguardRoomCombatants	pkg/game/spec_procs.go	913			
-game	(World).mobHit	pkg/game/spec_procs.go	929	src/fight.c:hit	C hit( | mirrors C hit(	
-game	specMayor	pkg/game/spec_procs.go	992	src/spec_procs.c:mayor	src/spec_procs.c:823-924	
-game	dragonBreathSpell	pkg/game/spec_procs.go	1074	src/spec_procs.c:dragon_breath	SPECIAL(dragon_breath) | src/spec_procs.c:937-954	
-game	specDragonBreath	pkg/game/spec_procs.go	1093	src/spec_procs.c:dragon_breath	src/spec_procs.c:926-983	
-game	specCitizen	pkg/game/spec_procs.go	1132	src/spec_procs.c:citizen	src/spec_procs.c:986-1032	
-game	specCuchi	pkg/game/spec_procs.go	1175	src/spec_procs.c:cuchi	src/spec_procs.c:1034-1071	
-game	specMiniThief	pkg/game/spec_procs.go	1210	src/spec_procs.c:mini_thief	SPECIAL(mini_thief) | src/spec_procs.c:1072-1135	
-game	specUndeadKnight	pkg/game/spec_procs.go	1263	src/spec_assign.c:assign_mobiles; src/spec_procs.c:black_undead_knight; src/spec_procs.c:red_undead_knight	src/spec_assign.c:108-109 | src/spec_procs.c:1144-1268 | src/spec_procs.c:1197	
-game	specBlackUndeadKnight	pkg/game/spec_procs.go	1286			
-game	specRedUndeadKnight	pkg/game/spec_procs.go	1307			
-game	specMickey	pkg/game/spec_procs.go	1331	src/spec_procs.c:mickey	SPECIAL(mickey) | src/spec_procs.c:1269-1371 | src/spec_procs.c:1274	
-game	specMallory	pkg/game/spec_procs.go	1426	src/spec_procs.c:mallory	SPECIAL(mallory) | src/spec_procs.c:1374-1422	
-game	newestMickey	pkg/game/spec_procs.go	1466	src/shop.c:list_detailed_shop	src/shop.c:1345-1350	src/spec_procs.c:1267 (range does not intersect a parsed C function body)
-game	init	pkg/game/spec_procs.go	1479			
+game	specMagicUser	pkg/game/spec_procs.go	472			
+game	mobCombatSpecialTarget	pkg/game/spec_procs.go	553			
+game	specFighter	pkg/game/spec_procs.go	567			
+game	(World).playerFighter	pkg/game/spec_procs.go	594	src/spec_procs.c:fighter; src/spec_procs2.c:wall_guard_ns	SPECIAL(fighter) | src/spec_procs.c:509-535 | src/spec_procs2.c:2268-2270	
+game	(World).playerDirectACMD	pkg/game/spec_procs.go	623	src/spec_procs.c:fighter	src/spec_procs.c:524-530	
+game	specPaladin	pkg/game/spec_procs.go	631			
+game	paladinDispelSpell	pkg/game/spec_procs.go	651			
+game	specGuildGuard	pkg/game/spec_procs.go	659			
+game	guildGuardDirection	pkg/game/spec_procs.go	697	src/act.movement.c:do_move; src/spec_procs.c:guild_guard	src/act.movement.c:365 | src/spec_procs.c:585-599	src/interpreter.c:311-319 (range does not intersect a parsed C function body)
+game	isRemortOnlyClass	pkg/game/spec_procs.go	716			
+game	specPuff	pkg/game/spec_procs.go	726			
+game	puffSay	pkg/game/spec_procs.go	795			
+game	puffEmote	pkg/game/spec_procs.go	799			
+game	specFido	pkg/game/spec_procs.go	804			
+game	specJanitor	pkg/game/spec_procs.go	831			
+game	specCityguard	pkg/game/spec_procs.go	857	src/spec_procs.c:cityguard	src/spec_procs.c:771-821	
+game	cityguardRoomCombatants	pkg/game/spec_procs.go	943			
+game	(World).mobHit	pkg/game/spec_procs.go	959	src/fight.c:hit	C hit( | mirrors C hit(	
+game	specMayor	pkg/game/spec_procs.go	1022	src/spec_procs.c:mayor	src/spec_procs.c:823-924	
+game	dragonBreathSpell	pkg/game/spec_procs.go	1104	src/spec_procs.c:dragon_breath	SPECIAL(dragon_breath) | src/spec_procs.c:937-954	
+game	specDragonBreath	pkg/game/spec_procs.go	1123	src/spec_procs.c:dragon_breath	src/spec_procs.c:926-983	
+game	specCitizen	pkg/game/spec_procs.go	1162	src/spec_procs.c:citizen	src/spec_procs.c:986-1032	
+game	specCuchi	pkg/game/spec_procs.go	1205	src/spec_procs.c:cuchi	src/spec_procs.c:1034-1071	
+game	specMiniThief	pkg/game/spec_procs.go	1240	src/spec_procs.c:mini_thief	SPECIAL(mini_thief) | src/spec_procs.c:1072-1135	
+game	specUndeadKnight	pkg/game/spec_procs.go	1293	src/spec_assign.c:assign_mobiles; src/spec_procs.c:black_undead_knight; src/spec_procs.c:red_undead_knight	src/spec_assign.c:108-109 | src/spec_procs.c:1144-1268 | src/spec_procs.c:1197	
+game	specBlackUndeadKnight	pkg/game/spec_procs.go	1316			
+game	specRedUndeadKnight	pkg/game/spec_procs.go	1337			
+game	specMickey	pkg/game/spec_procs.go	1361	src/spec_procs.c:mickey	SPECIAL(mickey) | src/spec_procs.c:1269-1371 | src/spec_procs.c:1274	
+game	specMallory	pkg/game/spec_procs.go	1456	src/spec_procs.c:mallory	SPECIAL(mallory) | src/spec_procs.c:1374-1422	
+game	newestMickey	pkg/game/spec_procs.go	1496	src/shop.c:list_detailed_shop	src/shop.c:1345-1350	src/spec_procs.c:1267 (range does not intersect a parsed C function body)
+game	init	pkg/game/spec_procs.go	1509			
 game	init	pkg/game/spec_procs2.go	18			
 game	isOwner	pkg/game/spec_procs2.go	83	src/spec_procs2.c:is_owner	C equivalent: is_owner(	
 game	isOwnerGrouped	pkg/game/spec_procs2.go	104			
@@ -6299,27 +6301,28 @@ game	TestSpecMagicUser_Golden	pkg/game/spec_procs_test.go	592
 game	magicUserSeed	pkg/game/spec_procs_test.go	617	src/spec_procs.c:magic_user	SPECIAL(magic_user)	
 game	TestSpecMagicUser_SelfTargetAndDispelGate	pkg/game/spec_procs_test.go	634			
 game	TestSpecMagicUser_OutsideGate	pkg/game/spec_procs_test.go	681			
-game	TestSpecFighter_Golden	pkg/game/spec_procs_test.go	714			
-game	TestSpecCleric_Golden	pkg/game/spec_procs_test.go	753			
-game	TestSpecCityguard_Golden	pkg/game/spec_procs_test.go	775			
-game	TestSpecDragonBreath_Golden	pkg/game/spec_procs_test.go	826			
-game	TestSpecJanitor_Golden	pkg/game/spec_procs_test.go	849			
-game	TestSpecDumpPerformDrop	pkg/game/spec_procs_test.go	871			
-game	TestSpecDumpNonDropPassThrough	pkg/game/spec_procs_test.go	904			
-game	TestSpecHorn_UseHornDoesNotPanic	pkg/game/spec_procs_test.go	914			
-game	TestSpecDump_ExpGoldLocked	pkg/game/spec_procs_test.go	944			
-game	TestActMessageAudienceRouting	pkg/game/spec_procs_test.go	995			
-game	(syncMap).Store	pkg/game/spec_procs_test.go	1041			
-game	(syncMap).Load	pkg/game/spec_procs_test.go	1048			
-game	TestSpecTakeToJail_NilChNoPanic	pkg/game/spec_procs_test.go	1059			
-game	(specParryCombatEngine).StartCombat	pkg/game/spec_procs_test.go	1077			
-game	(specParryCombatEngine).IsFighting	pkg/game/spec_procs_test.go	1081			
-game	(specParryCombatEngine).GetCombatTarget	pkg/game/spec_procs_test.go	1083			
-game	(specParryCombatEngine).MarkParried	pkg/game/spec_procs_test.go	1087			
-game	fighterSeed	pkg/game/spec_procs_test.go	1092			
-game	TestSpecFighter_NativeSkills	pkg/game/spec_procs_test.go	1108			
-game	TestNegativeMobWaitBlocksAllNonzeroGates	pkg/game/spec_procs_test.go	1213	src/fight.c:perform_violence; src/spec_procs.c:fighter; src/spell_parser.c:cast_spell	src/fight.c:1977-1981 | src/spec_procs.c:516 | src/spell_parser.c:844	
-game	TestSpecSnake_ActBytesMatchC	pkg/game/spec_procs_test.go	1267	src/comm.c:perform_act; src/spec_procs.c:snake	src/comm.c:2477 | src/spec_procs.c:340-341	
+game	TestCastMobSpellGatesMatchC	pkg/game/spec_procs_test.go	720	src/spell_parser.c:cast_spell	C's cast_spell( | src/spell_parser.c:832-901	
+game	TestSpecFighter_Golden	pkg/game/spec_procs_test.go	758			
+game	TestSpecCleric_Golden	pkg/game/spec_procs_test.go	797			
+game	TestSpecCityguard_Golden	pkg/game/spec_procs_test.go	819			
+game	TestSpecDragonBreath_Golden	pkg/game/spec_procs_test.go	870			
+game	TestSpecJanitor_Golden	pkg/game/spec_procs_test.go	893			
+game	TestSpecDumpPerformDrop	pkg/game/spec_procs_test.go	915			
+game	TestSpecDumpNonDropPassThrough	pkg/game/spec_procs_test.go	948			
+game	TestSpecHorn_UseHornDoesNotPanic	pkg/game/spec_procs_test.go	958			
+game	TestSpecDump_ExpGoldLocked	pkg/game/spec_procs_test.go	988			
+game	TestActMessageAudienceRouting	pkg/game/spec_procs_test.go	1039			
+game	(syncMap).Store	pkg/game/spec_procs_test.go	1085			
+game	(syncMap).Load	pkg/game/spec_procs_test.go	1092			
+game	TestSpecTakeToJail_NilChNoPanic	pkg/game/spec_procs_test.go	1103			
+game	(specParryCombatEngine).StartCombat	pkg/game/spec_procs_test.go	1121			
+game	(specParryCombatEngine).IsFighting	pkg/game/spec_procs_test.go	1125			
+game	(specParryCombatEngine).GetCombatTarget	pkg/game/spec_procs_test.go	1127			
+game	(specParryCombatEngine).MarkParried	pkg/game/spec_procs_test.go	1131			
+game	fighterSeed	pkg/game/spec_procs_test.go	1136			
+game	TestSpecFighter_NativeSkills	pkg/game/spec_procs_test.go	1152			
+game	TestNegativeMobWaitBlocksAllNonzeroGates	pkg/game/spec_procs_test.go	1257	src/fight.c:perform_violence; src/spec_procs.c:fighter; src/spell_parser.c:cast_spell	src/fight.c:1977-1981 | src/spec_procs.c:516 | src/spell_parser.c:844	
+game	TestSpecSnake_ActBytesMatchC	pkg/game/spec_procs_test.go	1311	src/comm.c:perform_act; src/spec_procs.c:snake	src/comm.c:2477 | src/spec_procs.c:340-341	
 game	newProstituteTestWorld	pkg/game/spec_prostitute_test.go	10			
 game	clearProstituteMessages	pkg/game/spec_prostitute_test.go	52			
 game	TestSpecProstitute_EntryGatesAndFallthrough	pkg/game/spec_prostitute_test.go	58			
@@ -7491,9 +7494,10 @@ olc	ZoneCommandsForRoom	pkg/olc/entity_draft.go	204
 olc	ZoneCommandRoom	pkg/olc/entity_draft.go	221			
 olc	cloneEntityDraft	pkg/olc/entity_draft.go	232			
 olc	cloneEntityValue	pkg/olc/entity_draft.go	238			
-olc	NewZoneFiles	pkg/olc/new_zone.go	21			
-olc	WriteNewZoneFiles	pkg/olc/new_zone.go	32			
-olc	UpdateNewZoneIndex	pkg/olc/new_zone.go	44			
+olc	NewZoneFiles	pkg/olc/new_zone.go	24			
+olc	WriteNewZoneFiles	pkg/olc/new_zone.go	35			
+olc	UpdateNewZoneIndex	pkg/olc/new_zone.go	47			
+olc	TestUpdateNewZoneIndexConcurrentPreservesEntries	pkg/olc/new_zone_test.go	12			
 olc	(ZoneSaveConflict).Error	pkg/olc/registry.go	67			
 olc	NewRegistry	pkg/olc/registry.go	83			
 olc	(Registry).Claim	pkg/olc/registry.go	97			
@@ -7685,10 +7689,10 @@ parser	TestParseAllMobFiles_PathTraversalExistingDir	pkg/parser/parser_test.go	3
 parser	TestParseAllObjFiles_PathTraversalExistingDir	pkg/parser/parser_test.go	404			
 parser	TestParseAllZonFiles_PathTraversalExistingDir	pkg/parser/parser_test.go	409			
 parser	ParseAllShopFiles	pkg/parser/shop.go	38			
-parser	parseShopFile	pkg/parser/shop.go	63			
-parser	parseShopRecord	pkg/parser/shop.go	99			
-parser	TestParseAllShopFiles_FieldOrder	pkg/parser/shop_test.go	14			
-parser	TestParseAllShopFiles_MissingIndex	pkg/parser/shop_test.go	87			
+parser	parseShopFile	pkg/parser/shop.go	62			
+parser	parseShopRecord	pkg/parser/shop.go	98			
+parser	TestParseAllShopFiles_FieldOrder	pkg/parser/shop_test.go	15			
+parser	TestParseAllShopFiles_UnreadableIndex	pkg/parser/shop_test.go	86			
 parser	(Room).HasFlag	pkg/parser/wld.go	38			
 parser	RoomHasFlagBit	pkg/parser/wld.go	44			
 parser	(Room).IsLight	pkg/parser/wld.go	58			
@@ -7708,9 +7712,16 @@ parser	TestParseWldFile_InvalidSectorRejected	pkg/parser/wld_test.go	159
 parser	TestRoom_HasFlagOutOfBounds	pkg/parser/wld_test.go	228			
 parser	TestRoom_HasFlagUsesC32BitWords	pkg/parser/wld_test.go	245			
 parser	TestReadTildeString_TrailingWhitespace	pkg/parser/wld_test.go	259			
+parser	fuzzParseWorldFile	pkg/parser/world_files_fuzz_test.go	14			
+parser	FuzzParseMobFile	pkg/parser/world_files_fuzz_test.go	32			
+parser	FuzzParseObjFile	pkg/parser/world_files_fuzz_test.go	52			
+parser	FuzzParseWldFile	pkg/parser/world_files_fuzz_test.go	72			
+parser	FuzzParseShopFile	pkg/parser/world_files_fuzz_test.go	90			
 parser	newWorldScanner	pkg/parser/world_scanner.go	18	src/db.c:fread_string	src/db.c:2699 | src/db.c:2711-2716	
 parser	scanLine	pkg/parser/world_scanner.go	25			
 parser	tildeLineBreak	pkg/parser/world_scanner.go	45			
+parser	FuzzScanLine	pkg/parser/world_scanner_fuzz_test.go	17	src/db.c:fread_string	src/db.c:2699	
+parser	FuzzWorldScannerLines	pkg/parser/world_scanner_fuzz_test.go	93			
 parser	TestWorldStringsKeepACarriageReturnLine	pkg/parser/world_scanner_test.go	14	src/db.c:fread_string	src/db.c:2699	
 parser	TestReadTildeStringEndsAtTheFirstTilde	pkg/parser/world_scanner_test.go	75	src/db.c:fread_string	src/db.c:2706-2710	
 parser	ParseZonFile	pkg/parser/zon.go	40			
@@ -9450,6 +9461,8 @@ session	(Session).frameCommandData	pkg/session/input_filter.go	147
 session	(Session).frameChoiceData	pkg/session/input_filter.go	169			
 session	(Session).frameLoginData	pkg/session/input_filter.go	185			
 session	cInputValue	pkg/session/input_filter.go	209			
+session	FuzzCTruncateInputLine	pkg/session/input_filter_fuzz_test.go	14	src/comm.c:process_input	src/comm.c:1969-1999	
+session	cInputCost	pkg/session/input_filter_fuzz_test.go	104			
 session	TestCInputLine	pkg/session/input_filter_test.go	13	src/comm.c:process_input	src/comm.c:1965-1982	
 session	filterTestSpeaker	pkg/session/input_filter_test.go	33			
 session	TestTerminalLineAppliesCInputFilter	pkg/session/input_filter_test.go	48			
@@ -10220,8 +10233,8 @@ session	TestReditNewRoomCommitAndDiskSave	pkg/session/redit_test.go	202
 session	TestReditMenuColorsMatchGetCharCols	pkg/session/redit_test.go	256			
 session	TestReditConcurrentEntryAdmitsExactlyOneEditor	pkg/session/redit_test.go	348			
 session	TestReditSaveSurvivesRealRestart	pkg/session/redit_test.go	452			
-session	readMsgTextOrEmpty	pkg/session/redit_test.go	629			
-session	TestReditWorkingCopySurvivesOverlappingAdminWrite	pkg/session/redit_test.go	654			
+session	readMsgTextOrEmpty	pkg/session/redit_test.go	632			
+session	TestReditWorkingCopySurvivesOverlappingAdminWrite	pkg/session/redit_test.go	657			
 session	TestReelRegistrationUsesCEntryGateAndRecord	pkg/session/reel_depth_test.go	10			
 session	TestRenRegistrationUsesCEntryGateAndRecord	pkg/session/ren_depth_test.go	10			
 session	TestOfflineRenameDeletesOldRent	pkg/session/rename_cleanup_test.go	10			
@@ -10768,6 +10781,9 @@ session	TestCmdRecallSwitchedMobSpeaksExperience	pkg/session/switched_bridges_de
 session	TestCmdPromptSwitchedMobRefusesAsNpc	pkg/session/switched_bridges_depth_test.go	95			src/interpreter.c:619 (range does not intersect a parsed C function body)
 session	TestSwitchedBodyUnsupportedActorLaneFallsThrough	pkg/session/switched_fallthrough_test.go	17			
 session	TestLiteralSeamSwitchedMobileLook	pkg/session/switched_mobile_look_test.go	19			
+session	TestSwitchedNPCBankCommandsKeepApprovedRefusal	pkg/session/switched_npc_object_special_divergence_test.go	16	src/spec_assign.c:assign_objects; src/spec_procs.c:bank	src/spec_assign.c:535 | src/spec_procs.c:2345-2399	
+session	TestSwitchedNPCHornUseKeepsApprovedRefusal	pkg/session/switched_npc_object_special_divergence_test.go	36	src/spec_assign.c:assign_objects; src/spec_procs.c:horn	src/spec_assign.c:561 | src/spec_procs.c:2401-2419	
+session	assertSwitchedNPCObjectSpecialRefusal	pkg/session/switched_npc_object_special_divergence_test.go	40			
 session	TestSysfileNameMirrorsCIsAbbrev	pkg/session/sysfile_depth_test.go	12			
 session	TestSysfileReadCChunkBoundary	pkg/session/sysfile_depth_test.go	42	src/db.c:file_to_string	src/db.c:2896-2932	
 session	TestParseSyslogLevelMatchesCPrefixSearch	pkg/session/syslog_depth_test.go	9			
@@ -12164,6 +12180,7 @@ telnet	readTelnetUntilRaw	pkg/telnet/entry_transport_test.go	66
 telnet	readNextLoginPrompt	pkg/telnet/entry_transport_test.go	86			
 telnet	TestEntryTelnetSavedIdentityEntersWorld	pkg/telnet/entry_transport_test.go	110			
 telnet	TestEntryTelnetNewCharacterDisconnectResumes	pkg/telnet/entry_transport_test.go	161			
+telnet	FuzzHandleIncomingGMCP	pkg/telnet/gmcp_fuzz_test.go	17			
 telnet	parseTelnetStream	pkg/telnet/gmcp_test.go	38			
 telnet	visibleText	pkg/telnet/gmcp_test.go	97			
 telnet	gmcpFrames	pkg/telnet/gmcp_test.go	107			
@@ -12225,6 +12242,19 @@ telnet	(telnetConn).markPrompt	pkg/telnet/listener.go	1174
 telnet	Stop	pkg/telnet/listener.go	1182			
 telnet	ListenerAddresses	pkg/telnet/listener.go	1197			
 telnet	forgetListener	pkg/telnet/listener.go	1209			
+telnet	(fuzzTelnetConn).Read	pkg/telnet/listener_fuzz_test.go	27			
+telnet	(fuzzTelnetConn).Write	pkg/telnet/listener_fuzz_test.go	28			
+telnet	(fuzzTelnetConn).Close	pkg/telnet/listener_fuzz_test.go	29			
+telnet	(fuzzTelnetConn).LocalAddr	pkg/telnet/listener_fuzz_test.go	30			
+telnet	(fuzzTelnetConn).RemoteAddr	pkg/telnet/listener_fuzz_test.go	31			
+telnet	(fuzzTelnetConn).SetDeadline	pkg/telnet/listener_fuzz_test.go	32			
+telnet	(fuzzTelnetConn).SetReadDeadline	pkg/telnet/listener_fuzz_test.go	33			
+telnet	(fuzzTelnetConn).SetWriteDeadline	pkg/telnet/listener_fuzz_test.go	34			
+telnet	fuzzTelnetManager	pkg/telnet/listener_fuzz_test.go	39			
+telnet	fuzzRead	pkg/telnet/listener_fuzz_test.go	64			
+telnet	FuzzTelnetReadLine	pkg/telnet/listener_fuzz_test.go	93			
+telnet	allBytesLine	pkg/telnet/listener_fuzz_test.go	174			
+telnet	FuzzAppendIACEscaped	pkg/telnet/listener_fuzz_test.go	185			
 telnet	TestLoginIdleTimeoutRejectsOverflowingEnvValue	pkg/telnet/listener_test.go	24			
 telnet	newTestManager	pkg/telnet/listener_test.go	46			
 telnet	drain	pkg/telnet/listener_test.go	57			

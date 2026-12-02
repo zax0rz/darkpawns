@@ -1227,3 +1227,4 @@ src/comm.c:process_input	pkg/session/comm_cmds.go	escapeTypedDollars	split
 src/comm.c:perform_act	pkg/session/comm_cmds.go	escapeTypedDollars	split
 src/act.comm.c:do_tell	pkg/session/comm_cmds.go	escapeTypedDollars	split
 src/act.comm.c:do_tell	pkg/session/comm_cmds.go	cmdTellText	split
+src/act.item.c:perform_give	pkg/game/item_transfer.go	(World).performGive	primary

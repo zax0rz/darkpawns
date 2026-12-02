@@ -1,0 +1,81 @@
+# A God switched into a mobile gives an object to a player. C's perform_give
+# sends "You give $p to $N." TO_CHAR to the giver (src/act.item.c:697), which
+# a switched body's descriptor receives; Go's mobile give path used to drop
+# every giver-side line.
+# C: src/act.item.c:670-706 (perform_give); do_switch: src/act.wizard.c:1175-1201.
+# depth-case: give.switched-giver-output
+
+[fixture]
+empty-players
+quiet-mobs
+add-obj-index 58.obj
+spawn-mob 4301 1 8004 80
+replace-room-exits 8004 none
+
+[setup:oracle]
+Givegod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Givegod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:giveactor]
+Giveactor
+Y
+givepass
+givepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:giveactor]
+Giveactor
+y
+givepass
+givepass
+N
+F
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8004
+teleport Giveactor 8004
+set player Giveactor str 18
+load obj 5805
+give confessor dolkvin
+switch dolkvin
+
+[probe]
+give confessor Giveactor
+look
