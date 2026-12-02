@@ -1485,7 +1485,9 @@ func (w *World) canGetObject(ch Actor, obj *ObjectInstance) bool {
 	}
 	switch ch := ch.(type) {
 	case *MobInstance:
-		return mobCarriedWeight(ch)+obj.GetWeight() <= mobMaxCarryWeight(ch) &&
+		// C CAN_CARRY_OBJ (src/utils.h:543-545): IS_CARRYING_W(ch) + GET_OBJ_WEIGHT(obj)
+		// includes container contents (src/handler.c:952-956,975-985).
+		return mobCarriedWeight(ch)+obj.GetTotalWeight() <= mobMaxCarryWeight(ch) &&
 			mobCarriedItemCount(ch)+1 <= mobMaxCarryCount(ch)
 	case *Player:
 		count := 0

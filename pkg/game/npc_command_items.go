@@ -126,7 +126,9 @@ func (w *World) npcPutDirect(me *MobInstance, argument string) CharacterCommandR
 }
 
 func (w *World) npcPerformPut(me *MobInstance, object, container *ObjectInstance) {
-	if container.GetTotalWeight()+object.GetWeight() > container.GetValue(contCapacity) {
+	// C perform_put (src/act.item.c:55): GET_OBJ_WEIGHT(cont) + GET_OBJ_WEIGHT(obj)
+	// includes contents of both containers (src/handler.c:952-956,975-985).
+	if container.GetTotalWeight()+object.GetTotalWeight() > container.GetValue(contCapacity) {
 		Act(w, false, me, nil, object, container, "$p won't fit in $P.", "", ToChar)
 		return
 	}
