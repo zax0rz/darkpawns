@@ -1314,3 +1314,27 @@ func TestMobAssistGuards(t *testing.T) {
 		}
 	})
 }
+
+// C mobile_activity (src/mobact.c:97-100, 120-129) only wakes !AWAKE(ch) mobs
+// (<= POS_SLEEPING) not affected by SKILL_SLEEPER, via do_wake + do_stand.
+// A POS_RESTING non-sentinel mob must stay resting and must not wander
+// (gate divergence s00087).
+func TestMobileActivityRestingMobStaysResting(t *testing.T) {
+	w, _ := newMobactTestWorld(t)
+	// Add a second room connected east so a standing non-sentinel mob could wander.
+	w.rooms[1002] = &parser.Room{VNum: 1002, Name: "East Room", Exits: map[string]parser.Exit{"west": {ToRoom: 1001}}}
+	w.rooms[1001].Exits = map[string]parser.Exit{"east": {ToRoom: 1002}}
+
+	mob := newMobactTestMob(w, 9380, 10, 0) // non-sentinel
+	mob.SetStatus("resting")
+
+	for range 20 {
+		w.mobileActivityForMob(mob)
+	}
+	if got := mob.GetPosition(); got != combat.PosResting {
+		t.Fatalf("resting mob position = %d, want PosResting (%d)", got, combat.PosResting)
+	}
+	if got := mob.GetRoom(); got != 1001 {
+		t.Fatalf("resting mob room = %d, want 1001 (must not wander)", got)
+	}
+}
