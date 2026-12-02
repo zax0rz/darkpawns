@@ -251,7 +251,7 @@ func TestNpcPerformGiveRunsMpGive(t *testing.T) {
 		t.Fatalf("arm warg: %v", err)
 	}
 
-	w.npcPerformGive(warg, janitor, sword)
+	w.performGive(warg, janitor, sword)
 
 	got := lastMsg()
 	if !strings.Contains(got, "gives a short sword to a test mob") ||

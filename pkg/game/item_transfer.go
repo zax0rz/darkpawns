@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"github.com/zax0rz/darkpawns/pkg/scripting"
 )
 
 // canTakeObj checks if a player can take an object
@@ -417,92 +419,103 @@ func (w *World) doDrop(ch *Player, me *MobInstance, cmd, arg string) bool {
 	return true
 }
 
-// performGive gives an object to a player
-// performGiveAny dispatches across the Go player/mob split of C perform_give
-// (src/act.item.c:667-706), whose single body serves any victim kind.
+// performGiveAny adapts a player giver's resolved target to performGive.
 func (w *World) performGiveAny(ch *Player, vict CharTarget, obj *ObjectInstance) {
 	if vict.Mob != nil {
-		w.performGiveToMob(ch, vict.Mob, obj)
+		w.performGive(ch, vict.Mob, obj)
 		return
 	}
 	w.performGive(ch, vict.Player, obj)
 }
 
-func (w *World) performGive(ch *Player, vict *Player, obj *ObjectInstance) {
-	if obj.HasExtraFlag(0, extraFlagNoDrop) && ch.GetLevel() < lvlImmort {
-		w.actToChar(ch, "You can't let go of $p!!  Yeech!", obj, nil)
+// performGive is perform_give (src/act.item.c:670-706): one body for any giver
+// (a player, or a mobile through a switched descriptor or a special) and any
+// recipient, in C's gate order. Giver-side lines are TO_CHAR acts, so a
+// descriptorless mobile giver drops them, as in C.
+func (w *World) performGive(giver, vict Actor, obj *ObjectInstance) {
+	giverLevel := 0
+	if l, ok := giver.(interface{ GetLevel() int }); ok {
+		giverLevel = l.GetLevel()
+	}
+	victMob, victIsMob := vict.(*MobInstance)
+	if victIsMob && !victMob.HasFlag("OKGIVE") && giverLevel < lvlImmort {
+		Act(w, false, giver, vict, obj, nil, "$N doesn't seem to be interested in $p.", "", ToChar)
 		return
 	}
-	if vict.Inventory.IsFull() {
-		w.actToChar(ch, "$N seems to have $S hands full.", vict, obj)
+	if obj.HasExtraFlag(0, extraFlagNoDrop) && giverLevel < lvlImmort {
+		Act(w, false, giver, nil, obj, nil, "You can't let go of $p!!  Yeech!", "", ToChar)
 		return
 	}
-	// C perform_give weight gate: GET_OBJ_WEIGHT(obj) + IS_CARRYING_W(vict) >
-	// CAN_CARRY_W(vict) (src/act.item.c:692-695; utils.h:448). The limit is
-	// str_app[STRENGTH_APPLY_INDEX(vict)].carry_w — the old *10 of the item-count
-	// capacity gave a weak recipient ~50 instead of C's 10, so a heavy give
-	// slipped past this gate and failed later with the wrong message
-	// (DP-1516 item 1).
-	if obj.GetTotalWeight()+vict.CarriedWeight() > vict.MaxCarryWeight() {
-		w.actToChar(ch, "$E can't carry that much weight.", vict, nil)
-		return
-	}
-	// C has no failure branch here: once the hands-full and weight gates
-	// pass, obj_from_char/obj_to_char are unconditional
-	// (src/act.item.c:695-696). The Go move can still fail when the
-	// recipient's stored inventory capacity is stale against the live
-	// MaxCarryWeight gate above; keep the guard but send nothing (R4) and
-	// log it.
-	if err := w.MoveObjectToPlayerInventory(obj, vict); err != nil {
-		slog.Error("give move failed after gates passed", "player", ch.Name, "victim", vict.Name, "obj_vnum", obj.VNum, "error", err)
-		// MoveObject's own rollback (movement.go moveObjectLocked) has
-		// already re-seated the object with the giver; re-seat it again so
-		// an object stranded by a failed rollback is still rescued. Either
-		// way it ends with the giver, never lost or duplicated.
-		if rbErr := w.MoveObjectToPlayerInventory(obj, ch); rbErr != nil {
-			slog.Error("rollback after failed give: restore to giver failed", "player", ch.Name, "obj_vnum", obj.VNum, "error", rbErr)
+	switch v := vict.(type) {
+	case *Player:
+		// The hands-full gate is player-only in C (!IS_NPC(vict)).
+		if v.Inventory.IsFull() {
+			Act(w, false, giver, v, obj, nil, "$N seems to have $S hands full.", "", ToChar)
+			return
 		}
+		// C perform_give weight gate: GET_OBJ_WEIGHT(obj) + IS_CARRYING_W(vict) >
+		// CAN_CARRY_W(vict) (src/act.item.c:692-695; utils.h:448). The limit is
+		// str_app[STRENGTH_APPLY_INDEX(vict)].carry_w (DP-1516 item 1).
+		if obj.GetTotalWeight()+v.CarriedWeight() > v.MaxCarryWeight() {
+			Act(w, false, giver, v, nil, nil, "$E can't carry that much weight.", "", ToChar)
+			return
+		}
+		// C has no failure branch here: once the gates pass, obj_from_char and
+		// obj_to_char are unconditional (src/act.item.c:695-696). The Go move
+		// can still fail when the recipient's stored inventory capacity is
+		// stale against the live MaxCarryWeight gate; send nothing (R4), log
+		// it, and make sure the object ends with the giver.
+		if err := w.MoveObjectToPlayerInventory(obj, v); err != nil {
+			slog.Error("give move failed after gates passed", "giver", giver.GetName(), "victim", v.Name, "obj_vnum", obj.VNum, "error", err)
+			if p, ok := giver.(*Player); ok {
+				if rbErr := w.MoveObjectToPlayerInventory(obj, p); rbErr != nil {
+					slog.Error("rollback after failed give: restore to giver failed", "player", p.Name, "obj_vnum", obj.VNum, "error", rbErr)
+				}
+			}
+			return
+		}
+	case *MobInstance:
+		if obj.GetTotalWeight()+mobCarriedWeight(v) > mobMaxCarryWeight(v) {
+			Act(w, false, giver, v, nil, nil, "$E can't carry that much weight.", "", ToChar)
+			return
+		}
+		if err := w.MoveObjectToMobInventoryFront(obj, v); err != nil {
+			// Defensive guard only; C has no refusal message at this transfer step.
+			slog.Error("give to mob failed", "giver", giver.GetName(), "mob_vnum", v.GetVNum(), "obj_vnum", obj.VNum, "error", err)
+			return
+		}
+	default:
 		return
 	}
-	w.actToChar(ch, "You give $p to $N.", obj, vict)
-	actToVictim(ch, vict, "$n gives you $p.", obj, nil)
-	w.actToRoomExclude(ch, vict, "$n gives $p to $N.", obj, vict, true)
-}
 
-func (w *World) performGiveToMob(ch *Player, vict *MobInstance, obj *ObjectInstance) {
-	if !vict.HasFlag("OKGIVE") && ch.GetLevel() < lvlImmort {
-		Act(nil, false, ch, vict, obj, nil, "$N doesn't seem to be interested in $p.", "", ToChar)
-		return
-	}
-	if obj.HasExtraFlag(0, extraFlagNoDrop) && ch.GetLevel() < lvlImmort {
-		Act(nil, false, ch, nil, obj, nil, "You can't let go of $p!!  Yeech!", "", ToChar)
-		return
-	}
-	if obj.GetTotalWeight()+mobCarriedWeight(vict) > mobMaxCarryWeight(vict) {
-		Act(nil, false, ch, vict, nil, nil, "$E can't carry that much weight.", "", ToChar)
-		return
-	}
-	if err := w.MoveObjectToMobInventoryFront(obj, vict); err != nil {
-		// Defensive guard only; C has no refusal message at this transfer step.
-		slog.Error("give to mob failed", "player", ch.Name, "mob_vnum", vict.GetVNum(), "obj_vnum", obj.VNum, "error", err)
-		return
-	}
+	Act(w, false, giver, vict, obj, nil, "You give $p to $N.", "", ToChar)
+	Act(w, false, giver, vict, obj, nil, "$n gives you $p.", "", ToVict)
+	Act(w, true, giver, vict, obj, nil, "$n gives $p to $N.", "", ToNotVict)
 
-	Act(nil, false, ch, vict, obj, nil, "You give $p to $N.", "", ToChar)
-	Act(nil, false, ch, vict, obj, nil, "$n gives you $p.", "", ToVict)
-	Act(w, true, ch, vict, obj, nil, "$n gives $p to $N.", "", ToNotVict)
-
+	if !victIsMob {
+		return
+	}
 	// C perform_give (src/act.item.c:700-701): the mp_give mob reaction runs
 	// after the give acts and before the ongive script.
-	w.MpGiveObject(ch, vict, obj)
-
-	// C runs the mob's ongive behavior only after the object has moved.
-	if ScriptEngine != nil && vict.HasScript("ongive") {
-		ctx := vict.CreateScriptContext(ch, obj, "")
-		ctx.World = NewWorldScriptableAdapter(w)
-		ctx.RoomVNum = vict.GetRoom()
-		if _, err := vict.RunScript("ongive", ctx); err != nil {
-			slog.Warn("ongive script error", "mob_vnum", vict.GetVNum(), "error", err)
+	w.MpGiveObject(giver, victMob, obj)
+	// C runs the mob's ongive behaviour only after the object has moved, with
+	// the giver as ch (src/act.item.c:703-705).
+	if ScriptEngine != nil && victMob.HasScript("ongive") {
+		var ctx *ScriptContext
+		switch g := giver.(type) {
+		case *Player:
+			ctx = victMob.CreateScriptContext(g, obj, "")
+			ctx.World = NewWorldScriptableAdapter(w)
+			ctx.RoomVNum = victMob.GetRoom()
+		case *MobInstance:
+			ctx = victMob.CreateScriptContext(nil, obj, "")
+			ctx.ChRef = &scripting.CharRef{NPC: true, ID: g.GetID()}
+			ctx.RoomVNum = g.GetRoom()
+		default:
+			return
+		}
+		if _, err := victMob.RunScript("ongive", ctx); err != nil {
+			slog.Warn("ongive script error", "mob_vnum", victMob.GetVNum(), "error", err)
 		}
 	}
 }
@@ -529,8 +542,6 @@ func (w *World) giveFindVict(ch *Player, arg string) (CharTarget, bool) {
 	return vict, true
 }
 
-// performGiveGold gives gold coins to a player
-// Lock ordering: always lock by pointer address to prevent ABBA deadlock.
 func (w *World) performGiveGold(ch *Player, vict *Player, amount int) {
 	if amount <= 0 {
 		ch.SendMessage("Heh heh heh ... we are jolly funny today, eh?\r\n")
