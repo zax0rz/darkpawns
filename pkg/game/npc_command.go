@@ -337,19 +337,31 @@ func (w *World) npcCarriedVis(me *MobInstance, arg string) *ObjectInstance {
 	return nil
 }
 
-// npcPerformGive is perform_give (act.item.c) with a mobile giver. Its
-// refusals ("You can't let go of $p!!", "$N seems to have $S hands full.",
-// "$E can't carry that much weight.") are TO_CHAR lines to the mobile.
+// npcPerformGive is perform_give (src/act.item.c:670-706) with a mobile
+// giver. Its giver-side lines are TO_CHAR acts: a descriptorless mobile drops
+// them, and a switched body delivers them to its wizard's connection through
+// MobInstance.SendMessage's descriptor routing, as C's act() does.
 func (w *World) npcPerformGive(me *MobInstance, vict any, obj *ObjectInstance) {
+	// C checks the mobile recipient's OKGIVE before the giver's NODROP
+	// (src/act.item.c:674-684).
+	if v, ok := vict.(*MobInstance); ok && !v.HasFlag("OKGIVE") && me.GetLevel() < lvlImmort {
+		Act(w, false, me, v, obj, nil, "$N doesn't seem to be interested in $p.", "", ToChar)
+		return
+	}
 	if obj.HasExtraFlag(0, extraFlagNoDrop) && me.GetLevel() < lvlImmort {
+		Act(w, false, me, nil, obj, nil, "You can't let go of $p!!  Yeech!", "", ToChar)
 		return
 	}
 	switch v := vict.(type) {
 	case *Player:
 		if v.Inventory.IsFull() {
+			Act(w, false, me, v, obj, nil, "$N seems to have $S hands full.", "", ToChar)
 			return
 		}
-		if obj.GetTotalWeight()+v.Inventory.GetWeight() > v.Inventory.GetCapacity()*10 {
+		// CAN_CARRY_W (src/act.item.c:692-695; utils.h:448), as performGive
+		// uses since DP-1516; the old capacity*10 limit let heavy gives pass.
+		if obj.GetTotalWeight()+v.CarriedWeight() > v.MaxCarryWeight() {
+			Act(w, false, me, v, nil, nil, "$E can't carry that much weight.", "", ToChar)
 			return
 		}
 		if err := w.MoveObjectToPlayerInventory(obj, v); err != nil {
@@ -358,19 +370,21 @@ func (w *World) npcPerformGive(me *MobInstance, vict any, obj *ObjectInstance) {
 		}
 		// MoveObject's attach is obj_to_char and flags the player recipient's
 		// crash save there (src/handler.c:569-571; movement.go).
+		Act(w, false, me, v, obj, nil, "You give $p to $N.", "", ToChar)
 		Act(nil, false, me, v, obj, nil, "$n gives you $p.", "", ToVict)
 		Act(w, true, me, v, obj, nil, "$n gives $p to $N.", "", ToNotVict)
 	case *MobInstance:
-		if !v.HasFlag("OKGIVE") && me.GetLevel() < lvlImmort {
-			return
-		}
+		// The hands-full gate is player-only in C (!IS_NPC(vict)).
 		if obj.GetTotalWeight()+mobCarriedWeight(v) > mobMaxCarryWeight(v) {
+			Act(w, false, me, v, nil, nil, "$E can't carry that much weight.", "", ToChar)
 			return
 		}
 		if err := w.MoveObjectToMobInventoryFront(obj, v); err != nil {
 			slog.Error("NPC give to mobile failed", "mob_vnum", me.GetVNum(), "obj_vnum", obj.VNum, "error", err)
 			return
 		}
+		Act(w, false, me, v, obj, nil, "You give $p to $N.", "", ToChar)
+		Act(nil, false, me, v, obj, nil, "$n gives you $p.", "", ToVict)
 		Act(w, true, me, v, obj, nil, "$n gives $p to $N.", "", ToNotVict)
 		// C perform_give (src/act.item.c:700-701) runs mp_give for the NPC
 		// victim here, before the ongive script.
