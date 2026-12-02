@@ -71,5 +71,5 @@ sleep
 ~dpclock pulse 630
 <ENTER>
 kill old
+# This pulse itself reaches CON_MENU; the live session sends no following Enter.
 ~dpclock pulse 20
-<ENTER>
