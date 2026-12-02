@@ -195,8 +195,22 @@ func (w *World) mobileActivityForMob(ch *MobInstance) bool {
 	}
 
 	// -- Wake sleeper'd mobs --
-	if ch.GetPosition() < combat.PosSitting {
-		ch.SetStatus("standing")
+	// C: src/mobact.c:97-100 — `if (!AWAKE(ch) && !affected_by_spell(ch, SKILL_SLEEPER))`
+	// calls do_wake(ch, "", 0, 0) and do_stand(ch, "", 0, 0). AWAKE(ch) is
+	// GET_POS(ch) > POS_SLEEPING (src/utils.h:158), so POS_RESTING mobs never
+	// stand up here (gate divergence s00087).
+	if ch.GetPosition() <= combat.PosSleeping {
+		sleeperActive := false
+		for _, af := range ch.OrderedAffects() {
+			if af.SpellID == SkillSleeperNum {
+				sleeperActive = true
+				break
+			}
+		}
+		if !sleeperActive {
+			wakeBody(w, ch, "", nil)
+			w.doPositionCommand(ch, positionCommandSpecs[0], nil)
+		}
 	}
 
 	// -- Scavenger (pick up best item, ~1-in-10 chance) --

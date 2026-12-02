@@ -1,0 +1,48 @@
+# depth-case: mobact.resting-mob-stays-put
+# Reduced from v1.0 gate divergence s00087-dwarf-psionic-model (seed 88,
+# step 582). Mob #5509 (the Will o' the Wisp) spawns in room 5553 with
+# load_pos=POS_RESTING (5), default_pos=POS_RESTING (5), non-sentinel, and
+# AFF_INFRAVISION. C's mobile_activity (src/mobact.c:97-100,120-129) only wakes
+# !AWAKE(ch) mobs (<= POS_SLEEPING) not under SKILL_SLEEPER, so #5509 stays
+# resting in room 5553 and never wanders. Pre-fix Go stood up any mob below
+# PosSitting, causing #5509 to stand and wander away.
+
+[fixture]
+empty-players
+
+[setup:oracle]
+Restmob
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Restmob
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 5552
+
+[probe]
+~dpclock pulse 120
+<ENTER>
+east
+look
