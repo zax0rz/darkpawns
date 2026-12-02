@@ -498,7 +498,11 @@ func (w *World) roomObjectLines(ch combat.Combatant, room *parser.Room) []string
 		if line == "" {
 			line = normalizeObservationText(item.GetShortDesc())
 		}
-		key := fmt.Sprintf("%d:%v:%d:%s", item.GetVNum(), item.GetExtraFlags(), item.GetWeight(), line)
+		// C list_obj_to_char (src/act.informative.c:259-260) calls
+		// oc_onlist(GET_OBJ_VNUM(i), i->obj_flags.extra_flags, GET_OBJ_WEIGHT(i), text, head),
+		// which compares extra_flags[0] (*extras) and GET_OBJ_WEIGHT(i) — including
+		// container/corpse contents folded by obj_to_obj (src/oc.c:64-80).
+		key := fmt.Sprintf("%d:%d:%d:%s", item.GetVNum(), item.GetExtraFlags()[0], item.GetTotalWeight(), line)
 		if existing := groups[key]; existing != nil {
 			existing.count++
 			continue

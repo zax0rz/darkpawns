@@ -34,7 +34,7 @@ pkg/game/object.go:306	—	—	leave-internal	GetTotalWeight's own recursion bas
 pkg/game/item_consumable.go:110,112	src/act.item.c drink paths (weight_change_object)	GET_OBJ_WEIGHT on drinkcon	switch-to-total-not	Liquid weight is stored in the weight field; drinkcons hold no objects. C does the same field arithmetic.
 pkg/game/item_consumable.go:443,444,452	src/act.item.c:431+ (pour liquid)	GET_OBJ_WEIGHT field arithmetic	leave	Liquid transfer arithmetic on the field, matching C.
 pkg/game/room_obj_scripts.go:293	—	—	leave	Bare-weight-vs-prototype comparison; folding would break the intent.
-pkg/game/look.go:415	src/act.informative.c list_obj_to_char grouping	compares short_description, not weight	leave	Room-contents grouping key; C groups by description/flags, weight was a port addition — separate grouping-fidelity row, not this class.
+pkg/game/look.go:501	src/act.informative.c:259-260; src/oc.c:64-80 (list_obj_to_char/oc_onlist)	GET_OBJ_WEIGHT(i) incl. contents	switch-to-total	Room-contents grouping key; C passes GET_OBJ_WEIGHT(i) to oc_onlist which compares temp->weight == weight, so looted vs full corpses and loaded vs empty containers do not stack (s00083).
 pkg/game/world_bridge.go:165	—	—	leave	Snapshot carries Contents separately; consumers compute totals when needed.
 pkg/spells/affect_spells.go:2466	src/spells.c create water	GET_OBJ_WEIGHT += water	leave	Drinkcon field arithmetic, matching C.
 pkg/spells/affect_spells.go:2740	—	—	leave	Character height/weight report, not an object.

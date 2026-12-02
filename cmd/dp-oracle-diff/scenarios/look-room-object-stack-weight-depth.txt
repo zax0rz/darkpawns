@@ -1,0 +1,64 @@
+# depth-case: look.room-object-stack-total-weight
+# Reduced from v1.0 gate divergence s00083-dwarf-warrior-progression (seed 84,
+# step 580). C's list_obj_to_char (src/act.informative.c:259-260) passes
+# GET_OBJ_WEIGHT(i) — which includes container/corpse contents — to oc_onlist
+# (src/oc.c:64-80). After killing two guard trainees (#16303) carrying a grey
+# jumpsuit (#16304) in room 16307 and looting one corpse, the two corpses have
+# different weights and must not stack. Similarly, two backpacks (#8038) on the
+# ground where one holds a dagger (#8078) must not stack.
+
+[fixture]
+empty-players
+quiet-mobs
+
+[setup:oracle]
+Stackwt
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Stackwt
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 16307
+
+[probe]
+load mob 16303
+load obj 16304
+give jumpsuit trainee
+kill trainee
+load mob 16303
+load obj 16304
+give jumpsuit trainee
+kill trainee
+look
+get all corpse
+look
+load obj 8038
+load obj 8038
+load obj 8078
+open backpack
+put dagger backpack
+drop backpack
+drop backpack
+look

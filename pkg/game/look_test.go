@@ -393,3 +393,51 @@ func TestRoomObjectLinesPadToC63Bytes(t *testing.T) {
 		t.Fatalf("stacked line text misplaced: %q", stackLine)
 	}
 }
+
+// C list_obj_to_char (src/act.informative.c:259-260) passes GET_OBJ_WEIGHT(i)
+// and *extra_flags to oc_onlist (src/oc.c:64-80). Because C folds container
+// and corpse contents into GET_OBJ_WEIGHT, roomObjectLines must group on
+// GetTotalWeight() and extra_flags[0] (s00083).
+func TestRoomObjectLinesGroupByTotalWeightAndExtraWord0(t *testing.T) {
+	w, p, _ := newViewTestWorld(t)
+	room := w.GetRoomInWorld(100)
+
+	newBag := func(vnum int) *ObjectInstance {
+		return NewObjectInstance(&parser.Obj{
+			VNum:      vnum,
+			Keywords:  "bag",
+			ShortDesc: "a leather bag",
+			LongDesc:  "A leather bag lies here.",
+			TypeFlag:  15, // ITEM_CONTAINER
+			Weight:    2,
+		}, -1)
+	}
+	stoneProto := &parser.Obj{
+		VNum:      5202,
+		Keywords:  "stone",
+		ShortDesc: "a heavy stone",
+		LongDesc:  "A heavy stone lies here.",
+		Weight:    5,
+	}
+
+	bagFull1 := newBag(5201)
+	bagFull1.AddToContainer(NewObjectInstance(stoneProto, -1))
+	bagFull2 := newBag(5201)
+	bagFull2.AddToContainer(NewObjectInstance(stoneProto, -1))
+	bagEmpty := newBag(5201)
+	// Differ only in extra_flags[1] (outside C's *extras = extra_flags[0]);
+	// bagFull2 should still stack with bagFull1.
+	bagFull2.SetExtraFlag(1, 0)
+
+	w.AddItemToRoom(bagEmpty, 100)
+	w.AddItemToRoom(bagFull1, 100)
+	w.AddItemToRoom(bagFull2, 100)
+
+	lines := w.roomObjectLines(p, room)
+	if len(lines) != 2 {
+		t.Fatalf("got %d lines %q, want 2 (one [ 2] stack + one unstacked empty bag)", len(lines), lines)
+	}
+	if !strings.HasPrefix(lines[0], "A leather bag lies here.") || !strings.HasPrefix(lines[1], "[ 2] A leather bag lies here.") {
+		t.Fatalf("unexpected room object lines: %q", lines)
+	}
+}
