@@ -152,6 +152,23 @@ const (
 	pulseStateAckPrompt = "\x00pulse-state-ack"
 )
 
+// stripInfobarForPrompt removes VT100 DEC save/restore cursor infobar blocks
+// (and any interruption CRLF immediately preceding a trailing infobar block)
+// so promptSatisfied and TCPConn prompt tracking recognize "> " even when
+// InfoBarUpdate runs right after SendPrompt (src/comm.c:1191-1193).
+func stripInfobarForPrompt(s string) string {
+	locs := decSaveRestoreCursor.FindAllStringIndex(s, -1)
+	if len(locs) == 0 {
+		return s
+	}
+	trailing := strings.TrimRight(s[locs[len(locs)-1][1]:], "\r\n") == ""
+	stripped := decSaveRestoreCursor.ReplaceAllString(s, "")
+	if trailing {
+		stripped = strings.TrimRight(stripped, "\r\n")
+	}
+	return stripped
+}
+
 func promptSatisfied(raw, suffix string, minCount int) bool {
 	if suffix == "" || minCount <= 0 {
 		return true
@@ -160,7 +177,7 @@ func promptSatisfied(raw, suffix string, minCount int) bool {
 	if suffix == pulseStateAckPrompt {
 		return strings.Count(clean, dpclock.PulseStateAck) >= minCount
 	}
-	clean = stripPulseStateMarkers(clean)
+	clean = stripPulseStateMarkers(ansiEscape.ReplaceAllString(stripInfobarForPrompt(raw), ""))
 	if suffix == pulseBarrierPrompt {
 		for _, candidate := range []string{"> ", "] ", " ]", accountMenuPrompt} {
 			if strings.HasSuffix(clean, candidate) {
@@ -399,7 +416,7 @@ func (c *TCPConn) readLoop(quiescence, maxWait time.Duration, suffix string, min
 	var out []byte
 	defer func() {
 		if len(out) > 0 {
-			clean := stripPulseStateMarkers(ansiEscape.ReplaceAllString(string(out), ""))
+			clean := stripPulseStateMarkers(ansiEscape.ReplaceAllString(stripInfobarForPrompt(string(out)), ""))
 			if clean != "" {
 				c.atCommandPrompt = !c.closed && strings.HasSuffix(clean, "> ")
 				c.atAccountMenu = !c.closed && strings.HasSuffix(clean, accountMenuPrompt)
