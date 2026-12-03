@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/zax0rz/darkpawns/internal/dpclock"
 )
 
 // Conn is the transport surface used by the scenario driver.
@@ -147,7 +149,10 @@ type PromptWaiter interface {
 //   - "] "                 d->str string editor prompt (src/comm.c:1105)
 //   - " ]"                 d->showstr_count pager prompt (src/comm.c:1109-1121)
 //   - "Make your choice: " CON_MENU after death or extraction (src/handler.c:1173-1174, src/config.c:219)
-const pulseBarrierPrompt = "\x00pulse-barrier"
+const (
+	pulseBarrierPrompt  = "\x00pulse-barrier"
+	pulseStateAckPrompt = "\x00pulse-state-ack"
+)
 
 func promptSatisfied(raw, suffix string, minCount int) bool {
 	if suffix == "" || minCount <= 0 {
@@ -162,6 +167,9 @@ func promptSatisfied(raw, suffix string, minCount int) bool {
 		}
 		return false
 	}
+	if suffix == pulseStateAckPrompt {
+		return strings.Count(clean, dpclock.PulseStateAck) >= minCount
+	}
 	return strings.HasSuffix(clean, suffix) && strings.Count(clean, suffix) >= minCount
 }
 
@@ -173,14 +181,15 @@ func readConnUntilPrompt(c Conn, quiescence, maxWait time.Duration, suffix strin
 }
 
 // PulseDrainTimeout returns the maximum wait for a frozen-clock pulse barrier
-// of n pulses on a live world.
+// of n pulses on a live world. The allowance is intentionally generous because
+// the query is a completion acknowledgement, not a first-byte guess.
 func PulseDrainTimeout(pulses int) time.Duration {
-	wait := time.Duration(pulses) * 25 * time.Millisecond
+	wait := time.Duration(pulses) * 2 * time.Second
 	if wait < 15*time.Second {
 		wait = 15 * time.Second
 	}
-	if wait > 90*time.Second {
-		wait = 90 * time.Second
+	if wait > 30*time.Minute {
+		wait = 30 * time.Minute
 	}
 	return wait
 }
@@ -217,7 +226,8 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 }
 
 // RunPulseWithBarrier executes a "~dpclock pulse N" wait and skips the paired
-// "<ENTER>" ("") barrier if the pulse itself reaches the account menu:
+// "<ENTER>" ("") barrier when a post-pulse state acknowledgement reports
+// that the descriptor is in the account menu:
 //
 //  1. Send "~dpclock pulse N".
 //  2. Wait until the server process has read that control line out of its
@@ -228,9 +238,13 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 //     before the next game_loop pass reads "". Without this handoff, "" arriving
 //     in the same read() would be popped by dp_command_phase(0) ahead of the N
 //     pulses.
-//  3. Read pulse output through quiescence. If death already moved the
-//     descriptor to CON_MENU, do not send a blank that can become a menu
-//     choice. Otherwise send the blank barrier and read through its prompt.
+//  3. Send a second, out-of-band state query only after the first control line
+//     has left the server's TCP receive queue. The control is processed after
+//     the pulse batch, so its acknowledgement reports the pulse-boundary
+//     descriptor state. Do not infer that state from whether output happened
+//     to arrive within a wall-clock window.
+//  4. If the acknowledgement says CON_MENU, omit the blank; otherwise send
+//     the blank barrier and read through its prompt.
 //
 // Combining the pulse-only read with any barrier read keeps late pulse bytes in
 // one block. Batch replay retains an empty barrier block for stable scenario
@@ -240,27 +254,32 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 // barrier.
 func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (AudienceProbeBlock, *AudienceProbeBlock, error) {
 	startedAtCmd := connAtCommandPrompt(c)
-	startedAtMenu := connAtAccountMenu(c)
 	stepLine := pulseControl + strconv.Itoa(pulses)
 	if err := c.Send(stepLine); err != nil {
 		return AudienceProbeBlock{}, nil, fmt.Errorf("send %q: %w", stepLine, err)
 	}
 	drainBound := PulseDrainTimeout(pulses)
-	awaitPulseControlRead(c, min(drainBound, 5*time.Second))
-
-	restoreWait := pulsePreflightFirstByteWait(c, quiescence)
-	pulseOut, pulseErr := c.ReadUntilQuiescent(quiescence)
-	restoreWait()
+	if err := awaitPulseControlRead(c, 30*time.Second); err != nil {
+		return AudienceProbeBlock{}, nil, fmt.Errorf("synchronize pulse control %q: %w", stepLine, err)
+	}
+	if err := c.Send(dpclock.PulseStateControl); err != nil {
+		return AudienceProbeBlock{}, nil, fmt.Errorf("send post-pulse state query after %q: %w", stepLine, err)
+	}
+	pulseOut, pulseErr := readConnUntilPrompt(c, quiescence, drainBound, pulseStateAckPrompt, 1)
 	if pulseErr != nil && !errors.Is(pulseErr, io.EOF) {
-		return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse after %q: %w\noutput so far:\n%s", stepLine, pulseErr, pulseOut)
+		return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse state after %q: %w\noutput so far:\n%s", stepLine, pulseErr, pulseOut)
+	}
+	if !strings.Contains(pulseOut, dpclock.PulseStateAck) && !connObservedClose(c) {
+		return AudienceProbeBlock{}, nil, fmt.Errorf("pulse state acknowledgement missing after %q\noutput so far:\n%s", stepLine, pulseOut)
 	}
 
-	// A pulse can itself print the terminal prompt. Sending a blank after that
-	// prompt makes it a player command in the new state. After raw_kill moves the
-	// descriptor to CON_MENU, Go can process the blank before the corresponding
-	// menu output is drained, while C leaves it queued for its next game-loop
-	// pass. Do not inject that line after a completed playing or menu prompt.
-	barrierSent := !startedAtMenu && !connObservedClose(c) && !pulseOutputHasAccountMenu(pulseOut)
+	menuAtBoundary := strings.Contains(pulseOut, dpclock.PulseStateMenu)
+	otherAtBoundary := strings.Contains(pulseOut, dpclock.PulseStateOther)
+	if !connObservedClose(c) && menuAtBoundary == otherAtBoundary {
+		return AudienceProbeBlock{}, nil, fmt.Errorf("pulse state acknowledgement did not identify exactly one descriptor state after %q\noutput so far:\n%s", stepLine, pulseOut)
+	}
+	barrierSent := !connObservedClose(c) && !menuAtBoundary
+	pulseOut = stripPulseStateMarkers(pulseOut)
 	out := pulseOut
 	if barrierSent {
 		if err := c.Send(""); err != nil {
@@ -296,27 +315,11 @@ func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (
 	return pulseBlk, barrierBlk, nil
 }
 
-// pulsePreflightFirstByteWait bounds the passive read before deciding whether
-// a blank barrier is needed. A short preflight catches an immediate death/menu
-// prompt without paying the pulse-proportional timeout on every quiet wait;
-// any later pulse bytes are still captured by the barrier read.
-func pulsePreflightFirstByteWait(c Conn, quiescence time.Duration) func() {
-	waiter, ok := unwrapConn(c).(FirstByteWaiter)
-	if !ok {
-		return func() {}
+func stripPulseStateMarkers(raw string) string {
+	for _, state := range []string{dpclock.PulseStateMenu, dpclock.PulseStateOther} {
+		raw = strings.ReplaceAll(raw, "\r\n"+state+"\r\n", "")
 	}
-	previous := waiter.FirstByteWait()
-	wait := max(quiescence, 250*time.Millisecond)
-	if previous > 0 {
-		wait = min(wait, previous)
-	}
-	waiter.SetFirstByteWait(wait)
-	return func() { waiter.SetFirstByteWait(previous) }
-}
-
-func pulseOutputHasAccountMenu(raw string) bool {
-	clean := ansiEscape.ReplaceAllString(raw, "")
-	return strings.HasSuffix(clean, accountMenuPrompt)
+	return strings.ReplaceAll(raw, dpclock.PulseStateAck+"\r\n", "")
 }
 
 // trimDuplicateBarrierPrompt detects when a pulse+barrier read ends with two
@@ -353,26 +356,26 @@ func trimDuplicateBarrierPrompt(raw string) (trimmed string, preBarrierConfirmed
 // loopback TCP connection has read the preceding "~dpclock pulse N\r\n" bytes
 // from its kernel receive buffer (client tx_queue == 0 and server rx_queue == 0
 // in /proc/net/tcp{,6}), or until maxWait elapses.
-func awaitPulseControlRead(c Conn, maxWait time.Duration) {
+func awaitPulseControlRead(c Conn, maxWait time.Duration) error {
 	inner := unwrapConn(c)
 	if _, isWS := inner.(*WSConn); isWS {
-		time.Sleep(10 * time.Millisecond)
-		return
+		// WebSocket frames are dispatched sequentially, and handling the pulse
+		// frame pumps synchronously before the next frame is dispatched.
+		return nil
 	}
 	tc, ok := inner.(*TCPConn)
 	if !ok || tc == nil || tc.conn == nil {
-		return
+		return fmt.Errorf("unsupported connection type %T", inner)
 	}
 	tcpConn, ok := tc.conn.(*net.TCPConn)
 	if !ok {
-		// Synchronous in-memory net.Pipe connections block Write until Read.
-		return
+		// net.Pipe writes block until the receiver has read the bytes.
+		return nil
 	}
 	laddr, lOK := tcpConn.LocalAddr().(*net.TCPAddr)
 	raddr, rOK := tcpConn.RemoteAddr().(*net.TCPAddr)
 	if !lOK || !rOK || !laddr.IP.IsLoopback() || !raddr.IP.IsLoopback() {
-		time.Sleep(120 * time.Millisecond)
-		return
+		return fmt.Errorf("cannot confirm that a non-loopback TCP peer read the pulse control")
 	}
 
 	deadline := time.Now().Add(maxWait)
@@ -380,18 +383,17 @@ func awaitPulseControlRead(c Conn, maxWait time.Duration) {
 	for time.Now().Before(deadline) {
 		drained, supported := loopbackControlDrained(laddr.Port, raddr.Port)
 		if !supported {
-			// Non-Linux fallback: exceed one C OPT_USEC (100ms) select tick.
-			time.Sleep(120 * time.Millisecond)
-			return
+			return fmt.Errorf("kernel TCP queue inspection is unavailable; pulse boundary cannot be synchronized")
 		}
 		if drained {
-			return
+			return nil
 		}
 		time.Sleep(sleepDur)
 		if sleepDur < 2*time.Millisecond {
 			sleepDur *= 2
 		}
 	}
+	return fmt.Errorf("server did not read the pulse control within %s", maxWait)
 }
 
 // loopbackControlDrained inspects /proc/net/tcp and /proc/net/tcp6 for the

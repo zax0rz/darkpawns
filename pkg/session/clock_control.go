@@ -31,6 +31,30 @@ func (s *Session) HandleClockControl(line string) bool {
 	return true
 }
 
+// HandleClockStateControl answers the oracle harness's post-pulse state query.
+// The query is handled on the same descriptor after any preceding pulse pump,
+// so it reports the stable menu state without inferring it from read timing.
+func (s *Session) HandleClockStateControl(line string) bool {
+	if !clockControlState(line) {
+		return false
+	}
+	state := dpclock.PulseStateOther
+	if s.menuActive {
+		state = dpclock.PulseStateMenu
+	}
+	s.Send("\r\n" + state + "\r\n" + dpclock.PulseStateAck + "\r\n")
+	return true
+}
+
+func clockControlState(line string) bool {
+	return dpclock.Frozen() && strings.TrimSpace(line) == dpclock.PulseStateControl
+}
+
+func clockControlLine(line string) bool {
+	_, pulse := clockControlPulses(line)
+	return pulse || clockControlState(line)
+}
+
 // clockControlPulses reports whether line is a valid "~dpclock pulse N"
 // control under DP_CLOCK, and N. Outside DP_CLOCK nothing is a control, so
 // the line is ordinary input (and, like C's seam, becomes last_input).
@@ -66,5 +90,5 @@ func (s *Session) isClockControlMessage(data json.RawMessage) bool {
 			line += " " + strings.Join(cmd.Args, " ")
 		}
 	}
-	return s.HandleClockControl(line)
+	return s.HandleClockControl(line) || s.HandleClockStateControl(line)
 }

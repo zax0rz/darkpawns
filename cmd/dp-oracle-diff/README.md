@@ -32,6 +32,14 @@ census workers do not stall on per-commit WAL `fsync()` calls. Only the harness
 sets it, only the Go side gets it, and production leaves it unset (keeping
 SQLite's default `FULL` durability).
 
+For an actor pulse followed by an empty barrier, the driver waits until the
+pulse control has left the server's TCP receive queue, then sends the DP_CLOCK
+state query. The C oracle seam and Go port answer after their pulse handlers
+finish. That state acknowledgement decides whether a blank is safe at
+`CON_MENU`; the driver does not infer menu state from a short output-read
+window. The incremental C seam is preserved in
+[`tools/oracle-seam/dp-pulse-state.patch`](../../tools/oracle-seam/dp-pulse-state.patch).
+
 ## Scenario format
 
 Scenario files live in [`scenarios`](scenarios). Setup is server-specific because

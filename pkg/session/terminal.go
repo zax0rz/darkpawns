@@ -335,7 +335,7 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	}
 	// C's seam consumes a DP_CLOCK control before the history step; every
 	// other line runs it (src/comm.c:1999-2005).
-	if _, isControl := clockControlPulses(strings.TrimSpace(rawLine)); !isControl {
+	if !clockControlLine(strings.TrimSpace(rawLine)) {
 		var queued bool
 		if rawLine, queued = s.applyInputHistory(rawLine); !queued {
 			if !s.SendClosed() {
@@ -353,6 +353,9 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	// handling so the trigger itself consumes no command RNG, wait state, or
 	// activity state. Only the pumped heartbeats may draw.
 	if s.HandleClockControl(line) {
+		return true
+	}
+	if s.HandleClockStateControl(line) {
 		return true
 	}
 

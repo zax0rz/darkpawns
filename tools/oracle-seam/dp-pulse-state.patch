@@ -1,0 +1,96 @@
+diff --git a/src/comm.c b/src/comm.c
+index 9a47c15..a26122e 100644
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -121,7 +121,7 @@ void flush_queues(struct descriptor_data *d);
+ void nonblock(int s);
+ int perform_subst(struct descriptor_data *t, char *orig, char *subst);
+ int perform_alias(struct descriptor_data *d, char *orig);
+-int process_dpclock_control(char *input);
++int process_dpclock_control(struct descriptor_data *d, char *input);
+ int dp_seam_take(void);
+ int dp_seam_selftest(void);
+ void record_usage(void);
+@@ -1896,18 +1896,28 @@ int write_to_descriptor(int desc, const char *txt, struct compr *comp)
+  * descriptor (an idle force-rent), and process_input() must not still own the
+  * iterator that describes it when that happens.
+  */
+-int process_dpclock_control(char *input)
++int process_dpclock_control(struct descriptor_data *d, char *input)
+ {
+   char command[16], action[16], extra[2];
+   unsigned long count;
+ 
+   if (!dp_clock)
+     return 0;
+-
+-  if (sscanf(input, "%15s %15s %lu %1s",
+-      command, action, &count, extra) != 3)
++  if (sscanf(input, "%15s %15s", command, action) != 2 ||
++      strcmp(command, "~dpclock"))
+     return 0;
+-  if (strcmp(command, "~dpclock") || strcmp(action, "pulse"))
++
++  if (!strcmp(action, "state")) {
++    if (sscanf(input, "%15s %15s %1s", command, action, extra) != 2 || !d)
++      return 0;
++    SEND_TO_Q(STATE(d) == CON_MENU ?
++        "\r\nDP_CLOCK_STATE=CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n" :
++        "\r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n", d);
++    return 1;
++  }
++  if (strcmp(action, "pulse") ||
++      sscanf(input, "%15s %15s %lu %1s",
++          command, action, &count, extra) != 3)
+     return 0;
+   if (count == 0 || count > DP_CLOCK_MAX_PENDING)
+     return 0;
+@@ -1982,8 +1992,8 @@ int dp_seam_selftest(void)
+   start_pulse = pulse;
+ 
+   /* Two controls in one input pass accumulate; neither pumps a heartbeat. */
+-  if (!process_dpclock_control("~dpclock pulse 630") ||
+-      !process_dpclock_control("~dpclock pulse 630"))
++  if (!process_dpclock_control(NULL, "~dpclock pulse 630") ||
++      !process_dpclock_control(NULL, "~dpclock pulse 630"))
+     failed = 1;
+   queued = dp_pending_pulses;
+   if (pulse != start_pulse || queued != 1260)
+@@ -2004,8 +2014,8 @@ int dp_seam_selftest(void)
+   pulse = start_pulse;
+ 
+   /* Filling the queue, then refusing the control that would overflow it. */
+-  if (!process_dpclock_control("~dpclock pulse 100000") ||
+-      process_dpclock_control("~dpclock pulse 1") ||
++  if (!process_dpclock_control(NULL, "~dpclock pulse 100000") ||
++      process_dpclock_control(NULL, "~dpclock pulse 1") ||
+       dp_pending_pulses != DP_CLOCK_MAX_PENDING)
+     failed = 1;
+   printf("dp-seam-selftest: overflow-rejected pending=%lu\n",
+@@ -2014,7 +2024,7 @@ int dp_seam_selftest(void)
+ 
+   /* Without DP_CLOCK the control line is ordinary input. */
+   dp_clock = 0;
+-  if (process_dpclock_control("~dpclock pulse 630") || dp_pending_pulses != 0)
++  if (process_dpclock_control(NULL, "~dpclock pulse 630") || dp_pending_pulses != 0)
+     failed = 1;
+   printf("dp-seam-selftest: normal-mode-refused pending=%lu\n",
+       dp_pending_pulses);
+@@ -2022,7 +2032,7 @@ int dp_seam_selftest(void)
+ 
+   /* Malformed and out-of-range controls are ordinary input as well. */
+   for (i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++)
+-    if (process_dpclock_control((char *) invalid[i]))
++    if (process_dpclock_control(NULL, (char *) invalid[i]))
+       accepted++;
+   if (accepted != 0 || dp_pending_pulses != 0 || pulse != start_pulse)
+     failed = 1;
+@@ -2230,7 +2240,7 @@ int process_input(struct descriptor_data *t)
+       if (write_to_descriptor(t->descriptor, buffer, t->comp) < 0)
+     return -1;
+     }
+-    if (!process_dpclock_control(tmp)) {
++    if (!process_dpclock_control(t, tmp)) {
+       if (t->snoop_by) {
+         SEND_TO_Q("% ", t->snoop_by);
+         SEND_TO_Q(tmp, t->snoop_by);

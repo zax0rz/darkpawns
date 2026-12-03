@@ -212,6 +212,60 @@ func TestSeamPatchDefersPulsesOutOfInputProcessing(t *testing.T) {
 	}
 }
 
+// TestPulseStatePatchAddsDeterministicDescriptorAck proves that the incremental
+// oracle patch applies to the current dp-oracle-seam source and answers the
+// state query from the descriptor's actual C connection state.
+func TestPulseStatePatchAddsDeterministicDescriptorAck(t *testing.T) {
+	root := oracleRoot(t)
+	patchPath := filepath.Join(repoRoot(t), "tools", "oracle-seam", "dp-pulse-state.patch")
+	base, err := exec.Command("git", "-C", root, "show", "HEAD:src/comm.c").Output()
+	if err != nil {
+		t.Fatalf("read current oracle comm.c: %v", err)
+	}
+	work := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(work, "src"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "src", "comm.c"), base, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init", "-q", "."},
+		{"add", "-A"},
+		{"-c", "user.email=seam@test", "-c", "user.name=seam", "commit", "-qm", "pristine"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", work}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if out, err := exec.Command("git", "-C", work, "apply", "--check", patchPath).CombinedOutput(); err != nil {
+		t.Fatalf("pulse-state patch does not apply to the current oracle seam: %v\n%s", err, out)
+	}
+	if out, err := exec.Command("git", "-C", work, "apply", patchPath).CombinedOutput(); err != nil {
+		t.Fatalf("apply pulse-state patch: %v\n%s", err, out)
+	}
+	patched, err := os.ReadFile(filepath.Join(work, "src", "comm.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(patched)
+	control := cFunctionBody(t, source, "int process_dpclock_control(struct descriptor_data *d, char *input)\n{")
+	for _, want := range []string{
+		"STATE(d) == CON_MENU",
+		"DP_CLOCK_STATE=CON_MENU",
+		"DP_CLOCK_STATE=NOT_CON_MENU",
+		"DP_CLOCK_STATE_ACK",
+	} {
+		if !strings.Contains(control, want) {
+			t.Errorf("pulse-state control lacks %q:\n%s", want, control)
+		}
+	}
+	if !strings.Contains(source, "process_dpclock_control(t, tmp)") {
+		t.Error("process_input does not pass the descriptor to the pulse-state seam")
+	}
+}
+
 // cFunctionBody returns the brace-balanced body of the C function that starts
 // with header, so a test can assert what that function may and may not call.
 func cFunctionBody(t *testing.T, source, header string) string {
