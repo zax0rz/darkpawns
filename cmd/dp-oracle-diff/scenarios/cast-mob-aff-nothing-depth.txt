@@ -1,0 +1,51 @@
+# depth-case: objmagic.mob-aff-nothing-gate
+# C magic.c:895,906,916,921,1256,1334,1364,1373 sets af[0].bitvector = AFF_NOTHING
+# (bit 32, structs.h:342) on all 8 stat-only mag_affects spells, and affect_modify
+# (src/handler.c:283-284) sets bit 32 on AFF_FLAGS(victim). Casting armor on a mob
+# in [warmup] sets AFF_NOTHING on the mob; casting bless on that same mob in [probe]
+# then hits C's NPC gate (magic.c:1387-1394: IS_NPC && IS_AFFECTED(victim, AFF_NOTHING)
+# && !affected_by_spell(victim, SPELL_BLESS)) and returns NOEFFECT. Pre-fix Go
+# constructed stat-only affects with Flags: 0 (engine.NewAffect), so AFF_NOTHING was
+# never set on the mob and bless succeeded instead of returning NOEFFECT.
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 16303 1 8105 80
+
+[setup:oracle]
+Affgod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Affgod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8105
+cast 'holy ward' trainee
+~dpclock pulse 20
+~dpclock pulse 20
+
+[probe]
+cast 'bless' trainee
