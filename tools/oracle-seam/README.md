@@ -23,6 +23,11 @@ The seam adds four environment-gated behaviors:
   queue ceiling, normal-mode refusal, and invalid-control refusal. The Go suite
   drives this (`internal/oraclediff/seam_test.go`).
 
+The focused `dp-fixed-age.patch` also uses `DP_FIXED_TIME` for C's `age()` and
+new player/mobile birth timestamps. This keeps the birthday sentence stable
+when a replay crosses a MUD-day boundary in wall time; with the seam unset, its
+helper falls back to `time(0)` and production behavior is unchanged.
+
 ## Why the pump is deferred
 
 Running heartbeats inside `process_input` — the seam's original form — lets a
@@ -88,6 +93,10 @@ checkout:
 ```bash
 git apply --check /path/to/darkpawns/tools/oracle-seam/dp-determinism.patch
 ```
+
+Apply `dp-fixed-age.patch` after the `dp-oracle-seam` branch's existing
+`DP_FIXED_TIME` support when building a candidate for a birthday replay. It
+changes only the test oracle source; never edit the shared oracle checkout.
 
 Rebuild after any change here: the harness runs whatever binary
 `DP_ORACLE_BIN` points at, and a stale binary reintroduces the force-rent

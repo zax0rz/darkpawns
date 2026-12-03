@@ -1,0 +1,55 @@
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -56,6 +56,7 @@
+ void    sprinttype(int type, char *names[], char *result);
+ int get_line(FILE *fl, char *buf);
+ int get_filename(char *orig_name, char *filename, int mode);
++time_t dp_fixed_now(void);
+ struct time_info_data age(struct char_data *ch);
+ struct time_info_data playing_time(struct char_data *ch);
+ bool    is_veteran(struct char_data *ch);
+--- a/src/utils.c
++++ b/src/utils.c
+@@ -371,11 +371,19 @@
+   return now;
+ }
+ 
++/* DP_FIXED_TIME freezes age and new-character birth checks in oracle runs. */
++time_t dp_fixed_now(void)
++{
++  const char *value = getenv("DP_FIXED_TIME");
++
++  return (value && *value) ? (time_t) strtol(value, NULL, 10) : time(0);
++}
++
+ struct time_info_data age(struct char_data *ch)
+ {
+   struct time_info_data player_age;
+ 
+-  player_age = mud_time_passed(time(0), ch->player.time.birth);
++  player_age = mud_time_passed(dp_fixed_now(), ch->player.time.birth);
+ 
+   player_age.year += 17;    /* All players start at 17 */
+ 
+--- a/src/db.c
++++ b/src/db.c
+@@ -1771,7 +1771,7 @@
+   mob->points.mana = mob->points.max_mana;
+   mob->points.move = mob->points.max_move;
+ 
+-  mob->player.time.birth = time(0);
++  mob->player.time.birth = dp_fixed_now();
+   mob->player.time.played = 0;
+   mob->player.time.logon = time(0);
+ 
+--- a/src/db.c
++++ b/src/db.c
+@@ -3042,7 +3042,7 @@
+   ch->player.long_descr = NULL;
+   ch->player.description = NULL;
+ 
+-  ch->player.time.birth = time(0);
++  ch->player.time.birth = dp_fixed_now();
+   ch->player.time.played = 0;
+   ch->player.time.logon = time(0);
+ 
