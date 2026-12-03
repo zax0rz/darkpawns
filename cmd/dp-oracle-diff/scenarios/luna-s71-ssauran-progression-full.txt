@@ -1,0 +1,537 @@
+# Lockstep differential play session: s00071-ssauran-psionic-progression
+# character=Plaact race=ssauran class=psionic sex=M hometown=Kir Drax'in seed=72 policy=progression goal=train_and_level
+
+[setup:oracle]
+Plaact
+Y
+oraclepass
+oraclepass
+Y
+M
+S
+I
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaact
+Y
+oraclepass
+oraclepass
+Y
+M
+S
+I
+K
+Y
+<ENTER>
+1
+
+[relogin:oracle]
+Plaact
+oraclepass
+<ENTER>
+1
+
+[relogin:port]
+Plaact
+oraclepass
+<ENTER>
+1
+
+[probe]
+look
+score
+inventory
+equipment
+wimpy 3
+wear all
+north
+east
+~dpclock pulse 40
+<ENTER>
+south
+east
+south
+east
+~dpclock pulse 40
+<ENTER>
+east
+east
+east
+south
+~dpclock pulse 40
+<ENTER>
+west
+practice
+practice mind poke
+practice mind poke
+practice mind poke
+east
+north
+west
+~dpclock pulse 40
+<ENTER>
+west
+west
+west
+north
+~dpclock pulse 40
+<ENTER>
+west
+west
+north
+west
+~dpclock pulse 40
+<ENTER>
+south
+open door south
+south
+consider recruit
+will 'mind poke' recruit
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+east
+consider recruit
+will 'mind poke' recruit
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+north
+consider recruit
+will 'mind poke' recruit
+~dpclock pulse 20
+<ENTER>
+sleep
+~dpclock pulse 630
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+down
+consider trainee
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+consider instructor
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+south
+~dpclock pulse 40
+<ENTER>
+consider trainee
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+consider instructor
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+will 'mind poke' trainee
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+~dpclock pulse 20
+<ENTER>
+score
+wimpy 4
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+west
+down
+east
+south
+~dpclock pulse 40
+<ENTER>
+down
+south
+west
+down
+~dpclock pulse 40
+<ENTER>
+east
+south
+down
+south
+~dpclock pulse 40
+<ENTER>
+up
+north
+west
+up
+~dpclock pulse 40
+<ENTER>
+east
+north
+up
+north
+~dpclock pulse 40
+<ENTER>
+west
+up
+east
+north
+~dpclock pulse 40
+<ENTER>
+up
+south
+west
+north
+~dpclock pulse 40
+<ENTER>
+open doors north
+north
+east
+south
+~dpclock pulse 40
+<ENTER>
+east
+east
+south
+east
+~dpclock pulse 40
+<ENTER>
+east
+east
+east
+south
+~dpclock pulse 40
+<ENTER>
+west
+practice
+practice mind poke
+east
+~dpclock pulse 40
+<ENTER>
+north
+west
+west
+west
+~dpclock pulse 40
+<ENTER>
+west
+north
+sleep
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+west
+west
+north
+~dpclock pulse 40
+<ENTER>
+west
+south
+open door south
+south
+~dpclock pulse 40
+<ENTER>
+consider recruit
+will 'mind poke' recruit
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+wake
+stand
+get all corpse
+wear all
+look
+will 'mind poke' recruit
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+will 'mind poke'
+~dpclock pulse 20
+<ENTER>
+score
+sleep
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>
+~dpclock pulse 630
+<ENTER>

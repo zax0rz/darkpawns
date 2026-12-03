@@ -52,11 +52,14 @@ type CombatPair struct {
 
 // CombatEngine manages all active combat in the game
 type CombatEngine struct {
-	mu sync.RWMutex
+	mu      sync.RWMutex
+	roundMu sync.Mutex
 
 	// Active combat pairs
 	combatPairs map[CombatPairKey]*CombatPair // key: (attacker, target)
 	combatOrder []Combatant                   // C combat_list order: most recently engaged first
+	combatNext  map[Combatant]Combatant       // next_fighting links for the ordered combat list
+	roundCursor Combatant                     // C next_combat_list cursor for the active violence pass
 	parried     map[Combatant]string          // C IS_PARRIED flag, keyed by fighter whose next turn is reduced
 
 	// Background-loop lifecycle. Stop closes stopChan exactly once and waits
@@ -112,6 +115,7 @@ type CombatEngine struct {
 func NewCombatEngine() *CombatEngine {
 	return &CombatEngine{
 		combatPairs: make(map[CombatPairKey]*CombatPair),
+		combatNext:  make(map[Combatant]Combatant),
 		parried:     make(map[Combatant]string),
 		stopChan:    make(chan struct{}),
 		tickEvery:   2 * time.Second,
@@ -522,7 +526,12 @@ func (ce *CombatEngine) stopCombatLocked(body Combatant, force bool) {
 			delete(ce.combatPairs, key)
 		}
 	}
-	delete(ce.parried, body)
+	// stop_fighting in C preserves IS_PARRIED until this fighter's own
+	// perform_violence turn consumes it (fight.c:2027-2028). Only retirement
+	// frees the body and clears the marker; ordinary movement/stop must keep it.
+	if force {
+		delete(ce.parried, body)
+	}
 	ce.removeFighterLocked(body)
 }
 
@@ -563,9 +572,14 @@ func (ce *CombatEngine) prependFighterLocked(fighter Combatant) {
 			return
 		}
 	}
+	var oldHead Combatant
+	if len(ce.combatOrder) > 0 {
+		oldHead = ce.combatOrder[0]
+	}
 	ce.combatOrder = append(ce.combatOrder, nil)
 	copy(ce.combatOrder[1:], ce.combatOrder[:len(ce.combatOrder)-1])
 	ce.combatOrder[0] = fighter
+	ce.combatNext[fighter] = oldHead
 }
 
 // removeFighterLocked removes one character from the combat_list analogue.
@@ -573,6 +587,19 @@ func (ce *CombatEngine) prependFighterLocked(fighter Combatant) {
 func (ce *CombatEngine) removeFighterLocked(body Combatant) {
 	for i, fighter := range ce.combatOrder {
 		if fighter != nil && fighter == body {
+			next := ce.combatNext[body]
+			// perform_violence stores ch->next_fighting in next_combat_list
+			// before processing ch. stop_fighting advances that cursor when
+			// it removes the cursor body, so a body re-enrolled at combat_list's
+			// head does not get a second turn in this pass (src/fight.c:1906-
+			// 1908, 245-249).
+			if ce.roundCursor == body {
+				ce.roundCursor = next
+			}
+			if i > 0 {
+				ce.combatNext[ce.combatOrder[i-1]] = next
+			}
+			delete(ce.combatNext, body)
 			copy(ce.combatOrder[i:], ce.combatOrder[i+1:])
 			ce.combatOrder[len(ce.combatOrder)-1] = nil
 			ce.combatOrder = ce.combatOrder[:len(ce.combatOrder)-1]
@@ -610,34 +637,61 @@ func (ce *CombatEngine) IsFighting(body Combatant) bool {
 
 // PerformRound executes one round of combat for all active fighters.
 //
-// Source: fight.c perform_violence() walks combat_list head-first. set_fighting
-// prepends newly engaged characters, so the most recently engaged fighter acts
-// first. Each fighter attacks its own current FIGHTING target.
+// Source: fight.c perform_violence() walks combat_list head-first, saving each
+// fighter's next_fighting link in next_combat_list before its turn. set_fighting
+// prepends newly engaged characters, while stop_fighting can advance that saved
+// cursor when it removes the next fighter. Each fighter attacks its own current
+// FIGHTING target.
 func (ce *CombatEngine) PerformRound() {
+	ce.roundMu.Lock()
+	defer ce.roundMu.Unlock()
+
 	metrics.CombatRound()
-	ce.mu.RLock()
-	fighters := append([]Combatant(nil), ce.combatOrder...)
-	ce.mu.RUnlock()
+	ce.mu.Lock()
+	var fighter Combatant
+	if len(ce.combatOrder) > 0 {
+		fighter = ce.combatOrder[0]
+	}
+	ce.roundCursor = nil
+	ce.mu.Unlock()
+	defer func() {
+		ce.mu.Lock()
+		ce.roundCursor = nil
+		ce.mu.Unlock()
+	}()
 
-	seen := make(map[Combatant]bool, len(fighters))
-	for _, fighter := range fighters {
-		if fighter == nil || BodyRetired(fighter) || fighter.GetPosition() == PosDead || fighter.GetFightingBody() == nil {
+	seen := make(map[Combatant]bool)
+	for fighter != nil {
+		ce.mu.Lock()
+		next, enrolled := ce.combatNext[fighter]
+		if !enrolled {
+			// A concurrent removal can invalidate the local body between
+			// cursor reads. stopCombatLocked has already advanced the live
+			// C-style cursor in that case.
+			fighter = ce.roundCursor
+			ce.mu.Unlock()
 			continue
 		}
-		if seen[fighter] {
-			continue
-		}
-		seen[fighter] = true
+		ce.roundCursor = next
+		ce.mu.Unlock()
 
-		// Combat can mutate while a round is executing (death, flee, redirect),
-		// so resolve the fighter's live target immediately before its turn.
+		if !BodyRetired(fighter) && fighter.GetPosition() != PosDead && fighter.GetFightingBody() != nil && !seen[fighter] {
+			seen[fighter] = true
+
+			// Combat can mutate while a round is executing (death, flee,
+			// redirect), so resolve the fighter's live target immediately
+			// before its turn.
+			ce.mu.RLock()
+			target := ce.findFightingTarget(fighter)
+			ce.mu.RUnlock()
+			if target != nil {
+				ce.processCombatPair(&CombatPair{Attacker: fighter, Defender: target})
+			}
+		}
+
 		ce.mu.RLock()
-		target := ce.findFightingTarget(fighter)
+		fighter = ce.roundCursor
 		ce.mu.RUnlock()
-		if target == nil {
-			continue
-		}
-		ce.processCombatPair(&CombatPair{Attacker: fighter, Defender: target})
 	}
 
 	// C-10: decrement wait states each round
