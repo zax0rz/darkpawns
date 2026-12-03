@@ -1,0 +1,65 @@
+# depth-case: entry.menu-idle-bad-choice
+# C resets d->idle_tics only at connect (src/comm.c:1588), ident completion
+# (src/ident.c:230), and CON_PASSWORD entry (src/interpreter.c:1795). Redrawing
+# CON_MENU after invalid choices never clears d->idle_tics, so
+# check_idle_passwords (src/comm.c:809, 2170-2186) still disconnects on the
+# second 15s (150-pulse) idle tic with "\r\nTimed out... goodbye.\r\n".
+
+[fixture]
+quiet-mobs
+seed-player
+compare-close
+spawn-obj 8010 1 8162 80
+spawn-mob 14516 1 8101 145
+
+[setup:oracle]
+Corpass
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Corpass
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:testor]
+Testor
+testpassword
+<ENTER>
+1
+
+[setup:port:testor]
+Testor
+testpassword
+<ENTER>
+1
+
+[probe]
+send:testor set player Corpass level 6
+north
+east
+south
+west
+kill zoomaster
+send:testor ~dpclock pulse 100
+east
+west
+send:testor ~dpclock pulse 150

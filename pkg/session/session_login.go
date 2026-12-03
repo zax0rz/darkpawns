@@ -93,6 +93,7 @@ func (s *Session) handleLogin(data json.RawMessage) error {
 			if login.Password == "" && s.charStage != "login_password" {
 				s.manager.mu.Lock()
 				s.charCreating = true
+				s.idleTicsSet = false // src/interpreter.c:1795: CON_GET_NAME -> CON_PASSWORD resets d->idle_tics = 0.
 				s.manager.mu.Unlock()
 				s.charStage = "login_password"
 				s.charName = rec.Name
