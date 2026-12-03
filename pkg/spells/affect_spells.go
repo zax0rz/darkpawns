@@ -344,8 +344,6 @@ func magAffectsApply(level int, ch, victim interface{}, spellNum int, saved bool
 		toSelf = "A streak of yellow light courses from your hand, washing over $M!\r\n"
 	case SpellInfravision:
 		aff = engine.NewAffectDirect(SpellInfravision, engine.ApplyNone, 12+level, 0, engine.AFFInfrared, "infravision")
-		joinAffect(victim, aff, true, false)
-		aff = nil
 		toVictim = "Your eyes glow red.\r\n"
 		toRoom = "$n's eyes glow red.\r\n"
 		toSelf = "With a light touch, you bestow the magick into $S eyes.\r\n"
@@ -571,7 +569,7 @@ func affectGateFlags(spellNum int) (accumDuration, accumAffect bool, bit0, bit1 
 	case SpellArmor:
 		return false, false, affNothingBit, 0
 	case SpellBless:
-		return true, false, affNothingBit, 0
+		return true, false, affNothingBit, affNothingBit
 	case SpellBlindness, SpellSmokescreen:
 		return false, false, cAffBlind, cAffBlind
 	case SpellCurse:
@@ -623,7 +621,7 @@ func affectGateFlags(spellNum int) (accumDuration, accumAffect bool, bit0, bit1 
 	case SpellMetalskin:
 		return true, false, cAffMetalskin, 0
 	case SpellInvulnerability:
-		return true, false, cAffInvuln, 0
+		return true, false, cAffInvuln, cAffInvuln
 	case SpellPsyshield:
 		return true, false, affNothingBit, 0
 	case SpellGreatPercept:

@@ -1392,6 +1392,19 @@ func (m *MobInstance) IsAffected(bit int) bool {
 	return m.Affects&(1<<bit) != 0
 }
 
+// HasSpellAffect reports whether the mob currently carries an active affect
+// record for spellID, matching C's affected_by_spell (src/handler.c:460-469).
+func (m *MobInstance) HasSpellAffect(spellID int) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, value := range m.CustomData {
+		if aff, ok := value.(*engine.Affect); ok && aff != nil && aff.SpellID == spellID {
+			return true
+		}
+	}
+	return false
+}
+
 // IsInGroup reports the mobile's AFF_GROUP state, as tested by C callers such
 // as spell_parser.c:894. C's are_grouped helper adds the leader/follower
 // relationship checks (src/utils.c:655-674).
