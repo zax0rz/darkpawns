@@ -44,9 +44,21 @@ func TestHandleClockControlIsDPClockOnlyAndDrawNeutral(t *testing.T) {
 	if *pumped != 40 {
 		t.Fatalf("pumped %d pulses, want 40", *pumped)
 	}
-	frame := string(<-s.send)
-	if !strings.Contains(frame, dpclock.PulseStateOther) || !strings.Contains(frame, dpclock.PulseStateAck) {
-		t.Fatalf("pulse boundary response = %q, want non-menu marker and ack", frame)
+	frame := <-s.send
+	if !strings.Contains(string(frame), dpclock.PulseStateOther) || !strings.Contains(string(frame), dpclock.PulseStateAck) {
+		t.Fatalf("pulse boundary response = %q, want non-menu marker and ack", string(frame))
+	}
+	s.promptShown.Store(true)
+	tf, ok := s.RenderTerminalFrame(frame)
+	if !ok || tf.Kind != FrameOutOfBand {
+		t.Fatalf("RenderTerminalFrame = (%+v, %v), want FrameOutOfBand", tf, ok)
+	}
+	tracked := s.TrackPrompt(tf)
+	if tracked.Text != "\r\n"+dpclock.PulseStateOther+"\r\n"+dpclock.PulseStateAck+"\r\n" {
+		t.Fatalf("TrackPrompt mutated out-of-band text: got %q", tracked.Text)
+	}
+	if !s.promptShown.Load() {
+		t.Fatal("TrackPrompt cleared promptShown on FrameOutOfBand")
 	}
 	if s.HandleClockControl("~dpclock pulse 0") {
 		t.Fatal("invalid pulse count was intercepted")

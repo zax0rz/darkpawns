@@ -426,3 +426,61 @@ func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 		t.Fatal("synthetic blank reached the account menu after the pulse-boundary state ack")
 	}
 }
+
+// TestStandalonePulseAndPumpPulsesStripBoundaryMarker verifies that standalone
+// "~dpclock pulse N" probe steps and PumpPulses consume and strip the
+// out-of-band boundary marker without leaking it into compared output or
+// clearing TCPConn's prompt tracking.
+func TestStandalonePulseAndPumpPulsesStripBoundaryMarker(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() {
+		server, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer func() { _ = server.Close() }()
+		r := bufio.NewReader(server)
+		_, _ = r.ReadString('\n') // PumpPulses "~dpclock pulse 1"
+		_, _ = server.Write([]byte("\r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		_, _ = r.ReadString('\n') // standalone "~dpclock pulse 25"
+		_, _ = server.Write([]byte("\r\nThe detect magic wears off.\r\n\r\n500H 100M 82V > \r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		_, _ = r.ReadString('\n') // keep open until client closes
+	}()
+
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	conn := NewTCPConn(client)
+	conn.SetFirstByteWait(time.Second)
+
+	settleOut, err := PumpPulses(conn, 1, 25*time.Millisecond)
+	if err != nil {
+		t.Fatalf("PumpPulses: %v", err)
+	}
+	if settleOut != "" {
+		t.Fatalf("PumpPulses leaked marker bytes: %q", settleOut)
+	}
+
+	blocks, err := RunAudienceProbe(conn, nil, []string{"~dpclock pulse 25"}, 25*time.Millisecond)
+	if err != nil {
+		t.Fatalf("RunAudienceProbe: %v", err)
+	}
+	if len(blocks) != 1 {
+		t.Fatalf("got %d blocks, want 1", len(blocks))
+	}
+	want := "\r\nThe detect magic wears off.\r\n\r\n500H 100M 82V > "
+	if blocks[0].Output != want {
+		t.Fatalf("standalone pulse output = %q, want %q", blocks[0].Output, want)
+	}
+	if !connAtCommandPrompt(conn) {
+		t.Fatal("TCPConn lost atCommandPrompt after stripping trailing pulse marker")
+	}
+}

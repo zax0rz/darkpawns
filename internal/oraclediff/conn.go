@@ -157,6 +157,10 @@ func promptSatisfied(raw, suffix string, minCount int) bool {
 		return true
 	}
 	clean := ansiEscape.ReplaceAllString(raw, "")
+	if suffix == pulseStateAckPrompt {
+		return strings.Count(clean, dpclock.PulseStateAck) >= minCount
+	}
+	clean = stripPulseStateMarkers(clean)
 	if suffix == pulseBarrierPrompt {
 		for _, candidate := range []string{"> ", "] ", " ]", accountMenuPrompt} {
 			if strings.HasSuffix(clean, candidate) {
@@ -164,9 +168,6 @@ func promptSatisfied(raw, suffix string, minCount int) bool {
 			}
 		}
 		return false
-	}
-	if suffix == pulseStateAckPrompt {
-		return strings.Count(clean, dpclock.PulseStateAck) >= minCount
 	}
 	return strings.HasSuffix(clean, suffix) && strings.Count(clean, suffix) >= minCount
 }
@@ -217,6 +218,7 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 		}
 	}
 	out, err := readConnUntilPrompt(c, quiescence, PulseDrainTimeout(pulses), pulseBarrierPrompt, 1)
+	out = stripPulseStateMarkers(out)
 	if err != nil && errors.Is(err, io.EOF) {
 		return out, nil
 	}
@@ -307,9 +309,15 @@ func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (
 
 func stripPulseStateMarkers(raw string) string {
 	for _, state := range []string{dpclock.PulseStateMenu, dpclock.PulseStateOther} {
-		raw = strings.ReplaceAll(raw, "\r\n"+state+"\r\n", "")
+		raw = strings.ReplaceAll(raw, "\r\n"+state+"\r\n"+dpclock.PulseStateAck+"\r\n", "")
+		raw = strings.ReplaceAll(raw, "\n"+state+"\n"+dpclock.PulseStateAck+"\n", "")
 	}
-	return strings.ReplaceAll(raw, dpclock.PulseStateAck+"\r\n", "")
+	for _, state := range []string{dpclock.PulseStateMenu, dpclock.PulseStateOther} {
+		raw = strings.ReplaceAll(raw, "\r\n"+state+"\r\n", "")
+		raw = strings.ReplaceAll(raw, "\n"+state+"\n", "")
+	}
+	raw = strings.ReplaceAll(raw, dpclock.PulseStateAck+"\r\n", "")
+	return strings.ReplaceAll(raw, dpclock.PulseStateAck+"\n", "")
 }
 
 // trimDuplicateBarrierPrompt detects when a pulse+barrier read ends with two
@@ -391,9 +399,14 @@ func (c *TCPConn) readLoop(quiescence, maxWait time.Duration, suffix string, min
 	var out []byte
 	defer func() {
 		if len(out) > 0 {
-			clean := ansiEscape.ReplaceAllString(string(out), "")
-			c.atCommandPrompt = !c.closed && strings.HasSuffix(clean, "> ")
-			c.atAccountMenu = !c.closed && strings.HasSuffix(clean, accountMenuPrompt)
+			clean := stripPulseStateMarkers(ansiEscape.ReplaceAllString(string(out), ""))
+			if clean != "" {
+				c.atCommandPrompt = !c.closed && strings.HasSuffix(clean, "> ")
+				c.atAccountMenu = !c.closed && strings.HasSuffix(clean, accountMenuPrompt)
+			} else if c.closed {
+				c.atCommandPrompt = false
+				c.atAccountMenu = false
+			}
 		}
 	}()
 	waitDeadline := time.Now().Add(maxWait)

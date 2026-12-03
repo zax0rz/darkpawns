@@ -94,6 +94,9 @@ const (
 	// FrameAliasedInputMark is the marker for a line taken from an alias
 	// expansion, which leaves the prompt state set.
 	FrameAliasedInputMark
+	// FrameOutOfBand is a harness-only control marker written verbatim to the
+	// transport without mutating prompt state or adding line endings.
+	FrameOutOfBand
 )
 
 // TerminalFrame is one queued session message rendered for a terminal.
@@ -115,6 +118,12 @@ func RenderTerminalFrame(msg []byte) (TerminalFrame, bool) {
 	}
 	data, _ := sm.Data.(map[string]any)
 	switch sm.Type {
+	case MsgOutOfBand:
+		text, ok := data["text"].(string)
+		if !ok {
+			return TerminalFrame{}, false
+		}
+		return TerminalFrame{Kind: FrameOutOfBand, Text: text}, true
 	case MsgEvent:
 		text, ok := data["text"].(string)
 		if !ok {

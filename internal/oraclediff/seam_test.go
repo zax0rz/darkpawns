@@ -257,6 +257,8 @@ func TestPulseStatePatchAddsPulseBoundaryAck(t *testing.T) {
 	loop := cFunctionBody(t, source, "void game_loop(int mother_desc)\n{")
 	for _, want := range []string{
 		"while (dp_seam_take())",
+		"dp_state_reply_ready = 1",
+		"write_to_descriptor(reply->descriptor",
 		"STATE(reply) == CON_MENU",
 		"DP_CLOCK_STATE=CON_MENU",
 		"DP_CLOCK_STATE=NOT_CON_MENU",
@@ -265,6 +267,9 @@ func TestPulseStatePatchAddsPulseBoundaryAck(t *testing.T) {
 		if !strings.Contains(loop, want) {
 			t.Errorf("pulse loop lacks boundary behavior %q:\n%s", want, loop)
 		}
+	}
+	if strings.Contains(loop, "SEND_TO_Q(STATE(reply)") {
+		t.Error("pulse-state patch must write the boundary marker out of band via write_to_descriptor, not SEND_TO_Q")
 	}
 	closeBody := cFunctionBody(t, source, "void close_socket(struct descriptor_data *d)\n{")
 	if !strings.Contains(closeBody, "dp_state_reply_descriptor == d") {

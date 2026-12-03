@@ -34,7 +34,7 @@ func (s *Session) HandleClockControl(line string) bool {
 	if s.menuActive {
 		state = dpclock.PulseStateMenu
 	}
-	s.Send("\r\n" + state + "\r\n" + dpclock.PulseStateAck + "\r\n")
+	s.sendOutOfBand("\r\n" + state + "\r\n" + dpclock.PulseStateAck + "\r\n")
 	return true
 }
 
