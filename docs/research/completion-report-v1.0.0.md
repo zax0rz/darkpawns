@@ -1,6 +1,7 @@
 # Completion report: Dark Pawns v1.0.0
 
-**Status: draft.** Assembled 2026-11-30 at `origin/main` `1c6b992fd`. Every
+**Status: draft.** Assembled 2026-11-30 at `origin/main` `1c6b992fd`;
+refreshed 2026-12-03 at `a4ad2d8e4` after the first v1.0 gate window. Every
 value marked `TODO(release-day)` is measured on the tagged commit, and the
 report is final only when none remain. This is the Phase 4 deliverable of
 [`docs/plans/ROADMAP-2026-11-10-port-completion.md`](../plans/ROADMAP-2026-11-10-port-completion.md).
@@ -39,7 +40,7 @@ stopping rule was set the same day (roadmap §6) and has not changed since.
 |---|---|
 | Tag | `v1.0.0` |
 | Commit | `TODO(release-day)` |
-| Reference oracle | `~/darkpawns-c-oracle/bin/circle`, built `-g -O0 -fcommon` from `dp-oracle-seam`; SHA-256 `TODO(release-day)` |
+| Reference oracle | `~/darkpawns-c-oracle/bin/circle`, built `-g -O0 -fcommon -ffile-prefix-map=$PWD=.` from `dp-oracle-seam`; SHA-256 `TODO(release-day)`. A candidate with two test-only seam patches (`tools/oracle-seam/dp-pulse-state.patch`, `dp-fixed-age.patch`) is due for promotion before the pin; old and new SHA-256 and the promotion census `TODO(release-day)` |
 | Release census run | `TODO(release-day: ~/Archives/darkpawns/oracle-runs/<date>/<run>)` |
 | 24-hour play window | `TODO(release-day: ~/Archives/darkpawns/play-windows/<dir>)` |
 | Evidence freeze | `TODO(release-day: archive location and DOI, roadmap §7 step 1)` |
@@ -53,8 +54,8 @@ Each condition is quoted from roadmap §6.
 | 1 | Bytes: FAIL rows on the tagged commit | 0 | `TODO(release-day)` | release census `summary.txt` |
 | 2 | Behavior: draw-divergent runs on the tagged commit | 0, with the draw log present | `TODO(release-day)` | release census, with `draw-results.tsv` present (an empty file means no divergent rows; `scripts/combined_census.py` writes it only under `--draw-parity`) |
 | 3 | L1: player-facing sites that are reachable and unwitnessed | 0 | **0** as of 2026-11-22; recount `TODO(release-day)` | strict recount, PF-166, [`l1-strict-recount-2026-11-22.md`](l1-strict-recount-2026-11-22.md) |
-| 4 | L2: open known divergences without an approval | 0 | `TODO(release-day)`: 0 at the 11-25 status, but see §7 | roadmap "Where we are"; Linear |
-| 5 | L3: blocked units without a ruling | 0 | **0 unruled**: 1 blocked case, covered by the 11-18 DP-1496 ruling | `scripts/gen_fidelity_depth.py` at `1c6b992fd` |
+| 4 | L2: open known divergences without an approval | 0 | `TODO(release-day)`: every gate-window divergence so far is fixed, approved (DP-1624) or a harness fault (§7) | roadmap "Where we are"; Linear; §7 |
+| 5 | L3: blocked units without a ruling | 0 | **0 unruled**: 1 blocked case, covered by the 11-18 DP-1496 ruling | `scripts/gen_fidelity_depth.py` at `a4ad2d8e4` |
 | 6 | Fresh mutation sample, every printing package | lower end of the 95% interval at or above 80%, and every catchable miss repaired | **met**: 88 of 93 (94.6%), corrected lower bound 85.5%; all 5 misses settled | PF-186, [`mutation-loop/round-4/RESULT.md`](mutation-loop/round-4/RESULT.md), #3085, #3086 |
 | 7 | Random play: no new divergence in the last N hours | N = 24 | `TODO(release-day)` | play-window report |
 | 8 | Test audit of `pkg/game`, `pkg/session` and `pkg/command`, with the rest listed as not audited | complete | **met**: 1,991 of 1,991; 1,537 of 1,537; 173 of 173 | PF-168, PF-165; roadmap §9 |
@@ -63,8 +64,8 @@ Each condition is quoted from roadmap §6.
 
 | # | Number | Value | Interval or limit | Measured on |
 |---|---|---|---|---|
-| 1 | **Bytes:** FAIL rows in a full combined census | `TODO(release-day)`. Latest nightly: 0 FAIL across 2,576 scenarios, `CLEAN_AFTER_RECHECK` | Covers only what the corpus reaches (number 3) | `2026-11-30/nightly-20261130` at `ec8328d79` |
-| 2 | **Behavior:** runs where the engines drew different random numbers | `TODO(release-day)`. Latest nightly: 0 of 2,576 full and 6,965 claims pairs over 22 seeds | **Draw reach** is 288 of C's 361 random-draw sites (79.8%). The 73 unreached sites are listed but not classified (PF-189, [`draw-reach-2026-11-26.md`](draw-reach-2026-11-26.md)) | same nightly |
+| 1 | **Bytes:** FAIL rows in a full combined census | `TODO(release-day)`. Latest nightly: 0 FAIL across 2,592 scenarios and 6,983 claims pairs. Its one red row was a 26-minute replay scenario timing out at 240 s, since removed (#3248) | Covers only what the corpus reaches (number 3) | `2026-12-03/nightly-20261203` at `fe95983fb` |
+| 2 | **Behavior:** runs where the engines drew different random numbers | `TODO(release-day)`. Latest nightly: 0 of 2,592 full and 6,983 claims pairs over 27 seeds | **Draw reach** is 288 of C's 361 random-draw sites (79.8%). The 73 unreached sites are listed but not classified (PF-189, [`draw-reach-2026-11-26.md`](draw-reach-2026-11-26.md)) | same nightly |
 | 3 | **Reach:** C output that C itself printed during a census | 88.4% of segments (4,332 of 4,902); 66.5% of sites (3,626 of 5,454); recount `TODO(release-day)` | Every uncovered segment is classified (§5.2) | PF-188, `2026-11-26/nightly-20261126` at `0b54a2143` |
 | 4 | **Sensitivity:** pre-registered random output mutations the census catches | 94.6% (88 of 93) | Four-look corrected one-sided lower bound 85.5%; uncorrected two-sided Wilson 88.0–97.7% | PF-186 |
 
@@ -84,13 +85,13 @@ The roadmap requires these lists to be printed in full.
 
 ### 5.1 Depth manifests
 
-`scripts/gen_fidelity_depth.py` at `1c6b992fd`: **8,519 cases**.
-- 8,205 proven or delegated;
+`scripts/gen_fidelity_depth.py` at `a4ad2d8e4`: **8,534 cases**.
+- 8,216 proven or delegated;
 - 297 excluded;
-- 16 approved divergences;
+- 20 approved divergences;
 - 1 blocked.
 
-Actionable completion: 8,205 of 8,206. The blocked case is
+Actionable completion: 8,216 of 8,217. The blocked case is
 `spell.identify.matrix-staff-olc` (`docs/fidelity/depth/cast.tsv:400`). It
 reads the wall clock (`time(0)`), and stays unit-proven until a clock seam
 lands after v1.0.0, under Zach's 2026-11-18 DP-1496 ruling.
@@ -130,11 +131,13 @@ Each one is pinned by a test that fails if the approved behavior changes.
 | `ident.please-wait-notice` (DP-1529) | Never makes the outbound RFC 931 ident lookup, so never prints "Please wait." (`src/ident.c:60-68`) | `TestIdentToggleOnSkipsLookupNotice` |
 | `olc.save-failure-bounded` (DP-1399) | Stops an OLC save-all at the first failure and keeps later work, per #1835 | `TestOLCSaveAllBoundedFailure`, `TestOLCSaveAllTargetDirectoryFailure` |
 | `entry.security-reserved-names`, `entry.security-offline-rename`, `entry.security-full-password-comparison`, `entry.security-ip-admission`, `entry.security-pending-command-cap` | Login and entry hardening that C lacked | the tests named in each manifest row |
-| The alias cap | `TODO(release-day: describe from mutation-loop/sweep/GO-ONLY-REMOVALS.tsv)` | `TODO(release-day)` |
+| `obj.switched-npc-bank-{balance,deposit,withdraw}-approved-v1`, `obj.switched-npc-horn-use-approved-v1` (DP-1624) | Refuses the command when an immortal switched into an NPC uses the bank (objects 8034, 18224) or horn (14415) specials; C runs them. Approved for v1.0 only, to be fixed after (Zach, 2026-11-30) | `TestSwitchedNPCBankCommandsKeepApprovedRefusal`, `TestSwitchedNPCHornUseKeepsApprovedRefusal` (#3237) |
+| The alias cap | Refuses a new alias past 500 aliases or 64 KiB of saved aliases with "You have too many aliases. Delete one first."; C has no limit (`src/interpreter.c:981-1029`). Redefining an existing alias is unchanged. Approved 2026-10-22 | `TestCmdAliasCapRefusal` |
 
-`TODO(release-day)`: reconcile the count with the generator's 16. The pray
-witness row duplicates its case, and the alias cap sits outside the depth
-manifests.
+The generator's 20 approved cases are the rows above: the pray witness row
+counts separately from its case, and DP-1624 adds four. The alias cap sits
+outside the depth manifests (`mutation-loop/sweep/GO-ONLY-REMOVALS.tsv`
+row 804), so the table has 21 entries.
 
 ### 5.4 Kept bugs
 
@@ -172,6 +175,12 @@ recorded for a possible later edition, and **none is corrected in v1.0.0**.
   `-O0` build. An `-O2` build changed bytes through C undefined behavior,
   and the port copied them for a month (2026-08-28 to 09-28). Under R1a,
   "what players saw" means what this build prints.
+- **The harness has failure modes of its own.** Four of the first gate
+  window's 19 divergences came from the comparison, not the game: a
+  synthetic blank line the replay sends after a pulse landed in Go's death
+  menu (s64, s139, s202), and the birthday line in `score` followed each
+  engine's own wall clock (s206). Fixing them needs test-only changes on
+  both engines, including the reference build (§2).
 - **Unit proofs stand in where the oracle can't reach:** mid-combat states,
   long-shot rolls, and the wall clock. They are counted separately (§5.2).
 - **One project, one human, tasks not randomized.** The study's limits are
@@ -183,22 +192,53 @@ The roadmap's rule: a new divergence joins its list. A new *kind* of looking
 proposes a new list, and Zach decides which release it binds. A FAIL or a
 draw divergence in the release census always blocks.
 
-- **Lockstep play (the play window).** On `989966d7f`, sessions s00004,
+- **Lockstep play, the pre-gate window.** On `989966d7f`, sessions s00004,
   s00006, s00019 and s00020 diverged.
-  - s00006's reduced scenario (`play-lab-luna-s06-reduced`) is a **live
-    divergence**: it fails on seed 7 on `bc35ca866` (current main) and on
-    `9d584b94d`, 3 of 3 runs (`2026-11-30/s06-seed7-*`). Its first split is
-    at step 106, `~dpclock pulse 22`, draw stream 242104: C draws the NPC
-    attack count (`number(0, 900)`, `src/fight.c:1917`) where Go draws the
-    player's (`number(0, 500)` then parry's `number(0, 10000)`,
-    `src/fight.c:1940,1949`), so the two combat lists are in different
-    orders. Fix: `TODO(release-day)`.
+  - s00006 was a **live divergence**: its reduced scenario
+    (`play-lab-luna-s06-reduced`) failed on seed 7, 3 of 3 runs
+    (`2026-11-30/s06-seed7-*`). C draws the NPC attack count
+    (`number(0, 900)`, `src/fight.c:1917`) where Go drew the player's, because
+    a missed kick did not put the defender back at the head of Go's combat
+    list. **Fixed** in #3234.
   - An earlier pass on `1c6b992fd` and a bisect to #3207 both ran on seed 1
     by mistake. Reduced play-lab scenarios don't record their seed, and the
     census defaults to seed 1.
   - The others' reductions passed or timed out on the pin, so they are
     inconclusive.
-  - The v1.0.0 window runs on the tagged commit (condition 7).
+- **Lockstep play, the first v1.0 gate window.** Pinned at `7bc56b302`,
+  started 2026-12-01 03:07Z
+  (`~/Archives/darkpawns/play-windows/luna-v1-gate-2026-11-30.7bc56b3/`).
+  It ran clean for 13 hours 12 minutes, then flagged its first divergence,
+  so it did not meet condition 7. By 2026-12-03 12:26Z it had run 266
+  sessions and 130,503 steps, with 19 divergences. Each was replayed on its
+  own seed and sorted:
+
+  | Sessions | Sort | Settled by |
+  |---|---|---|
+  | s71 (draw mismatch) | game: a dodge or parry mark was cleared when a fight stopped; C keeps it until the fighter's next turn (`src/fight.c:230-253,1999-2007`) | #3245 |
+  | s83 | game: room objects stacked on weight without contents (`src/oc.c:64-80`) | #3239 |
+  | s87 | game: resting mobs stood up; C wakes only sleeping mobs, through `do_wake` and `do_stand` (`src/mobact.c:97-100`) | #3240 |
+  | s89 (draw mismatch) | game: mob spells skipped `cast_spell`'s position, target, charm and group checks (`src/spell_parser.c:851-872`) | #3241 |
+  | s99 | game: infravision applied before the NPC gate (`src/magic.c:1387-1394`) | #3246 |
+  | s97, s112, s118, s130, s142, s207 | game: pass on `1e6d96d11` after the fixes above | `2026-12-02/v1r-*` |
+  | s64, s139, s202 | harness: the death-menu blank (§6) | `TODO(release-day)` (#3244) |
+  | s206 | harness: the birthday wall clock (§6) | `TODO(release-day)` (#3249) |
+  | s95 | probably the s83 class; its replay hit the birthday line first | `TODO(release-day)`: replay on seed 96 after #3249 |
+  | s222 | did not reproduce on `893c161df`: two clean runs of three, the third a prompt captured in the neighbouring block | `2026-12-02/v1r-seed223-main893` |
+  | s239, s262 (s262 a draw mismatch) | `TODO(release-day)`: replaying on `a4ad2d8e4` | `2026-12-03/v1r-seed240-main-a4ad`, `v1r-seed263-main-a4ad` |
+
+  Reviewing those fixes for their class (R5c) found three more, each proven
+  red and green before it merged: stat-only spells did not set
+  `AFF_NOTHING`, so a monster never refused them (#3247); mob put, steal
+  and carry checks used weight without contents (#3242); and Go had three
+  ports of C's one `perform_give`, one of which printed nothing to a
+  switched immortal (#3243).
+
+  One divergence class was felt before it was found. A returning player
+  with three level-8 characters said the game felt "off" without being able
+  to say why; the stacking corpses in s83 were one candidate (PF-201).
+- The v1.0.0 window runs on the tagged commit (condition 7):
+  `TODO(release-day)`.
 - **Event timing (2026-11-30).**
   - Extracting a character now cancels its pending ambush, as C's
     `extract_char_final` does (#3205).
@@ -209,8 +249,9 @@ draw divergence in the release census always blocks.
   **approved divergence for v1.0**, to be fixed after (Zach, 2026-11-30). C
   runs these specials for a switched NPC (`src/spec_procs.c:2345-2419`), and
   Go refuses the command. It can only happen when an immortal switches into
-  an NPC holding object 8034, 18224 or 14415. Pinned rows:
-  `TODO(release-day)`.
+  an NPC holding object 8034, 18224 or 14415. Pinned by four
+  `divergent-approved` rows in `docs/fidelity/depth/spec-procs.tsv` and two
+  tests (#3237); see §5.3.
 - **The Go-only review (Clawpatch, rounds 1 to 3).** It covered the surfaces
   outside the oracle and is outside this report's claim. Round 1 precision
   was 44 of 56 real, and its only high-severity finding was false (PF-197).
