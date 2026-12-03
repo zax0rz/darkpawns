@@ -1,0 +1,75 @@
+# Lockstep differential play session: s00064-rakshasa-cleric-random
+# character=Plaacm race=rakshasa class=cleric sex=F hometown=Kir-Oshi seed=65 policy=random goal=socials_and_info
+
+[setup:oracle]
+Plaacm
+Y
+oraclepass
+oraclepass
+Y
+F
+R
+C
+O
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaacm
+Y
+oraclepass
+oraclepass
+Y
+F
+R
+C
+O
+Y
+<ENTER>
+1
+
+[relogin:oracle]
+Plaacm
+oraclepass
+<ENTER>
+1
+
+[relogin:port]
+Plaacm
+oraclepass
+<ENTER>
+1
+
+[probe]
+look
+score
+inventory
+equipment
+score
+wield backpack
+drop club
+who
+hold backpack
+drop tunic
+time
+practice
+south
+weather
+practice turn
+north
+~dpclock pulse 40
+<ENTER>
+help
+consider old
+drop backpack
+exits
+practice turn
+look
+levels
+sleep
+~dpclock pulse 630
+<ENTER>
+kill old
+# This pulse itself reaches CON_MENU; the live session sends no following Enter.
+~dpclock pulse 20

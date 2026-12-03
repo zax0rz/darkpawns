@@ -561,7 +561,7 @@ func writeLoop(tc *telnetConn, s *session.Session) {
 		}
 		f = s.TrackPrompt(f)
 		switch f.Kind {
-		case session.FrameText:
+		case session.FrameText, session.FrameOutOfBand:
 			tc.write(escapeIAC([]byte(f.Text)))
 		case session.FramePrompt:
 			tc.writePrompt(f.Text)

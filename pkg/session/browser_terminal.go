@@ -81,7 +81,7 @@ func renderForBrowserTerminalTracked(s *Session, msg []byte) ([]byte, bool) {
 	}
 	var out terminalOut
 	switch f.Kind {
-	case FrameText:
+	case FrameText, FrameOutOfBand:
 		out = terminalOut{Text: f.Text}
 	case FramePrompt:
 		out = terminalOut{Text: f.Text, Prompt: true}

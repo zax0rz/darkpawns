@@ -94,6 +94,9 @@ const (
 	// FrameAliasedInputMark is the marker for a line taken from an alias
 	// expansion, which leaves the prompt state set.
 	FrameAliasedInputMark
+	// FrameOutOfBand is a harness-only control marker written verbatim to the
+	// transport without mutating prompt state or adding line endings.
+	FrameOutOfBand
 )
 
 // TerminalFrame is one queued session message rendered for a terminal.
@@ -115,6 +118,12 @@ func RenderTerminalFrame(msg []byte) (TerminalFrame, bool) {
 	}
 	data, _ := sm.Data.(map[string]any)
 	switch sm.Type {
+	case MsgOutOfBand:
+		text, ok := data["text"].(string)
+		if !ok {
+			return TerminalFrame{}, false
+		}
+		return TerminalFrame{Kind: FrameOutOfBand, Text: text}, true
 	case MsgEvent:
 		text, ok := data["text"].(string)
 		if !ok {
@@ -335,7 +344,7 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	}
 	// C's seam consumes a DP_CLOCK control before the history step; every
 	// other line runs it (src/comm.c:1999-2005).
-	if _, isControl := clockControlPulses(strings.TrimSpace(rawLine)); !isControl {
+	if !clockControlLine(strings.TrimSpace(rawLine)) {
 		var queued bool
 		if rawLine, queued = s.applyInputHistory(rawLine); !queued {
 			if !s.SendClosed() {

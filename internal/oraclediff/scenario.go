@@ -1220,6 +1220,10 @@ func bareActorPulseCount(step string) (int, bool) {
 	if strings.HasPrefix(step, "wait-prompt:") || strings.HasPrefix(step, "send:") {
 		return 0, false
 	}
+	return pulseControlCount(step)
+}
+
+func pulseControlCount(step string) (int, bool) {
 	trimmed := strings.TrimSpace(step)
 	if !strings.HasPrefix(trimmed, pulseControl) {
 		return 0, false
@@ -1314,7 +1318,14 @@ func RunSingleAudienceProbeStep(primary Conn, peers map[string]Conn, step string
 			return nil, fmt.Errorf("probe step %d send %q: %w", stepIdx+1, step, err)
 		}
 		restoreWait := extendPulseFirstByteWait(target, sendLine, opts.QuietMobs)
-		if promptSuffix != "" {
+		if pulses, isPulse := pulseControlCount(sendLine); isPulse {
+			if promptSuffix != "" {
+				output, err = readConnUntilPrompt(target, quiescence, max(promptWaitMax, PulseDrainTimeout(pulses)), promptSuffix, promptCount)
+			} else {
+				output, err = readConnUntilPrompt(target, quiescence, PulseDrainTimeout(pulses), pulseStateAckPrompt, 1)
+			}
+			output = stripPulseStateMarkers(output)
+		} else if promptSuffix != "" {
 			output, err = readConnUntilPrompt(target, quiescence, promptWaitMax, promptSuffix, promptCount)
 		} else {
 			output, err = target.ReadUntilQuiescent(quiescence)
@@ -1587,6 +1598,9 @@ func runSetup(conn Conn, setup []string, settleAfter, pulses int, quiescence tim
 		var output string
 		if step == enterGameStep {
 			output, err = readConnUntilPrompt(conn, quiescence, setupEnterWaitMax, "> ", 1)
+		} else if pulses, isPulse := pulseControlCount(step); isPulse {
+			output, err = readConnUntilPrompt(conn, quiescence, PulseDrainTimeout(pulses), pulseStateAckPrompt, 1)
+			output = stripPulseStateMarkers(output)
 		} else {
 			output, err = conn.ReadUntilQuiescent(quiescence)
 		}
@@ -1611,7 +1625,8 @@ func runSetup(conn Conn, setup []string, settleAfter, pulses int, quiescence tim
 
 // PumpPulses advances a DP_CLOCK-frozen server and returns all heartbeat
 // side-effect output. The control line itself is intercepted before either
-// command interpreter and emits no acknowledgement.
+// command interpreter; its out-of-band boundary acknowledgement is consumed
+// and stripped here so it never reaches compared output.
 func PumpPulses(conn Conn, pulses int, quiescence time.Duration) (string, error) {
 	if pulses <= 0 {
 		return "", fmt.Errorf("pulse count must be positive")
@@ -1619,7 +1634,8 @@ func PumpPulses(conn Conn, pulses int, quiescence time.Duration) (string, error)
 	if err := conn.Send(pulseControl + strconv.Itoa(pulses)); err != nil {
 		return "", fmt.Errorf("send pulse control: %w", err)
 	}
-	output, err := conn.ReadUntilQuiescent(quiescence)
+	output, err := readConnUntilPrompt(conn, quiescence, PulseDrainTimeout(pulses), pulseStateAckPrompt, 1)
+	output = stripPulseStateMarkers(output)
 	if err != nil {
 		return output, fmt.Errorf("read pulse output: %w", err)
 	}

@@ -335,6 +335,29 @@ func (s *Session) sendRawEvent(message string) {
 	}
 }
 
+// sendOutOfBand writes a harness-only control marker strictly in FIFO order
+// behind already-queued output without touching outputSincePrompt or TrackPrompt.
+func (s *Session) sendOutOfBand(message string) {
+	msg, err := json.Marshal(ServerMessage{
+		Type: MsgOutOfBand,
+		Data: EventData{Type: "raw", Text: message},
+	})
+	if err != nil {
+		slog.Error("json.Marshal error", "error", err)
+		return
+	}
+	s.sendMu.RLock()
+	defer s.sendMu.RUnlock()
+	if s.sendClosed || s.send == nil {
+		return
+	}
+	select {
+	case s.send <- msg:
+	default:
+		slog.Warn("session sendOutOfBand channel full — dropping message", "player", s.playerName)
+	}
+}
+
 // notePlayerOutput records player-bound output since the last prompt. C's
 // process_output appends "\r\n" plus the prompt to every output flush
 // (comm.c:1624-1640), so the session needs to know whether a flush happened

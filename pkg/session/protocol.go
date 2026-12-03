@@ -23,6 +23,7 @@ const (
 	MsgPrompt       = "prompt"        // server → client: render the command prompt
 	MsgTokenRefresh = "token_refresh" // server → client: proactively rotated JWT
 	MsgOut          = "out"           // server → client: rendered terminal bytes, in terminal mode
+	MsgOutOfBand    = "out_of_band"   // server → client: harness-only out-of-band control marker (no prompt side effects)
 )
 
 // Client to Server message types (agent-specific)

@@ -12,9 +12,14 @@ import (
 // startFakePulseServer simulates a DP_CLOCK engine over loopback TCP handling
 // an initial "look" (establishing a playing "> " prompt) followed by
 // "~dpclock pulse N" and the empty-line "<ENTER>" barrier. pulseDelay controls
-// how long pumping N pulses takes before pulseText + asyncPrompt are written;
-// if deferUntilBarrier is true, pulseText is held back until "<ENTER>" is read.
+// how long pumping N pulses takes before pulseText, asyncPrompt, and the
+// pulse-boundary marker are written; if deferUntilBarrier is true, pulseText is
+// held back until "<ENTER>" is read.
 func startFakePulseServer(t *testing.T, pulseDelay time.Duration, pulseText string, emitAsyncPrompt bool, deferUntilBarrier bool) *TCPConn {
+	return startFakePulseServerWithState(t, pulseDelay, pulseText, emitAsyncPrompt, deferUntilBarrier, "DP_CLOCK_STATE=NOT_CON_MENU")
+}
+
+func startFakePulseServerWithState(t *testing.T, pulseDelay time.Duration, pulseText string, emitAsyncPrompt bool, deferUntilBarrier bool, state string) *TCPConn {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -43,7 +48,7 @@ func startFakePulseServer(t *testing.T, pulseDelay time.Duration, pulseText stri
 		if pulseDelay > 0 {
 			time.Sleep(pulseDelay)
 		}
-		if !deferUntilBarrier && pulseText != "" {
+		if !deferUntilBarrier && (pulseText != "" || emitAsyncPrompt) {
 			out := "\r\n" + pulseText
 			if emitAsyncPrompt {
 				out += "\r\n22H 100M 85V > "
@@ -51,9 +56,14 @@ func startFakePulseServer(t *testing.T, pulseDelay time.Duration, pulseText stri
 			_, _ = server.Write([]byte(out))
 		}
 
+		_, _ = server.Write([]byte("\r\n" + state + "\r\nDP_CLOCK_STATE_ACK\r\n"))
+
 		// Step 2: "<ENTER>" ("") barrier
-		if _, readErr := r.ReadString('\n'); readErr != nil {
-			return
+		if state != "DP_CLOCK_STATE=CON_MENU" {
+			barrier, readErr := r.ReadString('\n')
+			if readErr != nil || strings.TrimSpace(barrier) != "" {
+				return
+			}
 		}
 		if deferUntilBarrier && pulseText != "" {
 			out := "\r\n" + pulseText
@@ -82,6 +92,20 @@ func startFakePulseServer(t *testing.T, pulseDelay time.Duration, pulseText stri
 		t.Fatalf("ReadUntilPrompt(look): %v", err)
 	}
 	return conn
+}
+
+func TestRunPulseWithBarrierSkipsBlankWhenStateSaysAccountMenu(t *testing.T) {
+	conn := startFakePulseServerWithState(t, 10*time.Millisecond, "", false, false, "DP_CLOCK_STATE=CON_MENU")
+	pulse, barrier, err := RunPulseWithBarrier(conn, 1, 25*time.Millisecond, false)
+	if err != nil {
+		t.Fatalf("RunPulseWithBarrier: %v", err)
+	}
+	if barrier != nil || pulse.PulseBarrier {
+		t.Fatalf("account-menu state sent a blank barrier: barrier=%#v pulse=%#v", barrier, pulse)
+	}
+	if strings.Contains(pulse.Output, "DP_CLOCK_STATE") {
+		t.Fatalf("internal state marker leaked into transcript: %q", pulse.Output)
+	}
 }
 
 // TestRunPulseWithBarrierLatePulseOutputDoesNotSplit reproduces the pre-flight
@@ -190,6 +214,15 @@ func TestRunPulseWithBarrierQuiet630WaitDoesNotPayFirstByteTimeout(t *testing.T)
 	}
 }
 
+func TestPulseDrainTimeoutAllowsSlowLongPulseBatches(t *testing.T) {
+	if got := PulseDrainTimeout(630); got < 20*time.Minute {
+		t.Fatalf("630-pulse completion bound = %v, want at least 20m", got)
+	}
+	if got := PulseDrainTimeout(1_000); got != 30*time.Minute {
+		t.Fatalf("large pulse completion bound = %v, want 30m cap", got)
+	}
+}
+
 // TestRunPulseWithBarrierCatchesDeferredGoFlushAndMissingAsyncPrompt verifies
 // that merging pulse + "<ENTER>" into a single read does NOT hide a real
 // divergence where Go either holds pulse output until "<ENTER>" is read or
@@ -276,12 +309,9 @@ func TestDeferredPulseFlushIgnoresNegativeVitalsPromptButKeepsProseGuard(t *test
 	}
 }
 
-// TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier proves that
-// "<ENTER>" is not written to the socket until the server process has called
-// read() on "~dpclock pulse N\r\n", preventing C's process_input (src/comm.c:655)
-// from coalescing both lines and executing "<ENTER>" in dp_command_phase(0)
-// ahead of while(dp_seam_take()).
-func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T) {
+// TestRunPulseWithBarrierKeepsBlankAfterPlayingPrompt verifies that a playing
+// prompt does not suppress the synchronization barrier.
+func TestRunPulseWithBarrierKeepsBlankAfterPlayingPrompt(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
@@ -289,6 +319,7 @@ func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T
 	t.Cleanup(func() { _ = ln.Close() })
 
 	firstReadCh := make(chan string, 1)
+	barrierReadCh := make(chan bool, 1)
 	go func() {
 		server, acceptErr := ln.Accept()
 		if acceptErr != nil {
@@ -301,7 +332,8 @@ func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T
 		_, _ = server.Read(initBuf)
 		_, _ = server.Write([]byte("Room\r\n\r\n20H 100M 85V > "))
 
-		// Simulate C sleeping 180ms in select() before calling read() in process_input.
+		// Simulate a delayed engine read. The marker must arrive with the
+		// completed pulse control, without a second state-query input line.
 		time.Sleep(180 * time.Millisecond)
 		buf := make([]byte, 256)
 		n, readErr := server.Read(buf)
@@ -309,10 +341,12 @@ func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T
 			return
 		}
 		firstReadCh <- string(buf[:n])
-
-		// Read the subsequent "<ENTER>" ("\r\n") and answer with prompt.
-		_, _ = server.Read(buf)
-		_, _ = server.Write([]byte("20H 100M 85V > "))
+		_, _ = server.Write([]byte("\r\n20H 100M 85V > \r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		barrier, readErr := bufio.NewReader(server).ReadString('\n')
+		barrierReadCh <- readErr == nil && strings.TrimSpace(barrier) == ""
+		if readErr == nil && strings.TrimSpace(barrier) == "" {
+			_, _ = server.Write([]byte("20H 100M 85V > "))
+		}
 	}()
 
 	client, err := net.Dial("tcp", ln.Addr().String())
@@ -335,14 +369,69 @@ func TestRunPulseWithBarrierWaitsForControlReadBeforeSendingBarrier(t *testing.T
 
 	gotFirst := <-firstReadCh
 	if gotFirst != "~dpclock pulse 40\r\n" {
-		t.Fatalf("first server read coalesced barrier line: got %q, want strictly %q", gotFirst, "~dpclock pulse 40\r\n")
+		t.Fatalf("first server read = %q, want pulse control only", gotFirst)
+	}
+	if !<-barrierReadCh {
+		t.Fatal("did not send the blank barrier after a playing prompt")
 	}
 }
 
 // TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately verifies that a
-// character dying to CON_MENU ("Make your choice: ") during a pulse wait does
-// not stall for PulseDrainTimeout waiting for "> ".
+// pulse that reaches CON_MENU does not receive an extra blank that the port
+// could process as a menu choice before C drains its queued input.
 func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	barrierReadCh := make(chan bool, 1)
+
+	go func() {
+		server, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer func() { _ = server.Close() }()
+		r := bufio.NewReader(server)
+		_, _ = r.ReadString('\n')          // "~dpclock pulse 20"
+		time.Sleep(400 * time.Millisecond) // longer than the removed 250 ms preflight
+		_, _ = server.Write([]byte("\r\nYou are dead!  Sorry...\r\n\r\nWelcome to Dark Pawns!\r\n   Make your choice: \r\nDP_CLOCK_STATE=CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		_ = server.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+		_, readErr := r.ReadString('\n')
+		barrierReadCh <- readErr == nil
+	}()
+
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	conn := NewTCPConn(client)
+	conn.SetFirstByteWait(time.Second)
+	start := time.Now()
+	blk, _, err := RunPulseWithBarrier(conn, 20, 25*time.Millisecond, false)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("RunPulseWithBarrier: %v", err)
+	}
+	if elapsed >= 2*time.Second {
+		t.Fatalf("CON_MENU state ack stalled for %v; want < 2s", elapsed)
+	}
+	if !strings.Contains(blk.Output, "You are dead!") || !strings.Contains(blk.Output, "Make your choice: ") {
+		t.Fatalf("unexpected death+menu output: %q", blk.Output)
+	}
+	if <-barrierReadCh {
+		t.Fatal("synthetic blank reached the account menu after the pulse-boundary state ack")
+	}
+}
+
+// TestStandalonePulseAndPumpPulsesStripBoundaryMarker verifies that standalone
+// "~dpclock pulse N" probe steps and PumpPulses consume and strip the
+// out-of-band boundary marker without leaking it into compared output or
+// clearing TCPConn's prompt tracking.
+func TestStandalonePulseAndPumpPulsesStripBoundaryMarker(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
@@ -356,10 +445,11 @@ func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 		}
 		defer func() { _ = server.Close() }()
 		r := bufio.NewReader(server)
-		_, _ = r.ReadString('\n') // "~dpclock pulse 20"
-		_, _ = server.Write([]byte("\r\nYou are dead!  Sorry...\r\n\r\nWelcome to Dark Pawns!\r\n   Make your choice: "))
-		_, _ = r.ReadString('\n') // "<ENTER>"
-		_, _ = server.Write([]byte("\r\nWrong option.\r\n\r\n   Make your choice: "))
+		_, _ = r.ReadString('\n') // PumpPulses "~dpclock pulse 1"
+		_, _ = server.Write([]byte("\r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		_, _ = r.ReadString('\n') // standalone "~dpclock pulse 25"
+		_, _ = server.Write([]byte("\r\nThe detect magic wears off.\r\n\r\n500H 100M 82V > \r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		_, _ = r.ReadString('\n') // keep open until client closes
 	}()
 
 	client, err := net.Dial("tcp", ln.Addr().String())
@@ -369,16 +459,28 @@ func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	conn := NewTCPConn(client)
-	start := time.Now()
-	blk, _, err := RunPulseWithBarrier(conn, 20, 25*time.Millisecond, false)
-	elapsed := time.Since(start)
+	conn.SetFirstByteWait(time.Second)
+
+	settleOut, err := PumpPulses(conn, 1, 25*time.Millisecond)
 	if err != nil {
-		t.Fatalf("RunPulseWithBarrier: %v", err)
+		t.Fatalf("PumpPulses: %v", err)
 	}
-	if elapsed >= time.Second {
-		t.Fatalf("CON_MENU death barrier stalled for %v; want < 1s", elapsed)
+	if settleOut != "" {
+		t.Fatalf("PumpPulses leaked marker bytes: %q", settleOut)
 	}
-	if !strings.Contains(blk.Output, "You are dead!") || !strings.Contains(blk.Output, "Wrong option.") {
-		t.Fatalf("unexpected death+menu output: %q", blk.Output)
+
+	blocks, err := RunAudienceProbe(conn, nil, []string{"~dpclock pulse 25"}, 25*time.Millisecond)
+	if err != nil {
+		t.Fatalf("RunAudienceProbe: %v", err)
+	}
+	if len(blocks) != 1 {
+		t.Fatalf("got %d blocks, want 1", len(blocks))
+	}
+	want := "\r\nThe detect magic wears off.\r\n\r\n500H 100M 82V > "
+	if blocks[0].Output != want {
+		t.Fatalf("standalone pulse output = %q, want %q", blocks[0].Output, want)
+	}
+	if !connAtCommandPrompt(conn) {
+		t.Fatal("TCPConn lost atCommandPrompt after stripping trailing pulse marker")
 	}
 }
