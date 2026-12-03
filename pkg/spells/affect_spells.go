@@ -162,15 +162,17 @@ func magAffectsApply(level int, ch, victim interface{}, spellNum int, saved bool
 		if saved {
 			dur = 1
 		}
-		aff = engine.NewAffect(SpellChillTouch, engine.ApplyStr, dur, -1, "chill touch")
+		aff = engine.NewAffectDirect(SpellChillTouch, engine.ApplyStr, dur, -1, engine.AFFNothing, "chill touch")
 		toVictim = "You feel your strength wither!\r\n"
 		toSelf = "Summoning the forces of magick, you press your icy hand against $M.\r\n"
 	case SpellBless:
-		pending = append(pending, engine.NewAffect(SpellBless, engine.ApplyHitroll, 6, 2, "bless"), engine.NewAffect(SpellBless, engine.ApplySavingSpell, 6, -2, "bless"))
+		pending = append(pending,
+			engine.NewAffectDirect(SpellBless, engine.ApplyHitroll, 6, 2, engine.AFFNothing, "bless"),
+			engine.NewAffectDirect(SpellBless, engine.ApplySavingSpell, 6, -2, engine.AFFNothing, "bless"))
 		toVictim = "You feel righteous.\r\n"
 		toSelf = "You bestow the blessing of your gods on $M.\r\n"
 	case SpellArmor:
-		aff = engine.NewAffect(SpellArmor, engine.ApplyAC, 24, -15, "armor")
+		aff = engine.NewAffectDirect(SpellArmor, engine.ApplyAC, 24, -15, engine.AFFNothing, "armor")
 		toVictim = "You feel someone protecting you.\r\n"
 		toSelf = "The magick protects $M.\r\n"
 	case SpellBlindness, SpellSmokescreen:
@@ -394,8 +396,9 @@ func magAffectsApply(level int, ch, victim interface{}, spellNum int, saved bool
 		if ch == victim && spellNum == SpellAdrenaline {
 			mag++
 		}
-		// C initializes every affect record's type from spellnum (magic.c:877-879).
-		aff = engine.NewAffect(spellNum, engine.ApplyStr, (getLevel(ch)>>1)+4, mag, GetSpellName(spellNum))
+		// C initializes every affect record's type from spellnum (magic.c:877-879)
+		// and sets af[0].bitvector = AFF_NOTHING (magic.c:1256).
+		aff = engine.NewAffectDirect(spellNum, engine.ApplyStr, (getLevel(ch)>>1)+4, mag, engine.AFFNothing, GetSpellName(spellNum))
 		toVictim = "You feel stronger!\r\n"
 		toSelf = "Grabbing $M, you feel a strong flow of magick course between you.\r\n"
 	case SpellSenseLife:
@@ -427,7 +430,7 @@ func magAffectsApply(level int, ch, victim interface{}, spellNum int, saved bool
 			engine.NewAffectDirect(SpellInvulnerability, engine.ApplySavingSpell, 7, -7, engine.AFFInvuln, "invulnerability"))
 		toVictim = "A globe of protection appears around you!\r\n"
 	case SpellPsyshield:
-		aff = engine.NewAffect(SpellPsyshield, engine.ApplyAC, getLevel(ch)/2, -15, "psyshield")
+		aff = engine.NewAffectDirect(SpellPsyshield, engine.ApplyAC, getLevel(ch)/2, -15, engine.AFFNothing, "psyshield")
 		toVictim = "You feel a shield of energy form around you.\r\n"
 	case SpellGreatPercept:
 		pending = append(pending, engine.NewAffectDirect(SpellGreatPercept, engine.ApplySpell, level/2+4, 0, engine.AFFSenseLife, "great percept"), engine.NewAffectDirect(SpellGreatPercept, engine.ApplyNone, level/2+4, 0, engine.AFFDetectInvisible, "great percept"))
@@ -438,12 +441,11 @@ func magAffectsApply(level int, ch, victim interface{}, spellNum int, saved bool
 		toVictim = "Your eyes glow briefly.\r\n"
 		toRoom = "$n's eyes glow briefly.\r\n"
 	case SpellIntellect:
-		aff = engine.NewAffect(SpellIntellect, engine.ApplyInt, 8, 1, "intellect")
+		aff = engine.NewAffectDirect(SpellIntellect, engine.ApplyInt, 8, 1, engine.AFFNothing, "intellect")
 		toVictim = "Your head clears and you realize some of the secrets of life!\r\n"
 	case SpellMindBar:
-		// C applies -18 INT with bitvector AFF_NOTHING and no status flag
-		// (magic.c:1369-1377) — a pure stat affect, no invented bit.
-		aff = engine.NewAffect(SpellMindBar, engine.ApplyInt, (level/2)-2, -18, "mind bar")
+		// C applies -18 INT with bitvector AFF_NOTHING (magic.c:1369-1377).
+		aff = engine.NewAffectDirect(SpellMindBar, engine.ApplyInt, (level/2)-2, -18, engine.AFFNothing, "mind bar")
 		toVictim = "Suddenly, your mind numbs and you feel somewhat impaired.\r\n"
 		toSelf = "You place a mental bar across $S mind.\r\n"
 	default:

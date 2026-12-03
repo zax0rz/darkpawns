@@ -100,7 +100,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellChillTouch, false, 0, nil)
 		expectAffects(t, "chill touch", v, []affectExpectation{
-			{SpellChillTouch, engine.ApplyStr, 4, -1, engine.AFFNone},
+			{SpellChillTouch, engine.ApplyStr, 4, -1, engine.AFFNothing},
 		})
 	})
 
@@ -108,7 +108,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellChillTouch, true, 0, nil)
 		expectAffects(t, "chill touch saved", v, []affectExpectation{
-			{SpellChillTouch, engine.ApplyStr, 1, -1, engine.AFFNone},
+			{SpellChillTouch, engine.ApplyStr, 1, -1, engine.AFFNothing},
 		})
 	})
 
@@ -116,8 +116,8 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellBless, false, 0, nil)
 		expectAffects(t, "bless", v, []affectExpectation{
-			{SpellBless, engine.ApplyHitroll, 6, 2, engine.AFFNone},
-			{SpellBless, engine.ApplySavingSpell, 6, -2, engine.AFFNone},
+			{SpellBless, engine.ApplyHitroll, 6, 2, engine.AFFNothing},
+			{SpellBless, engine.ApplySavingSpell, 6, -2, engine.AFFNothing},
 		})
 	})
 
@@ -125,7 +125,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellArmor, false, 0, nil)
 		expectAffects(t, "armor", v, []affectExpectation{
-			{SpellArmor, engine.ApplyAC, 24, -15, engine.AFFNone},
+			{SpellArmor, engine.ApplyAC, 24, -15, engine.AFFNothing},
 		})
 	})
 
@@ -253,7 +253,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		magAffectsApply(20, ch, v, SpellStrength, false, 0, nil)
 		magAffectsApply(20, ch, v, SpellStrength, false, 0, nil)
 		expectAffects(t, "strength repeated casts", v, []affectExpectation{
-			{SpellStrength, engine.ApplyStr, (20 >> 1) + 4, 4, engine.AFFNone},
+			{SpellStrength, engine.ApplyStr, (20 >> 1) + 4, 4, engine.AFFNothing},
 		})
 	})
 
@@ -341,7 +341,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellStrength, false, 0, nil)
 		expectAffects(t, "strength", v, []affectExpectation{
-			{SpellStrength, engine.ApplyStr, (20 >> 1) + 4, 2, engine.AFFNone},
+			{SpellStrength, engine.ApplyStr, (20 >> 1) + 4, 2, engine.AFFNothing},
 		})
 	})
 
@@ -349,7 +349,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, v, v, SpellAdrenaline, false, 0, nil)
 		expectAffects(t, "adrenaline", v, []affectExpectation{
-			{SpellAdrenaline, engine.ApplyStr, (20 >> 1) + 4, 3, engine.AFFNone},
+			{SpellAdrenaline, engine.ApplyStr, (20 >> 1) + 4, 3, engine.AFFNothing},
 		})
 	})
 
@@ -410,7 +410,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellPsyshield, false, 0, nil)
 		expectAffects(t, "psyshield", v, []affectExpectation{
-			{SpellPsyshield, engine.ApplyAC, 20 / 2, -15, engine.AFFNone},
+			{SpellPsyshield, engine.ApplyAC, 20 / 2, -15, engine.AFFNothing},
 		})
 	})
 
@@ -438,7 +438,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellIntellect, false, 0, nil)
 		expectAffects(t, "intellect", v, []affectExpectation{
-			{SpellIntellect, engine.ApplyInt, 8, 1, engine.AFFNone},
+			{SpellIntellect, engine.ApplyInt, 8, 1, engine.AFFNothing},
 		})
 	})
 
@@ -446,7 +446,7 @@ func TestMagAffectsApply_GoldenAgainstCSource(t *testing.T) {
 		v := &mockAffectVictim{}
 		magAffectsApply(20, ch, v, SpellMindBar, false, 0, nil)
 		expectAffects(t, "mind bar", v, []affectExpectation{
-			{SpellMindBar, engine.ApplyInt, (20 / 2) - 2, -18, 0},
+			{SpellMindBar, engine.ApplyInt, (20 / 2) - 2, -18, engine.AFFNothing},
 		})
 	})
 }

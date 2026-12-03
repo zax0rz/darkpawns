@@ -109,4 +109,89 @@ func TestMobInstanceSpellAffectGates(t *testing.T) {
 			t.Fatalf("recast armor stacked on mob: %d affects", len(mob.OrderedAffects()))
 		}
 	})
+
+	t.Run("armor sets AFF_NOTHING blocking bless until armor ends", func(t *testing.T) {
+		caster, buf := newCaster()
+		mob := NewMob(&parser.Mob{VNum: 16303, ShortDesc: "a trainee", Level: 10}, 8105)
+
+		spells.MagAffects(10, caster, mob, spells.SpellArmor, 0, nil)
+		if !mob.IsAffected(affNothing) {
+			t.Fatal("mob missing AFF_NOTHING bit after armor")
+		}
+
+		// Cross-spell NPC gate (magic.c:1387-1394): armor set AFF_NOTHING, so
+		// bless (!affected_by_spell(mob, SPELL_BLESS)) must fail with NOEFFECT.
+		buf.Reset()
+		spells.MagAffects(10, caster, mob, spells.SpellBless, 0, nil)
+		if got := buf.String(); got != "Nothing seems to happen.\r\n" {
+			t.Fatalf("bless after armor on mob = %q, want NOEFFECT", got)
+		}
+		if mob.HasSpellAffect(spells.SpellBless) {
+			t.Fatal("bless unexpectedly applied while armor held AFF_NOTHING")
+		}
+
+		// Removing the last AFF_NOTHING affect clears bit 32 (affect_remove + affect_total).
+		mob.RemoveAffectBySpell(spells.SpellArmor)
+		if mob.IsAffected(affNothing) {
+			t.Fatal("mob still has AFF_NOTHING after removing armor")
+		}
+
+		// Now bless succeeds and sets two AFF_NOTHING records (hitroll + saving_spell).
+		buf.Reset()
+		spells.MagAffects(10, caster, mob, spells.SpellBless, 0, nil)
+		if strings.Contains(buf.String(), "Nothing seems to happen.") {
+			t.Fatalf("bless after armor removal failed with NOEFFECT: %q", buf.String())
+		}
+		if !mob.IsAffected(affNothing) {
+			t.Fatal("mob missing AFF_NOTHING after bless")
+		}
+		affects := mob.OrderedAffects()
+		if len(affects) != 2 {
+			t.Fatalf("expected 2 bless affect records, got %d", len(affects))
+		}
+
+		// Removing one of two AFF_NOTHING records keeps bit 32 set; removing the last clears it.
+		mob.RemoveAffectRecord(affects[0])
+		if !mob.IsAffected(affNothing) {
+			t.Fatal("AFF_NOTHING cleared while second bless record still active")
+		}
+		mob.RemoveAffectRecord(affects[1])
+		if mob.IsAffected(affNothing) {
+			t.Fatal("AFF_NOTHING remained set after last bless record removed")
+		}
+	})
+
+	t.Run("player AFF_NOTHING clears on removal and is never persisted in p.Affects", func(t *testing.T) {
+		caster, _ := newCaster()
+		target := NewPlayer(2, "Target", 8105)
+		target.Level = 10
+
+		spells.MagAffects(10, caster, target, spells.SpellArmor, 0, nil)
+		if !target.IsAffected(affNothing) {
+			t.Fatal("player missing AFF_NOTHING while armor is active")
+		}
+		if target.Affects&(1<<affNothing) != 0 {
+			t.Fatalf("player permanent Affects mask polluted with AFF_NOTHING: %#x", target.Affects)
+		}
+
+		raw, err := SerializePlayer(target)
+		if err != nil {
+			t.Fatalf("SerializePlayer: %v", err)
+		}
+		restored, err := DeserializePlayer(raw)
+		if err != nil {
+			t.Fatalf("DeserializePlayer: %v", err)
+		}
+		if restored.Affects&(1<<affNothing) != 0 {
+			t.Fatalf("restored player permanent Affects mask has AFF_NOTHING: %#x", restored.Affects)
+		}
+		if !restored.IsAffected(affNothing) {
+			t.Fatal("restored player missing AFF_NOTHING from active armor affect")
+		}
+
+		restored.RemoveAffectBySpell(spells.SpellArmor)
+		if restored.IsAffected(affNothing) {
+			t.Fatal("restored player still has AFF_NOTHING after removing armor")
+		}
+	})
 }
