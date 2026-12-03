@@ -212,10 +212,10 @@ func TestSeamPatchDefersPulsesOutOfInputProcessing(t *testing.T) {
 	}
 }
 
-// TestPulseStatePatchAddsDeterministicDescriptorAck proves that the incremental
-// oracle patch applies to the current dp-oracle-seam source and answers the
-// state query from the descriptor's actual C connection state.
-func TestPulseStatePatchAddsDeterministicDescriptorAck(t *testing.T) {
+// TestPulseStatePatchAddsPulseBoundaryAck proves that the incremental oracle
+// patch applies to the current dp-oracle-seam source and reports the descriptor
+// state after the heartbeat batch without consuming a second input line.
+func TestPulseStatePatchAddsPulseBoundaryAck(t *testing.T) {
 	root := oracleRoot(t)
 	patchPath := filepath.Join(repoRoot(t), "tools", "oracle-seam", "dp-pulse-state.patch")
 	base, err := exec.Command("git", "-C", root, "show", "HEAD:src/comm.c").Output()
@@ -240,10 +240,10 @@ func TestPulseStatePatchAddsDeterministicDescriptorAck(t *testing.T) {
 		}
 	}
 	if out, err := exec.Command("git", "-C", work, "apply", "--check", patchPath).CombinedOutput(); err != nil {
-		t.Fatalf("pulse-state patch does not apply to the current oracle seam: %v\n%s", err, out)
+		t.Fatalf("pulse-boundary patch does not apply to the current oracle seam: %v\n%s", err, out)
 	}
 	if out, err := exec.Command("git", "-C", work, "apply", patchPath).CombinedOutput(); err != nil {
-		t.Fatalf("apply pulse-state patch: %v\n%s", err, out)
+		t.Fatalf("apply pulse-boundary patch: %v\n%s", err, out)
 	}
 	patched, err := os.ReadFile(filepath.Join(work, "src", "comm.c"))
 	if err != nil {
@@ -251,18 +251,36 @@ func TestPulseStatePatchAddsDeterministicDescriptorAck(t *testing.T) {
 	}
 	source := string(patched)
 	control := cFunctionBody(t, source, "int process_dpclock_control(struct descriptor_data *d, char *input)\n{")
+	if !strings.Contains(control, "dp_state_reply_descriptor = d") {
+		t.Errorf("pulse control does not retain its descriptor until the boundary ack:\n%s", control)
+	}
+	loop := cFunctionBody(t, source, "void game_loop(int mother_desc)\n{")
 	for _, want := range []string{
-		"STATE(d) == CON_MENU",
+		"while (dp_seam_take())",
+		"STATE(reply) == CON_MENU",
 		"DP_CLOCK_STATE=CON_MENU",
 		"DP_CLOCK_STATE=NOT_CON_MENU",
 		"DP_CLOCK_STATE_ACK",
 	} {
-		if !strings.Contains(control, want) {
-			t.Errorf("pulse-state control lacks %q:\n%s", want, control)
+		if !strings.Contains(loop, want) {
+			t.Errorf("pulse loop lacks boundary behavior %q:\n%s", want, loop)
 		}
 	}
+	closeBody := cFunctionBody(t, source, "void close_socket(struct descriptor_data *d)\n{")
+	if !strings.Contains(closeBody, "dp_state_reply_descriptor == d") {
+		t.Error("closing a descriptor does not clear the pending boundary reply")
+	}
+	if !strings.Contains(control, "strcmp(action, \"pulse\")") {
+		t.Errorf("pulse control no longer validates the action:\n%s", control)
+	}
+	if strings.Contains(source, "~dpclock state") {
+		t.Error("pulse-state patch still requires a second state input line")
+	}
+	if !strings.Contains(source, "DP_CLOCK_STATE_ACK") {
+		t.Error("pulse-boundary ack marker is absent from the patched source")
+	}
 	if !strings.Contains(source, "process_dpclock_control(t, tmp)") {
-		t.Error("process_input does not pass the descriptor to the pulse-state seam")
+		t.Error("process_input does not pass the descriptor to the pulse-boundary seam")
 	}
 }
 

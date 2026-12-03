@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -238,11 +236,9 @@ func DrainPulseBarrier(c Conn, pulses int, quiescence time.Duration) (string, er
 //     before the next game_loop pass reads "". Without this handoff, "" arriving
 //     in the same read() would be popped by dp_command_phase(0) ahead of the N
 //     pulses.
-//  3. Send a second, out-of-band state query only after the first control line
-//     has left the server's TCP receive queue. The control is processed after
-//     the pulse batch, so its acknowledgement reports the pulse-boundary
-//     descriptor state. Do not infer that state from whether output happened
-//     to arrive within a wall-clock window.
+//  3. Read the pulse-boundary state marker emitted after the pulse batch. The
+//     marker reports the descriptor state at that boundary without sending a
+//     second input line or inferring state from a wall-clock window.
 //  4. If the acknowledgement says CON_MENU, omit the blank; otherwise send
 //     the blank barrier and read through its prompt.
 //
@@ -259,12 +255,6 @@ func RunPulseWithBarrier(c Conn, pulses int, quiescence time.Duration, _ bool) (
 		return AudienceProbeBlock{}, nil, fmt.Errorf("send %q: %w", stepLine, err)
 	}
 	drainBound := PulseDrainTimeout(pulses)
-	if err := awaitPulseControlRead(c, 30*time.Second); err != nil {
-		return AudienceProbeBlock{}, nil, fmt.Errorf("synchronize pulse control %q: %w", stepLine, err)
-	}
-	if err := c.Send(dpclock.PulseStateControl); err != nil {
-		return AudienceProbeBlock{}, nil, fmt.Errorf("send post-pulse state query after %q: %w", stepLine, err)
-	}
 	pulseOut, pulseErr := readConnUntilPrompt(c, quiescence, drainBound, pulseStateAckPrompt, 1)
 	if pulseErr != nil && !errors.Is(pulseErr, io.EOF) {
 		return AudienceProbeBlock{}, nil, fmt.Errorf("read pulse state after %q: %w\noutput so far:\n%s", stepLine, pulseErr, pulseOut)
@@ -350,157 +340,6 @@ func trimDuplicateBarrierPrompt(raw string) (trimmed string, preBarrierConfirmed
 		cutEnd += len("\x1b[0m")
 	}
 	return withoutInfobar[:cutEnd], true
-}
-
-// awaitPulseControlRead waits until the server process on the other end of a
-// loopback TCP connection has read the preceding "~dpclock pulse N\r\n" bytes
-// from its kernel receive buffer (client tx_queue == 0 and server rx_queue == 0
-// in /proc/net/tcp{,6}), or until maxWait elapses.
-func awaitPulseControlRead(c Conn, maxWait time.Duration) error {
-	inner := unwrapConn(c)
-	if _, isWS := inner.(*WSConn); isWS {
-		// WebSocket frames are dispatched sequentially, and handling the pulse
-		// frame pumps synchronously before the next frame is dispatched.
-		return nil
-	}
-	tc, ok := inner.(*TCPConn)
-	if !ok || tc == nil || tc.conn == nil {
-		return fmt.Errorf("unsupported connection type %T", inner)
-	}
-	tcpConn, ok := tc.conn.(*net.TCPConn)
-	if !ok {
-		// net.Pipe writes block until the receiver has read the bytes.
-		return nil
-	}
-	laddr, lOK := tcpConn.LocalAddr().(*net.TCPAddr)
-	raddr, rOK := tcpConn.RemoteAddr().(*net.TCPAddr)
-	if !lOK || !rOK || !laddr.IP.IsLoopback() || !raddr.IP.IsLoopback() {
-		return fmt.Errorf("cannot confirm that a non-loopback TCP peer read the pulse control")
-	}
-
-	deadline := time.Now().Add(maxWait)
-	sleepDur := 500 * time.Microsecond
-	for time.Now().Before(deadline) {
-		drained, supported := loopbackControlDrained(laddr.Port, raddr.Port)
-		if !supported {
-			return fmt.Errorf("kernel TCP queue inspection is unavailable; pulse boundary cannot be synchronized")
-		}
-		if drained {
-			return nil
-		}
-		time.Sleep(sleepDur)
-		if sleepDur < 2*time.Millisecond {
-			sleepDur *= 2
-		}
-	}
-	return fmt.Errorf("server did not read the pulse control within %s", maxWait)
-}
-
-// loopbackControlDrained inspects /proc/net/tcp and /proc/net/tcp6 for the
-// loopback connection clientPort <-> serverPort. It returns (true, true) once
-// the client socket's tx_queue is 0 and the server socket has either closed or
-// drained its rx_queue to 0 (meaning the server's read() copied the control
-// line into userspace). It returns (false, false) when /proc/net/tcp is not
-// available on the host.
-func loopbackControlDrained(clientPort, serverPort int) (drained, supported bool) {
-	var sawTable, sawClient, sawServer bool
-	var clientTx, serverRx int64
-	serverEstablished := false
-
-	for _, table := range []string{"tcp", "tcp6"} {
-		f, err := os.Open(filepath.Join("/proc/net", table)) // #nosec G304 -- fixed procfs paths
-		if err != nil {
-			continue
-		}
-		sawTable = true
-		sc := bufio.NewScanner(f)
-		lineNo := 0
-		for sc.Scan() {
-			lineNo++
-			if lineNo == 1 {
-				continue
-			}
-			fields := strings.Fields(sc.Text())
-			if len(fields) < 5 {
-				continue
-			}
-			lip, lport, lok := parseProcAddr(fields[1])
-			rip, rport, rok := parseProcAddr(fields[2])
-			if !lok || !rok || !isLoopbackProcIP(lip) || !isLoopbackProcIP(rip) {
-				continue
-			}
-			tx, rx, qok := parseProcQueues(fields[4])
-			if !qok {
-				continue
-			}
-			if lport == clientPort && rport == serverPort {
-				sawClient = true
-				clientTx = tx
-			} else if lport == serverPort && rport == clientPort {
-				sawServer = true
-				serverEstablished = fields[3] == "01"
-				serverRx = rx
-			}
-		}
-		_ = f.Close()
-	}
-	if !sawTable {
-		return false, false
-	}
-	if !sawClient {
-		// Connection already torn down.
-		return true, true
-	}
-	if clientTx > 0 {
-		return false, true
-	}
-	if !sawServer || !serverEstablished {
-		return true, true
-	}
-	return serverRx == 0, true
-}
-
-func parseProcAddr(s string) (hexIP string, port int, ok bool) {
-	ipPart, portPart, found := strings.Cut(s, ":")
-	if !found {
-		return "", 0, false
-	}
-	p, err := strconv.ParseInt(portPart, 16, 32)
-	if err != nil {
-		return "", 0, false
-	}
-	return ipPart, int(p), true
-}
-
-func isLoopbackProcIP(hexIP string) bool {
-	switch strings.ToUpper(hexIP) {
-	case "0100007F", // 127.0.0.1 (little-endian IPv4)
-		"7F000001",                         // 127.0.0.1 (big-endian IPv4)
-		"0000000000000000FFFF00000100007F", // ::ffff:127.0.0.1 (little-endian words)
-		"00000000000000000000FFFF7F000001", // ::ffff:127.0.0.1 (big-endian)
-		"00000000000000000000000001000000", // ::1 (little-endian words)
-		"00000000000000000000000000000001": // ::1 (big-endian)
-		return true
-	}
-	// Any 127.0.0.0/8 little-endian ends in "7F".
-	return len(hexIP) == 8 && strings.HasSuffix(strings.ToUpper(hexIP), "7F")
-}
-
-func parseProcQueues(s string) (tx, rx int64, ok bool) {
-	txHex, rxHex, found := strings.Cut(s, ":")
-	if !found {
-		return 0, 0, false
-	}
-	var err error
-	tx, err = strconv.ParseInt(txHex, 16, 64)
-	if err != nil {
-		return 0, 0, false
-	}
-	rx, err = strconv.ParseInt(rxHex, 16, 64)
-	if err != nil {
-		return 0, 0, false
-	}
-	return tx, rx, true
 }
 
 // SetFirstByteWait separates response latency after Send from trailing silence.

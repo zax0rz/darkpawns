@@ -12,8 +12,9 @@ import (
 // startFakePulseServer simulates a DP_CLOCK engine over loopback TCP handling
 // an initial "look" (establishing a playing "> " prompt) followed by
 // "~dpclock pulse N" and the empty-line "<ENTER>" barrier. pulseDelay controls
-// how long pumping N pulses takes before pulseText + asyncPrompt are written;
-// if deferUntilBarrier is true, pulseText is held back until "<ENTER>" is read.
+// how long pumping N pulses takes before pulseText, asyncPrompt, and the
+// pulse-boundary marker are written; if deferUntilBarrier is true, pulseText is
+// held back until "<ENTER>" is read.
 func startFakePulseServer(t *testing.T, pulseDelay time.Duration, pulseText string, emitAsyncPrompt bool, deferUntilBarrier bool) *TCPConn {
 	return startFakePulseServerWithState(t, pulseDelay, pulseText, emitAsyncPrompt, deferUntilBarrier, "DP_CLOCK_STATE=NOT_CON_MENU")
 }
@@ -55,17 +56,14 @@ func startFakePulseServerWithState(t *testing.T, pulseDelay time.Duration, pulse
 			_, _ = server.Write([]byte(out))
 		}
 
-		// The pulse driver asks for the state only after the pulse control is
-		// known to have left the TCP receive queue. The ack is appended after
-		// any pulse output, so it marks a stable descriptor boundary.
-		if _, readErr := r.ReadString('\n'); readErr != nil { // "~dpclock state"
-			return
-		}
 		_, _ = server.Write([]byte("\r\n" + state + "\r\nDP_CLOCK_STATE_ACK\r\n"))
 
 		// Step 2: "<ENTER>" ("") barrier
-		if _, readErr := r.ReadString('\n'); readErr != nil {
-			return
+		if state != "DP_CLOCK_STATE=CON_MENU" {
+			barrier, readErr := r.ReadString('\n')
+			if readErr != nil || strings.TrimSpace(barrier) != "" {
+				return
+			}
 		}
 		if deferUntilBarrier && pulseText != "" {
 			out := "\r\n" + pulseText
@@ -334,8 +332,8 @@ func TestRunPulseWithBarrierKeepsBlankAfterPlayingPrompt(t *testing.T) {
 		_, _ = server.Read(initBuf)
 		_, _ = server.Write([]byte("Room\r\n\r\n20H 100M 85V > "))
 
-		// Simulate a delayed engine read before the state query. The pulse
-		// control must be read before a state query is sent.
+		// Simulate a delayed engine read. The marker must arrive with the
+		// completed pulse control, without a second state-query input line.
 		time.Sleep(180 * time.Millisecond)
 		buf := make([]byte, 256)
 		n, readErr := server.Read(buf)
@@ -343,17 +341,10 @@ func TestRunPulseWithBarrierKeepsBlankAfterPlayingPrompt(t *testing.T) {
 			return
 		}
 		firstReadCh <- string(buf[:n])
-		_, _ = server.Write([]byte("\r\n20H 100M 85V > "))
-		state, readErr := bufio.NewReader(server).ReadString('\n')
-		if readErr != nil || strings.TrimSpace(state) != "~dpclock state" {
-			barrierReadCh <- false
-			return
-		}
-		_, _ = server.Write([]byte("\r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
-		_ = server.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
-		_, readErr = server.Read(buf)
-		barrierReadCh <- readErr == nil
-		if readErr == nil {
+		_, _ = server.Write([]byte("\r\n20H 100M 85V > \r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		barrier, readErr := bufio.NewReader(server).ReadString('\n')
+		barrierReadCh <- readErr == nil && strings.TrimSpace(barrier) == ""
+		if readErr == nil && strings.TrimSpace(barrier) == "" {
 			_, _ = server.Write([]byte("20H 100M 85V > "))
 		}
 	}()
@@ -405,15 +396,9 @@ func TestRunPulseWithBarrierDeathMenuPromptCompletesImmediately(t *testing.T) {
 		r := bufio.NewReader(server)
 		_, _ = r.ReadString('\n')          // "~dpclock pulse 20"
 		time.Sleep(400 * time.Millisecond) // longer than the removed 250 ms preflight
-		_, _ = server.Write([]byte("\r\nYou are dead!  Sorry...\r\n\r\nWelcome to Dark Pawns!\r\n   Make your choice: "))
-		state, readErr := r.ReadString('\n')
-		if readErr != nil || strings.TrimSpace(state) != "~dpclock state" {
-			barrierReadCh <- true
-			return
-		}
-		_, _ = server.Write([]byte("\r\nDP_CLOCK_STATE=CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		_, _ = server.Write([]byte("\r\nYou are dead!  Sorry...\r\n\r\nWelcome to Dark Pawns!\r\n   Make your choice: \r\nDP_CLOCK_STATE=CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
 		_ = server.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
-		_, readErr = r.ReadString('\n')
+		_, readErr := r.ReadString('\n')
 		barrierReadCh <- readErr == nil
 	}()
 

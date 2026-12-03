@@ -355,9 +355,6 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	if s.HandleClockControl(line) {
 		return true
 	}
-	if s.HandleClockStateControl(line) {
-		return true
-	}
 
 	// DP-928: any inbound traffic proves the connection is alive, so the
 	// linkdead reaper sees it.

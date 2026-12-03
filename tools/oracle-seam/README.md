@@ -18,12 +18,12 @@ The seam adds four environment-gated behaviors:
   history or the input queue, alter wait-state, expand aliases, or pass through
   `command_interpreter`. Only the heartbeats it queues may draw or mutate game
   state.
-- `~dpclock state` returns an internal `CON_MENU`/not-menu marker only when
-  `DP_CLOCK` is enabled. The differential driver sends it after confirming the
-  prior pulse control was read; the same-descriptor query is handled after the
-  pulse batch, so the result marks the pulse boundary. The harness strips the
-  marker before transcript comparison. The incremental change for an existing
-  `dp-oracle-seam` checkout is `dp-pulse-state.patch`.
+- After a `~dpclock pulse <n>` batch, the seam appends an internal
+  `CON_MENU`/not-menu marker and acknowledgement from the pulse's descriptor.
+  This marks the pulse boundary without adding another input line or guessing
+  from output timing. The harness strips the marker before transcript
+  comparison. The incremental change for an existing `dp-oracle-seam` checkout
+  is `dp-pulse-state.patch`.
 - `DP_SEAM_SELFTEST=1` runs the seam's own contract checks before boot and then
   exits, printing `dp-seam-selftest: …` lines for the queue, the drain, the
   queue ceiling, normal-mode refusal, and invalid-control refusal. The Go suite

@@ -13,8 +13,9 @@ import (
 const maxControlPumpPulses = 100_000
 
 // HandleClockControl consumes the DP_CLOCK harness control line
-// "~dpclock pulse N" and advances the frozen heartbeat N pulses. It reports
-// whether the line was the control (and so must not reach the command
+// "~dpclock pulse N" and advances the frozen heartbeat N pulses. After the
+// batch, it emits a descriptor-state marker as the pulse-boundary ack. It
+// reports whether the line was the control (and so must not reach the command
 // interpreter). Outside DP_CLOCK it never matches. Telnet and WebSocket
 // sessions share it, so a scenario can drive the clock over either transport.
 func (s *Session) HandleClockControl(line string) bool {
@@ -27,16 +28,7 @@ func (s *Session) HandleClockControl(line string) bool {
 	// carries process_output's interruption CRLF (comm.c:607, 1620-1643).
 	if err := s.manager.PumpPulsesFrom(s, n); err != nil {
 		slog.Error("DP_CLOCK pulse pump failed", "pulses", n, "error", err)
-	}
-	return true
-}
-
-// HandleClockStateControl answers the oracle harness's post-pulse state query.
-// The query is handled on the same descriptor after any preceding pulse pump,
-// so it reports the stable menu state without inferring it from read timing.
-func (s *Session) HandleClockStateControl(line string) bool {
-	if !clockControlState(line) {
-		return false
+		return true
 	}
 	state := dpclock.PulseStateOther
 	if s.menuActive {
@@ -46,13 +38,9 @@ func (s *Session) HandleClockStateControl(line string) bool {
 	return true
 }
 
-func clockControlState(line string) bool {
-	return dpclock.Frozen() && strings.TrimSpace(line) == dpclock.PulseStateControl
-}
-
 func clockControlLine(line string) bool {
 	_, pulse := clockControlPulses(line)
-	return pulse || clockControlState(line)
+	return pulse
 }
 
 // clockControlPulses reports whether line is a valid "~dpclock pulse N"
@@ -90,5 +78,5 @@ func (s *Session) isClockControlMessage(data json.RawMessage) bool {
 			line += " " + strings.Join(cmd.Args, " ")
 		}
 	}
-	return s.HandleClockControl(line) || s.HandleClockStateControl(line)
+	return s.HandleClockControl(line)
 }
