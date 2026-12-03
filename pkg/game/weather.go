@@ -82,7 +82,8 @@ const beginningOfTime = 650336715
 // It is a seam so tests and deterministic runs can inject a fixed time
 // instead of wall time. ConfigureNowFromEnv overrides it from DP_FIXED_TIME;
 // otherwise production uses time.Now().Unix(), matching C's reset_time()
-// calling time(0).
+// calling time(0). Age checks and new character birth timestamps use the same
+// seam so DP_FIXED_TIME freezes a new character's birthday consistently.
 //
 // Note: DP_FIXED_TIME is intentionally separate from DP_CLOCK. DP_CLOCK's
 // presence freezes real-time game pulses (internal/dpclock.Frozen) for the

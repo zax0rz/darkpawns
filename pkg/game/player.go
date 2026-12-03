@@ -346,8 +346,8 @@ func NewPlayer(id int, name string, roomVNum int) *Player {
 		ConnectedAt:      now,
 		playAccountingAt: RealNow(),
 		LastActive:       now,
-		Birth:            now.Unix(), // character creation timestamp
-		fightingBody:     nil,        // Not fighting anyone
+		Birth:            nowFunc(), // character creation timestamp (DP_FIXED_TIME when pinned)
+		fightingBody:     nil,       // Not fighting anyone
 		AFK:              false,
 		AFKMessage:       "",
 		AutoGold:         false, // Autogold off by default

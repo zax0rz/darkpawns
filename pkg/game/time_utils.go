@@ -71,12 +71,13 @@ func MudTimePassed(t2, t1 time.Time) TimeInfoData {
 // The birth year is offset by +17 (all players start at age 17).
 // Ported from age() in src/utils.c.
 //
-// In C: player_age = mud_time_passed(time(0), ch->player.time.birth);
+// In C: player_age = mud_time_passed(dp_fixed_now(), ch->player.time.birth)
+// under the oracle's DP_FIXED_TIME seam, and time(0) in production.
 //
 //	player_age.year += 17;
 func Age(birthUnix int64) TimeInfoData {
 	birth := time.Unix(birthUnix, 0)
-	now := time.Now()
+	now := time.Unix(nowFunc(), 0)
 
 	age := MudTimePassed(now, birth)
 	age.Year += 17
