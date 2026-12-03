@@ -553,6 +553,111 @@ func TestMagAffectsMobInnateGateUnsetSlot(t *testing.T) {
 	}
 }
 
+// TestMagAffectsMobInfravisionGate pins C magic.c:1033-1040,1387-1419:
+// infravision must not mutate the victim before the NPC innate-affect gate.
+// Pre-fix, case SpellInfravision called joinAffect before npcInnatelyAffected,
+// so an innately infravisioned mob gained a spell record anyway and a mob
+// without HasSpellAffect failed its very first cast with NOEFFECT.
+func TestMagAffectsMobInfravisionGate(t *testing.T) {
+	t.Run("innate infravision refuses without mutating affects", func(t *testing.T) {
+		caster := newAffectMale("Castero", 8162)
+		mob := newAffectMale("Inframob", 8162)
+		mob.npc = true
+		mob.affectedBits = 1 << cAffInfravision
+		magAffectsApply(20, caster, mob, SpellInfravision, false, 0, nil)
+		if !reflect.DeepEqual(caster.messages, []string{"Nothing seems to happen.\r\n"}) {
+			t.Errorf("innate-infravision mob caster = %q, want NOEFFECT", caster.messages)
+		}
+		if len(mob.affects) != 0 {
+			t.Errorf("innate-infravision mob should gain no affects; got %d", len(mob.affects))
+		}
+	})
+
+	t.Run("two-slot spells bless and invulnerability do not trip on innate AFF_BLIND", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			spell int
+		}{
+			{"bless", SpellBless},
+			{"invulnerability", SpellInvulnerability},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				caster := newAffectMale("Castero", 8162)
+				mob := newAffectMale("Blindob", 8162)
+				mob.npc = true
+				mob.affectedBits = 1 << cAffBlind
+				magAffectsApply(20, caster, mob, tc.spell, false, 0, nil)
+				for _, msg := range caster.messages {
+					if strings.Contains(msg, "Nothing seems to happen") {
+						t.Errorf("%s on innate-blind mob must not NOEFFECT; caster = %q", tc.name, caster.messages)
+					}
+				}
+				if len(mob.affects) != 2 {
+					t.Errorf("%s on innate-blind mob should apply 2 affects; got %d", tc.name, len(mob.affects))
+				}
+			})
+		}
+	})
+}
+
+// TestAffectGateFlags_MatchesCMagicC pins every spell case in affectGateFlags
+// against src/magic.c:888-1379 and src/structs.h:310-348.
+func TestAffectGateFlags_MatchesCMagicC(t *testing.T) {
+	cases := []struct {
+		spell    int
+		accumDur bool
+		accumAff bool
+		bit0     int
+		bit1     int
+	}{
+		{SpellChillTouch, true, false, affNothingBit, 0},
+		{SpellArmor, false, false, affNothingBit, 0},
+		{SpellBless, true, false, affNothingBit, affNothingBit},
+		{SpellBlindness, false, false, cAffBlind, cAffBlind},
+		{SpellSmokescreen, false, false, cAffBlind, cAffBlind},
+		{SpellCurse, true, true, cAffCurse, cAffCurse},
+		{SpellKnowAlign, false, false, cAffDetectAlign, 0},
+		{SpellDetectAlign, false, false, cAffDetectAlign, 0},
+		{SpellDetectInvis, true, false, cAffDetectInvis, 0},
+		{SpellDetectMagic, true, false, cAffDetectMagic, 0},
+		{SpellInfravision, true, false, cAffInfravision, 0},
+		{SpellHaste, false, false, cAffHaste, 0},
+		{SpellSlow, false, false, cAffHaste, 0},
+		{SpellDreamTravel, false, false, cAffDream, 0},
+		{SpellWaterBreathe, true, false, cAffWaterBreathe, 0},
+		{SpellTransparency, false, false, cAffInvisible, 0},
+		{SpellInvisible, false, false, cAffInvisible, 0},
+		{SpellPoison, false, false, cAffPoison, cAffPoison},
+		{SpellFlameStrike, false, false, cAffFlaming, 0},
+		{SpellFly, true, false, cAffFly, 0},
+		{SpellLevitate, true, false, cAffFly, 0},
+		{SpellProtFromEvil, false, false, cAffProtectEvil, 0},
+		{SpellProtFromGood, false, false, cAffProtectGood, 0},
+		{SpellSanctuary, true, false, cAffSanctuary, 0},
+		{SpellSleep, false, false, cAffSleep, 0},
+		{SpellAdrenaline, true, false, affNothingBit, 0},
+		{SpellStrength, false, true, affNothingBit, 0},
+		{SpellSenseLife, true, false, cAffSenseLife, 0},
+		{SpellWaterwalk, true, false, cAffWaterwalk, 0},
+		{SpellChangeDensity, true, false, cAffWaterwalk, 0},
+		{SpellChameleon, false, false, cAffHide, 0},
+		{SpellMetalskin, true, false, cAffMetalskin, 0},
+		{SpellInvulnerability, true, false, cAffInvuln, cAffInvuln},
+		{SpellPsyshield, true, false, affNothingBit, 0},
+		{SpellGreatPercept, false, false, cAffSenseLife, cAffDetectInvis},
+		{SpellLessPercept, false, false, cAffInfravision, cAffDetectAlign},
+		{SpellIntellect, false, true, affNothingBit, 0},
+		{SpellMindBar, false, false, affNothingBit, 0},
+	}
+	for _, tc := range cases {
+		gotDur, gotAff, gotBit0, gotBit1 := affectGateFlags(tc.spell)
+		if gotDur != tc.accumDur || gotAff != tc.accumAff || gotBit0 != tc.bit0 || gotBit1 != tc.bit1 {
+			t.Errorf("affectGateFlags(%d) = (%v, %v, %d, %d), want (%v, %v, %d, %d)",
+				tc.spell, gotDur, gotAff, gotBit0, gotBit1, tc.accumDur, tc.accumAff, tc.bit0, tc.bit1)
+		}
+	}
+}
+
 // reagentVNumSpellsChar exposes C's reagent lookup as exact prototype IDs for
 // focused mag_affects output proofs.
 type reagentVNumSpellsChar struct {

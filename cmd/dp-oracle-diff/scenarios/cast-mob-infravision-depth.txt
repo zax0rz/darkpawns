@@ -1,0 +1,48 @@
+# depth-case: objmagic.mob-infravision-gate
+# Reduced from v1.0 gate divergence v1r-s00099-rakshasa-mage-random (seed 100,
+# step 169): `cast 'infravision' guildmaster` on Shadow the thief guildmaster
+# (mob #21217, innate AFF mask 131112 = AFF_DODGE|AFF_SENSE_LIFE|AFF_DETECT_INVIS,
+# no AFF_INFRAVISION). C's mag_affects (src/magic.c:1033-1040,1387-1419) applies
+# AFF_INFRAVISION and emits caster + room lines. Pre-fix Go called joinAffect
+# inside case SpellInfravision BEFORE the pre-apply NPC gate (affect_spells.go:347)
+# and MobInstance lacked HasSpellAffect, so npcInnatelyAffected saw the just-set
+# AFF_INFRAVISION bit without a spell record and refused with NOEFFECT.
+
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 21217 1 8105 80
+
+[setup:oracle]
+Infragod
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Infragod
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8105
+
+[probe]
+cast 'infravision' guildmaster
