@@ -484,3 +484,55 @@ func TestStandalonePulseAndPumpPulsesStripBoundaryMarker(t *testing.T) {
 		t.Fatal("TCPConn lost atCommandPrompt after stripping trailing pulse marker")
 	}
 }
+
+// TestRunPulseWithBarrierRecognizesPromptBeforeTrailingInfobar verifies that
+// when InfoBarUpdate emits a VT100 DEC save/restore cursor block immediately
+// after the barrier's "> " prompt (e.g. infobar-pulse-empty-player-depth),
+// RunPulseWithBarrier recognizes the prompt immediately instead of stalling
+// until PulseDrainTimeout.
+func TestRunPulseWithBarrierRecognizesPromptBeforeTrailingInfobar(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() {
+		server, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer func() { _ = server.Close() }()
+		r := bufio.NewReader(server)
+		_, _ = r.ReadString('\n') // "~dpclock pulse 630"
+		_, _ = server.Write([]byte("\r\nDP_CLOCK_STATE=NOT_CON_MENU\r\nDP_CLOCK_STATE_ACK\r\n"))
+		_, _ = r.ReadString('\n') // "" barrier
+		_, _ = server.Write([]byte("500H 100M 82V > \r\n\r\n\x1b7\x1b[24;1HHP:500/500 MN:100/100 MV:82/82\x1b8\r\n"))
+		_, _ = r.ReadString('\n') // keep open until client closes
+	}()
+
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	conn := NewTCPConn(client)
+	conn.SetFirstByteWait(time.Second)
+
+	start := time.Now()
+	blk, _, err := RunPulseWithBarrier(conn, 630, 25*time.Millisecond, false)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("RunPulseWithBarrier: %v", err)
+	}
+	if elapsed >= 2*time.Second {
+		t.Fatalf("barrier with trailing infobar stalled for %v; want < 2s", elapsed)
+	}
+	if !strings.Contains(blk.Output, "\x1b7") || !strings.Contains(blk.Output, "\x1b8") {
+		t.Fatalf("barrier output dropped infobar bytes: %q", blk.Output)
+	}
+	if !connAtCommandPrompt(conn) {
+		t.Fatal("TCPConn lost atCommandPrompt after trailing infobar repaint")
+	}
+}
