@@ -179,8 +179,11 @@ recorded for a possible later edition, and **none is corrected in v1.0.0**.
   window's 19 divergences came from the comparison, not the game: a
   synthetic blank line the replay sends after a pulse landed in Go's death
   menu (s64, s139, s202, s239), and the birthday line in `score` followed each
-  engine's own wall clock (s206). Fixing them needs test-only changes on
-  both engines, including the reference build (§2).
+  engine's own wall clock (s206). Fixing them took test-only changes on
+  both engines, including the reference build (§2; #3244, #3249). The
+  harness fault also hid a game bug behind it: once s202's blank lines
+  matched, its last step showed Go's menu idle timer resetting where C's
+  does not (#3250).
 - **Unit proofs stand in where the oracle can't reach:** mid-combat states,
   long-shot rolls, and the wall clock. They are counted separately (§5.2).
 - **One project, one human, tasks not randomized.** The study's limits are
@@ -222,9 +225,10 @@ draw divergence in the release census always blocks.
   | s99 | game: infravision applied before the NPC gate (`src/magic.c:1387-1394`) | #3246 |
   | s97, s112, s118, s130, s142, s207 | game: pass on `1e6d96d11` after the fixes above | `2026-12-02/v1r-*` |
   | s262 (draw mismatch) | game: passes on `a4ad2d8e4`, draw parity 0, after the fixes above | `2026-12-03/v1r-seed263-main-a4ad` |
-  | s64, s139, s202, s239 | harness: the death-menu blank (§6); s239 fails on `a4ad2d8e4` with Go's "That's not a menu choice!" after `kill old` and a pulse | `TODO(release-day)` (#3244); `2026-12-03/v1r-seed240-main-a4ad` |
-  | s206 | harness: the birthday wall clock (§6) | `TODO(release-day)` (#3249) |
-  | s95 | probably the s83 class; its replay hit the birthday line first | `TODO(release-day)`: replay on seed 96 after #3249 |
+  | s64, s139, s202, s239 | harness: the death-menu blank (§6); s239 fails on `a4ad2d8e4` with Go's "That's not a menu choice!" after `kill old` and a pulse. With the fix, s139 passes on seed 140 and s202's blanks match | #3244; `2026-12-03/neon-3244-s139-seed140`, `2026-12-03/neon-3244-s202-seed203` |
+  | s202 (last step) | game: Go reset the menu idle timer on every menu redraw, so a dead player typing bad choices was never timed out; C resets `d->idle_tics` only at connect and at the password prompt (`src/comm.c:1588,2170-2186`, `src/interpreter.c:1795`) | #3250; `2026-12-03/neon-s202-menu-idle-s202-seed203` |
+  | s206 | harness: the birthday wall clock (§6) | #3249; `2026-12-03/neon-3249-s206-seed207` |
+  | s95 | game: passes on `52100433b`, draw parity 0, after the fixes above | `2026-12-03/v1r-seed96-main-5210` |
   | s222 | did not reproduce on `893c161df`: two clean runs of three, the third a prompt captured in the neighbouring block | `2026-12-02/v1r-seed223-main893` |
 
   Reviewing those fixes for their class (R5c) found three more, each proven
