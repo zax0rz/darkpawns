@@ -1291,6 +1291,51 @@ func (s *Session) tryExecuteNow(cmd string, args []string, rawArgText ...string)
 	return false
 }
 
+// queueNonPlayingLine applies C's src/comm.c:597 wait/queue gate to
+// non-playing descriptor states (CON_MENU, char creation with a loaded
+// character, pager, and string/OLC editors). When the descriptor's character
+// (or switched body) still has wait > 0 or queued input, the raw line is held
+// on s.inputQueue and drained one line per pulse in DrainInputQueues instead
+// of running immediately. Enforces maxQueuedInput (DP-1400).
+func (s *Session) queueNonPlayingLine(rawLine string) bool {
+	managerLocked := s.manager != nil
+	if managerLocked {
+		s.manager.mu.RLock()
+	}
+	body := s.commandBodyLocked()
+	s.inputMu.Lock()
+	if s.inputOverflow {
+		s.inputMu.Unlock()
+		if managerLocked {
+			s.manager.mu.RUnlock()
+		}
+		return true
+	}
+	waitState := 0
+	if waiter, ok := body.(interface{ GetWaitState() int }); ok {
+		waitState = waiter.GetWaitState()
+	}
+	if waitState > 0 || len(s.inputQueue) > 0 {
+		accepted := s.reserveQueuedInputLocked(1)
+		if accepted {
+			s.inputQueue = append(s.inputQueue, queuedInput{rawArgs: rawLine, held: true})
+		}
+		s.inputMu.Unlock()
+		if managerLocked {
+			s.manager.mu.RUnlock()
+		}
+		if !accepted {
+			s.Close()
+		}
+		return true
+	}
+	s.inputMu.Unlock()
+	if managerLocked {
+		s.manager.mu.RUnlock()
+	}
+	return false
+}
+
 // holdEntryLine queues a line for a session still at the password prompt, as
 // C leaves it on d->input while the loaded character's wait holds
 // (src/interpreter.c:1766; the gate is comm.c:597). Only a session without a
@@ -1529,8 +1574,8 @@ func (m *Manager) drainInputPass(decrement bool) bool {
 		// Fact 3: one command drains per pass (if, not while).
 		if waiter.GetWaitState() <= 0 {
 			if input, ok := s.dequeueInput(); ok {
-				// Lines held at the password prompt can still be behind the
-				// password once the session is playing; held keeps their routing.
+				// Lines held at the password prompt or in non-playing states
+				// keep held=true so their raw line routes to the active handler.
 				jobs = append(jobs, drainJob{s: s, cmd: input.cmd, args: input.args, rawArgs: input.rawArgs, aliased: input.aliased, held: input.held})
 			}
 		}
@@ -1558,16 +1603,6 @@ func (m *Manager) drainInputPass(decrement bool) bool {
 	m.mu.RUnlock()
 
 	for _, job := range jobs {
-		if job.held {
-			if job.s.routeHeldEntryLine(job.rawArgs) || job.s.player == nil {
-				// Still with the nanny or the menu, or the session left the
-				// password prompt without entering the game.
-				continue
-			}
-			// The password put the session in the game, so the line goes to the
-			// command interpreter (src/comm.c:628), tokenized as on arrival.
-			job.cmd, job.args = SplitCommandInput(strings.TrimSpace(job.rawArgs))
-		}
 		// Taking the queued line clears has_prompt (comm.c:613); a line from
 		// an alias expansion sets it again (comm.c:621-623).
 		if job.aliased {
@@ -1578,14 +1613,51 @@ func (m *Manager) drainInputPass(decrement bool) bool {
 		// comm.c:600-601: the dequeue from d->input is the idle-reset point,
 		// so a command deferred here resets and void-returns at execution,
 		// same as the immediate path through handleCommand.
-		job.s.resetIdleOnCommand()
-		// A drained line is a line pulled from d->input, so it is routed
-		// through an active descriptor editor before the command interpreter
-		// exactly like a transport line (comm.c:614-627); the alias-expanded
-		// commands C leaves on that queue reach string_add this way (DP-1516
-		// item 9).
-		if job.s.routeDescriptorLine(job.cmd, job.args, job.rawArgs) {
-			continue
+		if job.s.player != nil {
+			job.s.resetIdleOnCommand()
+		}
+		if job.held {
+			// Mirror src/comm.c:614-628 dispatch order: descriptor editors
+			// (d->str / OLC), pager (d->showstr_count), nanny (menu / char
+			// creation), then command_interpreter.
+			if job.s.routeDescriptorLine("", nil, job.rawArgs) {
+				if !job.s.SendClosed() {
+					job.s.SendPrompt()
+				}
+				continue
+			}
+			if job.s.IsPaging() {
+				job.s.navigatePager(job.rawArgs)
+				if !job.s.SendClosed() {
+					job.s.SendPrompt()
+				}
+				continue
+			}
+			if job.s.routeHeldEntryLine(job.rawArgs) || job.s.player == nil {
+				// Still with the nanny or the menu, or the session left the
+				// password prompt without entering the game.
+				continue
+			}
+			// The password or menu choice put the session in the game, so the
+			// line goes to the command interpreter (src/comm.c:628).
+			job.cmd, job.args = SplitCommandInput(strings.TrimSpace(job.rawArgs))
+		} else {
+			// A command queued while playing may drain after the session
+			// entered a descriptor editor, pager, or post-death CON_MENU
+			// (src/comm.c:614-627).
+			if job.s.routeDescriptorLine(job.cmd, job.args, job.rawArgs) {
+				continue
+			}
+			if job.s.IsPaging() {
+				job.s.navigatePager(commandInputLine(job.cmd, job.args))
+				if !job.s.SendClosed() {
+					job.s.SendPrompt()
+				}
+				continue
+			}
+			if job.s.routeHeldEntryLine(commandInputLine(job.cmd, job.args)) {
+				continue
+			}
 		}
 		if err := executeCommandRaw(job.s, job.cmd, job.args, !job.aliased, job.rawArgs); err != nil {
 			slog.Error("drained command failed",

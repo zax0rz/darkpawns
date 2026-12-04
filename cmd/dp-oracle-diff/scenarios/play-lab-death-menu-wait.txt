@@ -1,0 +1,44 @@
+# depth-case: entry.death-menu-wait-drain
+# Shrunk from v1w-s00064b-delay-probe (seed 65): Plaacm attacks the blind monk
+# (`kill old`, setting WAIT_STATE(ch, PULSE_VIOLENCE + 2) at src/act.offensive.c:127),
+# dies during `~dpclock pulse 20`, and lands on CON_MENU with remaining wait > 0.
+# C's src/comm.c:597 holds `commands` on d->input until pumped pulses decrement
+# d->character->wait to <= 0, so the menu reply ("That's not a menu choice!")
+# arrives during `~dpclock pulse 4`, not immediately at `commands`.
+
+[setup:oracle]
+Plaacm
+Y
+oraclepass
+oraclepass
+Y
+F
+R
+C
+O
+Y
+<ENTER>
+1
+
+[setup:port]
+Plaacm
+Y
+oraclepass
+oraclepass
+Y
+F
+R
+C
+O
+Y
+<ENTER>
+1
+
+[probe]
+~dpclock pulse 630
+<ENTER>
+kill old
+~dpclock pulse 20
+commands
+~dpclock pulse 1
+~dpclock pulse 4
