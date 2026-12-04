@@ -21,6 +21,8 @@ Nothing here blocks v1.0. Order within a section is rough priority.
 - **C vs Go benchmark.** Is the Go server better, or just more modern? Measure CPU per pulse, pulse jitter, headroom and memory on a spare machine. Use an `-O2` timing build of C, never the reference oracle binary. (Re-flagged 2026-12-02.)
 - **Install polish.** Go from "it probably works" to "it works and we can prove it": proof per OS and architecture, a feedback line in installers and first-run output, a "didn't work?" note on the install page. (Zach, 2026-11-27.)
 - **Agent-text diet.** Agent-facing prose costs context and can hurt results. Turn mechanical rules into checks (a `make gates` target that runs each gate and reports each status, a `git stash` guard, a merge script that pins the reviewed head and refuses pending checks). Then propose a shorter AGENTS.md to Zach, archive finished briefs out of `docs/briefs/`, and consolidate agent memory. Keep each "Taught" incident as one line beside the check that now enforces it.
+- **Guest scope.** Guest login is an approved divergence (DP-1379, C has none). Map what guests can and can't do (some channels blocked, newbie open), decide a policy, then make code and tests match. Start from `pkg/session/session_login.go`.
+- **Per-diff catching scenarios.** Adapt Meta's just-in-time catching tests: for each merged game diff, a one-shot agent writes scenarios aimed at the changed branches, and the census grades them. The C oracle removes JiT's false-positive problem; generated greens still need the probe-setup gate. Metric: catches per diff and per token.
 - **Codex plugin pilot.** Let Claude start short Codex jobs directly; long runs stay in the Codex app.
 
 ## Bigger tracks
