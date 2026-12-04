@@ -40,7 +40,7 @@ const (
 	// Must match cmd/dp-oracle-diff/reference-oracle.sha256; pinned by
 	// TestReferenceOracleSHA256MatchesFile so promoting a new reference binary
 	// without updating the tracer fails CI.
-	referenceOracleSHA256 = "bd6c548c6fbc41d35eede384e4ce2c5a858ff2ce0f568a379d7fb366a9051b07"
+	referenceOracleSHA256 = "0baea541d3c9728733313c28988ba2659d111216982d0960dfc592792cfd3af6"
 	targetSidecarName     = "c-draw-target.txt"
 )
 
