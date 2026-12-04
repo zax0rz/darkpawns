@@ -366,6 +366,12 @@ func (s *Session) dispatchClientMessage(msg ClientMessage, alreadyFramed bool) e
 				return err
 			}
 		}
+		if s.player != nil && (s.menuActive || s.charCreating) {
+			var input CharInputData
+			if err := json.Unmarshal(data, &input); err == nil && s.queueNonPlayingLine(input.Choice) {
+				return nil
+			}
+		}
 		if s.menuActive {
 			return s.handleMenuInput(data)
 		}
@@ -387,6 +393,12 @@ func (s *Session) dispatchClientMessage(msg ClientMessage, alreadyFramed bool) e
 			data, err = s.frameChoiceData(data)
 			if err != nil {
 				return err
+			}
+		}
+		if s.player != nil {
+			var input CharInputData
+			if err := json.Unmarshal(data, &input); err == nil && s.queueNonPlayingLine(input.Choice) {
+				return nil
 			}
 		}
 		return s.handlePagerInputMsg(data)

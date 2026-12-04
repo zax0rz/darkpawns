@@ -276,7 +276,9 @@ func (s *Session) handleCommand(data json.RawMessage) error {
 	// progress owns the complete next line before ordinary command routing
 	// (C's game loop checks d->str / nanny before command_interpreter;
 	// comm.c:614-627). Shared with the alias-expansion and drain paths so a
-	// line pulled from the input queue is routed identically.
+	// line pulled from the input queue is routed identically. Writing states
+	// stay ahead of the command queue cap so lagged editor/board pastes are
+	// not disconnected (DP-1400).
 	if s.routeDescriptorLine(cmd.Command, cmd.Args, cmd.RawLine) {
 		return nil
 	}

@@ -378,6 +378,17 @@ func (s *Session) TerminalLine(rawLine string) bool {
 		return !s.SendClosed()
 	}
 
+	// C's src/comm.c:597 gates non-playing descriptor states (CON_MENU,
+	// char creation with a loaded character, and the pager) behind
+	// --(d->character->wait) <= 0. Queue here before ClearPromptShown/SendPrompt
+	// so held lines emit neither output nor a premature prompt. Descriptor
+	// writing states stay ahead of the command queue cap per DP-1400.
+	if s.player != nil && (s.IsCharCreating() || s.IsMenuActive() || s.IsPaging()) {
+		if s.queueNonPlayingLine(rawLine) {
+			return !s.SendClosed()
+		}
+	}
+
 	// C reads one line per descriptor, then flushes every descriptor's output
 	// with its prompt in the same pass (comm.c:626-642). This line's own
 	// prompt is queued below; the others its command reached (a say, an
