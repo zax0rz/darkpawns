@@ -220,6 +220,8 @@ decide something, stop and report to Zach. Never invoke another agent, model or
 paid service yourself (`claude`, `ultrareview`, other CLIs or APIs) to obtain
 it. Taught 2026-10-26, when an agent read "Claude reviews" as a command to run.
 
+**Merging.** Never merge with `--admin` or around a failed, cancelled or pending required check. A cancelled macOS job means rerun it.
+
 ### Markdown-only changes go straight to main
 
 A commit that changes only standard Markdown documentation under `docs/` (research and field notes, plans, briefs, roadmap status), plus the `EVIDENCE_LEDGER.tsv` row that goes with a research note, may be pushed directly to `main` without a PR.
