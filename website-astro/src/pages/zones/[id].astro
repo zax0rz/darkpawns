@@ -10,11 +10,11 @@ export function getStaticPaths() {
 interface Props { zone: ZoneRecord }
 const { zone } = Astro.props;
 const jsonUrl = `/zones/${zone.id}.json`;
-const description = `${zone.name}: ${zone.roomCount} rooms, ${zone.mobs.length} mobs, ${zone.items.length} items in the Dark Pawns world files.`;
+const description = `${zone.title}: ${zone.roomCount} rooms, ${zone.mobs.length} mobs, ${zone.items.length} items in the Dark Pawns world files.`;
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Place',
-  name: zone.name,
+  name: zone.title,
   description,
   identifier: { '@type': 'PropertyValue', propertyID: 'Dark Pawns zone ID', value: String(zone.id) },
   isPartOf: { '@type': 'VideoGame', name: 'Dark Pawns', url: 'https://darkpawns.org/' },
@@ -27,27 +27,28 @@ const jsonLd = {
 };
 const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
 const trail = [
-  { label: 'Map', href: '/map/' },
-  { label: 'Zones', href: '/zones/' },
-  { label: String(zone.id), sdName: zone.name },
+  { label: 'The World', href: '/world/' },
+  { label: 'Zone Index', href: '/zones/' },
+  { label: zone.title },
 ];
-const zoneName = (id: number) => zoneById.get(id)?.name ?? `Zone ${id}`;
+const linked = (id: number) => zoneById.get(id);
 const roomChunks = zone.rooms;
 ---
 
-<Base title={`${zone.name} | Zone ${zone.id} | Dark Pawns`} {description} ogType="article">
+<Base title={`${zone.title} | Zone ${zone.id} | Dark Pawns`} {description} ogType="article">
   <Fragment slot="head">
-    <link rel="alternate" type="application/json" href={jsonUrl} title={`${zone.name} as JSON`} />
+    <link rel="alternate" type="application/json" href={jsonUrl} title={`${zone.title} as JSON`} />
     <script type="application/ld+json" set:html={safeJsonLd}></script>
   </Fragment>
 
   <article class="record-page container">
     <Breadcrumb trail={trail} />
     <header class="record-header">
-      <h1>{zone.name}</h1>
+      <h1>{zone.title}</h1>
       <p class="record-lede">
+        {zone.levelLabel}{zone.builder && <> · built by {zone.builder}</>} · Zone {zone.id}.<br />
         {zone.roomCount} rooms / {zone.mobs.length} mobs / {zone.items.length} items.{' '}
-        <a href={`/map/?zone=${zone.id}`}>Open this zone on the interactive map</a>{' '}
+        <a href={`/map/?zone=${zone.id}`}>Open this zone on the world map</a>{' '}
         (<a href={jsonUrl}>JSON record</a>)
       </p>
     </header>
@@ -58,7 +59,7 @@ const roomChunks = zone.rooms;
           {zone.connectedZoneIds.length ? (
             <ul class="record-list">
               {zone.connectedZoneIds.map((id) => (
-                <li><a href={`/zones/${id}/`}>{zoneName(id)}</a><small>Zone {id}</small></li>
+                <li><a href={`/zones/${id}/`}>{linked(id)?.title ?? `Zone ${id}`}</a><small>{linked(id)?.levelLabel ?? 'Unrated'} · Zone {id}</small></li>
               ))}
             </ul>
           ) : <p class="record-empty">No walkable connections recorded.</p>}

@@ -57,7 +57,7 @@ for (const zone of world.zones as WorldZone[]) {
       description: room.desc,
       sector: room.sector,
       zoneId: zone.id,
-      zoneName: zoneById.get(zone.id)?.name ?? `Zone ${zone.id}`,
+      zoneName: zoneById.get(zone.id)?.title ?? `Zone ${zone.id}`,
       exits: room.exits.map((exit) => ({ direction: directionName(exit.d), target: exit.t })),
       mobs: inhabitants.map(({ vnum, name, level }) => ({ vnum, name, level })),
       items: itemsByRoom.get(room.id) ?? [],

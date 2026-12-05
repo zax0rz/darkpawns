@@ -1,5 +1,6 @@
 import database from '../../../website/static/data/database.json';
 import mapIndex from '../../../website/static/map/map-index.json';
+import { parseZoneMeta } from './zone-names';
 
 export interface Spawn {
   room: number;
@@ -90,7 +91,7 @@ export const mobs = Object.values(database.mobs) as Mob[];
 export const items = Object.values(database.items) as Item[];
 export const mobByVnum = database.mobs as Record<string, Mob>;
 export const itemByVnum = database.items as Record<string, Item>;
-export const zoneNames = Object.fromEntries(mapIndex.zones.map((zone) => [zone.id, zone.name])) as Record<number, string>;
+export const zoneNames = Object.fromEntries(mapIndex.zones.map((zone) => [zone.id, parseZoneMeta(zone.name).title])) as Record<number, string>;
 
 export const sexName = (value: number) => ({ 1: 'Male', 2: 'Female' })[value] ?? 'Neutral';
 export const alignmentName = (value: number) => value >= 300 ? 'Good' : value <= -300 ? 'Evil' : 'Neutral';

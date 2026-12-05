@@ -22,7 +22,7 @@ const chapters = [
   {
     num: 'III',
     title: 'Atlas & Myth',
-    subtitle: 'The three continents, the ninety-five zones, and Friar Drake’s creation letter.',
+    subtitle: 'The three continents, every zone the server loads, and Friar Drake’s creation letter.',
     ids: ['zones', 'world-creation', 'lore'],
   },
 ];
@@ -58,7 +58,7 @@ const races = [
 
 <Base
   title="The World | Dark Pawns"
-  description="The Dark Pawns Player’s Field Manual: classes, races, skills, combat formulas, and the ninety-five zones of the world."
+  description="The Dark Pawns Player’s Field Manual: classes, races, skills, combat formulas, and every zone of the world."
 >
   <article class="container world-hub">
     <header class="world-header">
@@ -69,16 +69,13 @@ const races = [
       </p>
 
       <div class="atlas-callout">
-        <div>
-          <span class="atlas-label">Live World Reference</span>
-          <p>
-            Every zone, room, mob, and object documented here is cross-linked to the active server files.
-          </p>
-        </div>
+        <p>
+          Every zone, room, mob, and object documented here is cross-linked to the active server files.
+        </p>
         <div class="atlas-links">
-          <a href="/map/">Interactive 3D/2D Map →</a>
-          <a href="/database/">Mob &amp; Item Codex →</a>
-          <a href="/zones/">All {zonesSorted.length} Zone Records →</a>
+          <a class="btn-secondary" href="/map/">World map</a>
+          <a class="btn-secondary" href="/database/">Mobs &amp; items</a>
+          <a class="btn-secondary" href="/zones/">All {zonesSorted.length} zones</a>
         </div>
       </div>
     </header>
@@ -193,49 +190,20 @@ const races = [
     flex-wrap: wrap;
     gap: var(--space-md);
     padding: var(--space-md) var(--space-lg);
-    border: 1px solid var(--ink);
-    border-left: 4px solid var(--accent);
+    border: var(--rule-hair) solid var(--ink);
     background: var(--paper-deep);
     margin-bottom: var(--space-xl);
   }
-  .atlas-label {
-    display: block;
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-caps);
-    color: var(--accent);
-    margin-bottom: var(--space-2xs);
-  }
   .atlas-callout p {
     margin: 0;
+    max-width: 44ch;
     color: var(--ink-muted);
-    font-size: var(--text-sm);
   }
   .atlas-links {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-sm);
   }
-  .atlas-links a {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: var(--space-xs) var(--space-sm-plus);
-    border: 1px solid var(--ink);
-    background: var(--paper);
-    color: var(--ink);
-    text-decoration: none;
-  }
-  .atlas-links a:hover {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--paper);
-    text-decoration: none;
-  }
-
   /* Chapters */
   .chapter {
     margin-bottom: var(--space-xl);
