@@ -53,7 +53,7 @@ func TestScopedCapabilityCannotStopButReachesTransactions(t *testing.T) {
 	if err := os.MkdirAll(updatePath(instance), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeJournal(t, instance, updateRecord{ID: strings.Repeat("c", 32), Phase: "prepared", Previous: instance, Candidate: filepath.Join(updatePath(instance), strings.Repeat("c", 32), "release")})
+	writeJournal(t, instance, journalRecord(instance, strings.Repeat("c", 32), "prepared"))
 	if response := controlCall(t, record.Address, scoped.Token, http.MethodPost, "/stop"); response.StatusCode != http.StatusForbidden {
 		t.Fatalf("scoped capability invoked a bare stop: HTTP %d", response.StatusCode)
 	}
