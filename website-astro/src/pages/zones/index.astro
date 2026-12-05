@@ -12,60 +12,8 @@ const jsonLd = {
 };
 const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
 
-// Parse zone title strings like "(15-20) Orc Burrows (Arakon)" or "(I) (X) (24-30) The Lakeshore Tavern (Oddity)"
-function parseZoneMeta(rawName: string) {
-  let s = rawName.trim();
-  const flags: string[] = [];
-  let levelRange = '';
-  let minLevel = 999;
-
-  while (true) {
-    const m = s.match(/^\(([^)]+)\)\s*/);
-    if (!m) break;
-    const token = m[1].trim();
-    if (/^\d+\s*-\s*\d+$/.test(token)) {
-      levelRange = `Lvl ${token.replace(/\s+/g, '')}`;
-      minLevel = parseInt(token.split('-')[0], 10);
-    } else if (token.toLowerCase() === 'all' || token === '-N/A-') {
-      levelRange = token === '-N/A-' ? 'Special' : 'All Levels';
-      minLevel = 0;
-    } else {
-      flags.push(token);
-    }
-    s = s.slice(m[0].length);
-  }
-
-  let builder = '';
-  const trailing = s.match(/\s*\(([^)]+)\)\s*$/);
-  if (trailing) {
-    builder = trailing[1].trim();
-    s = s.slice(0, s.length - trailing[0].length).trim();
-  }
-
-  return {
-    cleanName: s || rawName,
-    levelRange,
-    minLevel,
-    builder,
-    flags,
-  };
-}
-
-const enrichedZones = zonesSorted.map((zone) => {
-  const meta = parseZoneMeta(zone.name);
-  const mobLevels = zone.mobs.map((m) => m.level).filter((l) => l > 0);
-  const computedRange =
-    !meta.levelRange && mobLevels.length > 0
-      ? `Lvl ${Math.min(...mobLevels)}-${Math.max(...mobLevels)}`
-      : meta.levelRange || 'Unrated';
-  return {
-    ...zone,
-    cleanName: meta.cleanName,
-    levelLabel: computedRange,
-    minLevel: meta.minLevel === 999 && mobLevels.length > 0 ? Math.min(...mobLevels) : meta.minLevel,
-    builder: meta.builder,
-  };
-});
+// Titles, builders and level labels come from parseZoneMeta in lib/zones.
+const enrichedZones = zonesSorted.map((zone) => ({ ...zone, cleanName: zone.title }));
 
 const totalMobsPlaced = zonesSorted.reduce((sum, z) => sum + z.mobs.length, 0);
 const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
@@ -86,7 +34,7 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
       <p class="lede">
         {zonesSorted.length} zones holding {totalRooms.toLocaleString('en-US')} rooms, parsed directly from the active{' '}
         <code>lib/world/</code> files. Every zone below links to its room ledger, the{' '}
-        <a href="/map/">interactive 3D/2D map</a>, and its <a href="/database/">mob &amp; item codex</a> records.
+        <a href="/map/">world map</a>, and its <a href="/database/">mob &amp; item codex</a> records.
       </p>
 
       <dl class="tally">
@@ -126,7 +74,7 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
         <li
           class="zone-row"
           data-id={zone.id}
-          data-level={zone.minLevel}
+          data-level={zone.levelSort}
           data-rooms={zone.roomCount}
           data-name={zone.cleanName.toLowerCase()}
           data-search={`${zone.name} ${zone.cleanName} ${zone.builder} ${zone.id} ${zone.levelLabel}`.toLowerCase()}

@@ -29,8 +29,8 @@ const jsonLd = {
 };
 const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
 const trail = [
-  { label: 'Map', href: '/map/' },
-  { label: 'Zones', href: '/zones/' },
+  { label: 'The World', href: '/world/' },
+  { label: 'Zone Index', href: '/zones/' },
   { label: room.zoneName, href: `/zones/${room.zoneId}/` },
   { label: String(room.id), sdName: room.name },
 ];

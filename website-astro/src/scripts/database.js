@@ -151,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let itemsList = [];
   let zonesMap = {};
   let zoneRanges = [];
+  const zoneRank = {}; // zone id -> suggested minimum level, as on the zone index
   const zoneCache = new Map();
 
   let currentTab = 'mobs';
@@ -190,10 +191,43 @@ document.addEventListener('DOMContentLoaded', () => {
   const itemFilterFields = document.querySelectorAll('.item-only-filter');
 
   const resultsList = document.getElementById('db-results-list');
+  const moreWrap = document.getElementById('db-more');
+  const moreBtn = document.getElementById('db-more-btn');
+  const filtersToggle = document.getElementById('db-filters-toggle');
+  const dbPageEl = document.getElementById('db-page');
+
+  // Phones show the list a page at a time: the whole list is 1,115 mobs, and
+  // without the desktop's scrolling pane that is a page some 78,000px tall.
+  // Desktop keeps the full list in its own scroll area.
+  const LIST_PAGE = 50;
+  const phone = window.matchMedia('(max-width: 959px)');
+  let listShown = LIST_PAGE;
+  let listKey = '';
   const loadingEl = document.getElementById('db-loading');
   const emptyStateEl = document.getElementById('db-empty-state');
   const detailViewEl = document.getElementById('db-detail-view');
   const contentPane = document.getElementById('db-content');
+
+  // "(I) (X) (24-30) The Lakeshore Tavern (Oddity)" -> "The Lakeshore Tavern"
+  // (same rule as parseZoneMeta in src/lib/zone-names.ts).
+  function cleanZoneName(name) {
+    const title = String(name).replace(/^(\s*\([^)]*\)\s*)+/, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+    return title || name;
+  }
+
+  // Same rule as parseZoneMeta: a leading "(a-b)" sets the level, "(All)" is 0,
+  // "(-N/A-)" is special (900), anything else is unrated (999).
+  function zoneLevelFromName(name) {
+    let rank = 999;
+    for (const m of String(name).matchAll(/\(([^)]*)\)/g)) {
+      const token = m[1].trim();
+      const range = token.match(/^(\d+)\s*-\s*\d+\+?$/);
+      if (range) { rank = parseInt(range[1], 10); break; }
+      if (token.toLowerCase() === 'all') { rank = 0; break; }
+      if (token === '-N/A-') { rank = 900; break; }
+    }
+    return rank;
+  }
 
   function getZoneForRecord(record) {
     if (record.spw && record.spw.length > 0 && record.spw[0].zone !== undefined && record.spw[0].zone !== -1) {
@@ -234,7 +268,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const mapIdx = await mapResp.json();
         if (mapIdx && Array.isArray(mapIdx.zones)) {
           mapIdx.zones.forEach((z) => {
-            zonesMap[z.id] = z.name;
+            zonesMap[z.id] = cleanZoneName(z.name);
+            zoneRank[z.id] = zoneLevelFromName(z.name);
             if (z.minVnum !== undefined && z.maxVnum !== undefined) {
               zoneRanges.push({ id: z.id, min: z.minVnum, max: z.maxVnum });
             }
@@ -252,7 +287,19 @@ document.addEventListener('DOMContentLoaded', () => {
       itemsList = Object.values(dbData.items || {}).map((it) => ({
         ...it,
         _zone: getZoneForRecord(it),
+        _placed: Boolean(it.rms?.length || it.mobs?.length || it.shp?.length),
       }));
+      mobsList.forEach((m) => { m._placed = Boolean(m.spw && m.spw.length); });
+
+      // Zones with no level in their title rank after the titled ones, by their
+      // lowest spawned mob (same bands as levelSort in src/lib/zones.ts).
+      const lowestMob = {};
+      mobsList.forEach((m) => {
+        if (m._placed && m.lvl > 0) lowestMob[m._zone] = Math.min(lowestMob[m._zone] ?? Infinity, m.lvl);
+      });
+      Object.keys(zoneRank).forEach((id) => {
+        if (zoneRank[id] === 999 && lowestMob[id] !== undefined) zoneRank[id] = 500 + lowestMob[id];
+      });
 
       if (countMobs) countMobs.textContent = mobsList.length.toLocaleString('en-US');
       if (countItems) countItems.textContent = itemsList.length.toLocaleString('en-US');
@@ -288,8 +335,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const sortedZones = Array.from(zoneSet).sort((a, b) => {
-      const nameA = (zonesMap[a] || `Zone ${a}`).replace(/^\([^)]+\)\s*/, '');
-      const nameB = (zonesMap[b] || `Zone ${b}`).replace(/^\([^)]+\)\s*/, '');
+      const nameA = zonesMap[a] || `Zone ${a}`;
+      const nameB = zonesMap[b] || `Zone ${b}`;
       return nameA.localeCompare(nameB);
     });
 
@@ -446,12 +493,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Default selection on desktop so the right pane isn't blank
     if (window.innerWidth > 959) {
-      const defaultMob = dbData.mobs[3005] ? 3005 : mobsList[0]?.v;
-      if (currentTab === 'mobs' && defaultMob) {
-        selectRecord(defaultMob, 'mobs', false);
-      } else if (currentTab === 'items' && itemsList[0]) {
-        selectRecord(itemsList[0].v, 'items', false);
-      }
+      // Open on the first record of the list as sorted, so the pane matches
+      // what the visitor sees at the top of the list.
+      const first = getFilteredRecords()[0];
+      if (first) selectRecord(first.v, currentTab, false);
     }
   }
 
@@ -574,7 +619,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     filtered.sort((a, b) => {
       if (sortMode === 'zone') {
-        if (a._zone !== b._zone) return a._zone - b._zone;
+        // Placed records by zone, in the zone index's level order; records no
+        // zone reset places go last, in their own group.
+        if (a._placed !== b._placed) return a._placed ? -1 : 1;
+        if (!a._placed) return a.v - b.v;
+        if (a._zone !== b._zone) {
+          const ra = zoneRank[a._zone] ?? 999;
+          const rb = zoneRank[b._zone] ?? 999;
+          return ra - rb || (zonesMap[a._zone] || '').localeCompare(zonesMap[b._zone] || '') || a._zone - b._zone;
+        }
         return a.v - b.v;
       }
       if (sortMode === 'vnum') return a.v - b.v;
@@ -593,15 +646,37 @@ document.addEventListener('DOMContentLoaded', () => {
     return filtered;
   }
 
+  function activeFilterCount() {
+    return Object.values(filters).filter(Boolean).length;
+  }
+
   function renderList() {
-    const filtered = getFilteredRecords();
+    const all = getFilteredRecords();
+    const key = JSON.stringify([currentTab, sortMode, searchQuery, filters]);
+    if (key !== listKey) {
+      listKey = key;
+      listShown = LIST_PAGE;
+    }
+    // Keep the open record in the rendered page.
+    const selectedAt = currentId == null ? -1 : all.findIndex((r) => r.v === currentId);
+    if (selectedAt >= listShown) listShown = Math.ceil((selectedAt + 1) / LIST_PAGE) * LIST_PAGE;
+    const paged = phone.matches && all.length > listShown;
+    const filtered = paged ? all.slice(0, listShown) : all;
+    if (moreWrap) {
+      moreWrap.hidden = !paged;
+      if (paged) moreBtn.textContent = `Show ${Math.min(LIST_PAGE, all.length - listShown)} more · ${filtered.length} of ${all.length.toLocaleString("en-US")}`;
+    }
+    if (filtersToggle) {
+      const n = activeFilterCount();
+      filtersToggle.textContent = n ? `Filters (${n})` : 'Filters';
+    }
     const total = currentTab === 'mobs' ? mobsList.length : itemsList.length;
 
     clearBtn.hidden = !hasActiveFilters();
     summaryEl.textContent =
-      filtered.length === total
+      all.length === total
         ? `Showing all ${total.toLocaleString('en-US')} ${currentTab}`
-        : `Showing ${filtered.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${currentTab}`;
+        : `Showing ${all.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${currentTab}`;
 
     resultsList.innerHTML = '';
 
@@ -620,12 +695,14 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastZone = null;
 
     filtered.forEach((r) => {
-      if (sortMode === 'zone' && r._zone !== lastZone) {
-        lastZone = r._zone;
+      const group = r._placed ? r._zone : 'unplaced';
+      if (sortMode === 'zone' && group !== lastZone) {
+        lastZone = group;
         const zHeader = document.createElement('li');
         zHeader.className = 'db-zone-divider';
-        const zTitle = zonesMap[lastZone] || `Zone #${lastZone}`;
-        zHeader.innerHTML = `<span>${escapeHtml(zTitle)}</span><span>#${lastZone}</span>`;
+        zHeader.innerHTML = r._placed
+          ? `<span>${escapeHtml(zonesMap[group] || `Zone #${group}`)}</span><span>#${group}</span>`
+          : '<span>Not placed by zone resets</span><span></span>';
         fragment.appendChild(zHeader);
       }
 
@@ -861,7 +938,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const spawns = mob.spw || [];
     const drops = mob.drp || [];
     const primaryZone = spawns.length > 0 ? spawns[0].zone : mob._zone;
-    const primaryZoneName = zonesMap[primaryZone] || `Zone #${primaryZone}`;
+    const primaryZoneName = spawns.length > 0
+      ? zonesMap[primaryZone] || `Zone #${primaryZone}`
+      : 'Not placed by zone resets';
     const spawnRoomIds = spawns.map((s) => s.room);
 
     detailViewEl.innerHTML = `
@@ -1135,7 +1214,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    const primaryZoneName = zonesMap[primaryZone] || `Zone #${primaryZone}`;
+    const placed = Boolean(item.rms?.length || item.mobs?.length || item.shp?.length);
+    const primaryZoneName = placed && zonesMap[primaryZone]
+      ? zonesMap[primaryZone]
+      : 'Not placed by zone resets';
 
     detailViewEl.innerHTML = `
       <article class="sheet">
@@ -1467,6 +1549,28 @@ document.addEventListener('DOMContentLoaded', () => {
     sortMode = e.target.value;
     renderList();
   });
+
+  moreBtn?.addEventListener('click', () => {
+    const firstNew = listShown;
+    listShown += LIST_PAGE;
+    renderList();
+    // Move focus to the first row that just appeared, so keyboard and
+    // screen-reader users continue where the list left off.
+    const rows = resultsList.querySelectorAll('.db-list-item');
+    const target = rows[firstNew];
+    if (target) {
+      target.tabIndex = -1;
+      target.focus();
+    }
+  });
+
+  filtersToggle?.addEventListener('click', () => {
+    const open = !dbPageEl.classList.contains('filters-open');
+    dbPageEl.classList.toggle('filters-open', open);
+    filtersToggle.setAttribute('aria-expanded', String(open));
+  });
+
+  phone.addEventListener('change', () => renderList());
 
   filterZone.addEventListener('change', (e) => {
     filters.zone = e.target.value;

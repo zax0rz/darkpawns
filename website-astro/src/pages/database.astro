@@ -58,10 +58,11 @@ const itemCount = items.length.toLocaleString('en-US');
             spellcheck="false"
           />
           <button id="db-clear-btn" class="db-reset-btn" type="button" hidden>Reset filters</button>
+          <button id="db-filters-toggle" class="db-filters-toggle" type="button" aria-expanded="false" aria-controls="db-filters">Filters</button>
         </div>
       </div>
 
-      <div class="db-toolbar-filters">
+      <div class="db-toolbar-filters" id="db-filters">
         <div class="filter-field">
           <label for="filter-zone">Zone</label>
           <select id="filter-zone">
@@ -148,6 +149,9 @@ const itemCount = items.length.toLocaleString('en-US');
         <div id="db-results-container" tabindex="0">
           <div id="db-loading">Loading world database...</div>
           <ul id="db-results-list" role="listbox" aria-label="Database records"></ul>
+          <div class="db-more" id="db-more" hidden>
+            <button type="button" class="btn-secondary" id="db-more-btn">Show more</button>
+          </div>
         </div>
       </aside>
 
@@ -321,6 +325,12 @@ const itemCount = items.length.toLocaleString('en-US');
     background: var(--accent);
     color: var(--paper);
   }
+
+  /* Phones only: the filter fields fold behind this button, and the list
+     renders a page at a time (see LIST_PAGE in src/scripts/database.js). */
+  .db-filters-toggle { display: none; }
+  .db-more { padding: var(--space-md); text-align: center; border-top: var(--rule-hair) solid var(--rule); }
+  .db-more[hidden] { display: none; }
 
   /* ── Filter Bar Row ── */
   .db-toolbar-filters {
@@ -977,6 +987,25 @@ const itemCount = items.length.toLocaleString('en-US');
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-xs);
     }
+
+    .db-filters-toggle {
+      display: inline-flex;
+      align-items: center;
+      flex: none;
+      min-height: 44px;
+      padding: 0 var(--space-sm);
+      border: var(--rule-hair) solid var(--ink);
+      border-radius: var(--rounded-sharp);
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      text-transform: uppercase;
+      letter-spacing: var(--tracking-caps);
+      cursor: pointer;
+    }
+    .db-filters-toggle[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
+    #db-page:not(.filters-open) .db-toolbar-filters > .filter-field { display: none; }
 
     .filter-field {
       width: 100%;
