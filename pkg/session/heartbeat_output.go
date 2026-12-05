@@ -16,14 +16,15 @@ var deliverRetryTimeout = 30 * time.Second
 // world/session callbacks, acquiring sendMu, or doing transport/persistence work.
 // Active remains true through commit so concurrent output cannot overtake it.
 type heartbeatOutput struct {
-	mu         sync.Mutex
-	active     bool
-	pumpActive bool
-	depth      int
-	frames     []heartbeatFrame
-	pending    map[*Session]int
-	closing    map[*Session]bool
-	prompts    map[*Session]bool
+	mu             sync.Mutex
+	active         bool
+	pumpActive     bool
+	depth          int
+	frames         []heartbeatFrame
+	pending        map[*Session]int
+	closing        map[*Session]bool
+	closeTransport map[*Session]bool
+	prompts        map[*Session]bool
 }
 
 type heartbeatFrame struct {
@@ -51,6 +52,7 @@ func (m *Manager) BeginHeartbeatOutput() {
 	b.depth = 1
 	b.pending = make(map[*Session]int)
 	b.closing = make(map[*Session]bool)
+	b.closeTransport = make(map[*Session]bool)
 	b.prompts = make(map[*Session]bool)
 }
 
@@ -66,6 +68,7 @@ func (m *Manager) beginPumpHeartbeatOutput() {
 	b.depth = 1
 	b.pending = make(map[*Session]int)
 	b.closing = make(map[*Session]bool)
+	b.closeTransport = make(map[*Session]bool)
 	b.prompts = make(map[*Session]bool)
 }
 
@@ -228,13 +231,18 @@ func (m *Manager) EndHeartbeatOutput() {
 			b.mu.Unlock()
 			continue
 		}
+		toCloseTransport := b.closeTransport
 		b.active = false
 		b.pumpActive = false
 		b.depth = 0
 		b.pending = nil
 		b.closing = nil
+		b.closeTransport = nil
 		b.prompts = nil
 		b.mu.Unlock()
+		for s := range toCloseTransport {
+			go s.drainAndCloseTransport()
+		}
 		return
 	}
 }
@@ -276,6 +284,18 @@ func (f heartbeatFrame) deliver(queuedFrames int) bool {
 
 // queueHeartbeatClose is a FIFO barrier, distinct from immediate discard.
 func (s *Session) queueHeartbeatClose() bool {
+	return s.queueHeartbeatCloseMode(false)
+}
+
+// queueHeartbeatCloseAfterSend queues both the FIFO send-close barrier and a
+// post-commit transport drain/close. Deferring the drain until EndHeartbeatOutput
+// finishes ensures transport write deadlines are never armed while a long pulse
+// burst is still running, and s.Close() never races orderlyTransportDrain().
+func (s *Session) queueHeartbeatCloseAfterSend() bool {
+	return s.queueHeartbeatCloseMode(true)
+}
+
+func (s *Session) queueHeartbeatCloseMode(closeTransport bool) bool {
 	if s.manager == nil {
 		return false
 	}
@@ -288,6 +308,9 @@ func (s *Session) queueHeartbeatClose() bool {
 	if !b.closing[s] {
 		b.closing[s] = true
 		b.frames = append(b.frames, heartbeatFrame{session: s, close: true})
+	}
+	if closeTransport {
+		b.closeTransport[s] = true
 	}
 	return true
 }
