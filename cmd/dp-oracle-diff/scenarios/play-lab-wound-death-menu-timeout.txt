@@ -1,0 +1,68 @@
+# depth-case: entry.menu-idle-timeout
+# Reduced from v1w3-s00099-rakshasa-mage-random (seed 100): a character dies of
+# wounds during a pulse (PointUpdate), types into the dead body ("Lie still; you
+# are DEAD!!! :-("), lands on CON_MENU during a pulse, types invalid menu choices,
+# and then idles past two 15s check_idle_passwords ticks inside a long pulse burst
+# (no quiet-mobs). C emits "\r\nTimed out... goodbye.\r\n" before CON_CLOSE
+# (src/comm.c:2170-2186); Go's CheckIdlePasswords armed rawConn's 5s write
+# deadline immediately in a goroutine before EndHeartbeatOutput flushed, so a
+# pulse burst taking >5s after the timeout expired the deadline and dropped the
+# goodbye line.
+
+[fixture]
+seed-player
+
+[setup:oracle]
+Plawnd
+Y
+oraclepass
+oraclepass
+N
+F
+R
+M
+A
+Y
+<ENTER>
+1
+
+[setup:port]
+Plawnd
+Y
+oraclepass
+oraclepass
+N
+F
+R
+M
+A
+Y
+<ENTER>
+1
+
+[setup:oracle:testor]
+Testor
+testpassword
+<ENTER>
+1
+
+[setup:port:testor]
+Testor
+testpassword
+<ENTER>
+1
+
+[probe]
+send:testor goto 8001
+send:testor transfer Plawnd
+send:testor set player Plawnd hit 1
+send:testor cast 'poison' Plawnd
+~dpclock pulse 630
+send:testor set player Plawnd hit -9
+~dpclock pulse 630
+look
+south
+~dpclock pulse 40
+flee
+sleep
+~dpclock pulse 1000

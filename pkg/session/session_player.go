@@ -110,9 +110,19 @@ func (s *Session) CloseSend() {
 // CloseAfterSend lets a transport writer flush everything already queued
 // before its connection is closed. Reconnect notices are queued immediately
 // before a duplicate descriptor is retired, so closing the socket first loses
-// those bytes.
+// those bytes. When called during an active heartbeat output turn, the send
+// close and transport drain/close are both deferred until EndHeartbeatOutput
+// finishes delivering staged frames.
 func (s *Session) CloseAfterSend() {
-	s.CloseSend()
+	s.releaseEntryName()
+	if s.queueHeartbeatCloseAfterSend() {
+		return
+	}
+	s.closeSendNow()
+	s.drainAndCloseTransport()
+}
+
+func (s *Session) drainAndCloseTransport() {
 	if s.drainBeforeCloseFunc != nil {
 		s.drainBeforeCloseFunc()
 	} else if s.writerDone != nil {

@@ -81,11 +81,14 @@ func (m *Manager) CheckIdlePasswords() {
 			}
 		}
 		if staged {
-			// Queue the heartbeat close barrier synchronously before
-			// EndOutputTurn runs, then wait for the writer to drain and close
-			// the underlying transport asynchronously so we don't deadlock
-			// EndOutputTurn.
-			s.CloseSend()
+			// Queue the heartbeat close + post-commit transport drain barrier
+			// synchronously before EndOutputTurn runs, so transport write
+			// deadlines are armed only after EndHeartbeatOutput delivers the
+			// staged goodbye and closes s.send.
+			s.releaseEntryName()
+			if !s.queueHeartbeatCloseAfterSend() {
+				staged = false
+			}
 		}
 
 		toDelete = append(toDelete, name)
@@ -101,18 +104,9 @@ func (m *Manager) CheckIdlePasswords() {
 	m.mu.Unlock()
 
 	for _, item := range timedOut {
-		if item.staged {
-			go func(s *Session) {
-				if s.drainBeforeCloseFunc != nil {
-					s.drainBeforeCloseFunc()
-				} else if s.writerDone != nil {
-					<-s.writerDone
-				}
-				s.Close()
-			}(item.sess)
-			continue
+		if !item.staged {
+			item.sess.CloseAfterSend()
 		}
-		item.sess.CloseAfterSend()
 	}
 
 	if len(toDelete) > 0 {

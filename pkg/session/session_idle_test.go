@@ -2,7 +2,9 @@ package session
 
 import (
 	"encoding/json"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/zax0rz/darkpawns/pkg/db"
 	"github.com/zax0rz/darkpawns/pkg/game"
@@ -255,5 +257,117 @@ func TestCheckIdlePasswordsPasswordEntryResetsIdleTics(t *testing.T) {
 	m.CheckIdlePasswords()
 	if !closed {
 		t.Fatal("after 2nd password-prompt tic: expected session to close")
+	}
+}
+
+// TestCheckIdlePasswordsStagedDefersDrainUntilEndHeartbeatOutput verifies that
+// when CheckIdlePasswords times out a CON_MENU session during an active
+// heartbeat output turn (e.g. PumpPulses), drainBeforeCloseFunc is NOT invoked
+// until EndHeartbeatOutput has delivered the staged goodbye and closed s.send.
+// Arming the telnet write deadline before EndHeartbeatOutput caused long pulse
+// bursts (>5s) to expire the deadline and silently drop "Timed out... goodbye.".
+func TestCheckIdlePasswordsStagedDefersDrainUntilEndHeartbeatOutput(t *testing.T) {
+	m := makeTestManager(t)
+	s := makeTestSession(t, m, "MenuStagedIdler", 1001, true)
+	s.showMainMenu()
+	drainSendChannel(t, s)
+
+	var drainStarted atomic.Bool
+	var drainSawSendClosed atomic.Bool
+	var drainSawBatchInactive atomic.Bool
+	closedCh := make(chan struct{})
+	s.SetDrainBeforeCloseFunc(func() {
+		drainStarted.Store(true)
+		drainSawSendClosed.Store(s.SendClosed())
+		drainSawBatchInactive.Store(!m.heartbeatOutputActive())
+	})
+	s.SetCloseFunc(func() {
+		close(closedCh)
+	})
+
+	m.mu.Lock()
+	m.sessions["menustagedidler"] = s
+	m.mu.Unlock()
+
+	m.BeginHeartbeatOutput()
+	m.CheckIdlePasswords()
+	m.CheckIdlePasswords()
+
+	// Give any erroneously spawned eager goroutine a chance to run.
+	time.Sleep(20 * time.Millisecond)
+	if drainStarted.Load() {
+		t.Fatal("drainBeforeCloseFunc ran before EndHeartbeatOutput flushed staged goodbye")
+	}
+	if s.SendClosed() {
+		t.Fatal("send channel closed before EndHeartbeatOutput")
+	}
+
+	m.EndHeartbeatOutput()
+
+	select {
+	case <-closedCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for transport close after EndHeartbeatOutput")
+	}
+	if !drainSawSendClosed.Load() {
+		t.Fatal("drainBeforeCloseFunc ran before s.send was closed")
+	}
+	if !drainSawBatchInactive.Load() {
+		t.Fatal("drainBeforeCloseFunc ran while outputBatch was still active")
+	}
+
+	var got string
+	for msg := range s.send {
+		if f, ok := RenderTerminalFrame(msg); ok {
+			got += f.Text
+		}
+	}
+	if got != "\r\nTimed out... goodbye.\r\n" {
+		t.Fatalf("timeout bytes = %q, want %q", got, "\r\nTimed out... goodbye.\r\n")
+	}
+}
+
+// TestCloseAfterSendDuringHeartbeatDefersDrainUntilCommit covers the class fix
+// (R5c): calling CloseAfterSend while a heartbeat output turn is active must
+// not deadlock waiting for the writer or arm drainBeforeCloseFunc early.
+func TestCloseAfterSendDuringHeartbeatDefersDrainUntilCommit(t *testing.T) {
+	m := makeTestManager(t)
+	s := makeTestSession(t, m, "CloseAfterSendActor", 1001, true)
+	drainSendChannel(t, s)
+
+	var drainStarted atomic.Bool
+	closedCh := make(chan struct{})
+	s.SetDrainBeforeCloseFunc(func() {
+		drainStarted.Store(true)
+		if !s.SendClosed() {
+			t.Error("drainBeforeCloseFunc ran before s.send closed")
+		}
+	})
+	s.SetCloseFunc(func() {
+		close(closedCh)
+	})
+
+	m.BeginHeartbeatOutput()
+	s.Send("Goodbye.\r\n")
+	s.CloseAfterSend()
+	if drainStarted.Load() {
+		t.Fatal("CloseAfterSend ran drainBeforeCloseFunc before EndHeartbeatOutput")
+	}
+	m.EndHeartbeatOutput()
+
+	select {
+	case <-closedCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for transport close after EndHeartbeatOutput")
+	}
+
+	var got string
+	for msg := range s.send {
+		if f, ok := RenderTerminalFrame(msg); ok {
+			got += f.Text
+		}
+	}
+	if got != "Goodbye.\r\n" {
+		t.Fatalf("staged bytes = %q, want %q", got, "Goodbye.\r\n")
 	}
 }
