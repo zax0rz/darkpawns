@@ -343,7 +343,7 @@ A recorded session from the original server, laid out like `/play`: the capture 
 Vintage ink-and-parchment cartography. Paper-Deep canvas, room nodes and connection lines stroked in Ink or Oxblood, brutalist `.btn-secondary` controls, cream inputs with oxblood focus. Rooms fill with the terrain tokens. NOTE: the graph view draws on a dark canvas with a second, lighter terrain palette and about thirty hardcoded colors in `src/scripts/map.js`. It is a dark surface the Paper Theme Lock does not sanction; settle that before tokenizing it.
 
 ### The Codex Database (`/database`) — signature component
-A full-viewport, monospace codex browser for the game's ~1,319 mobs and ~1,672 items (data from `/data/database.json`). A split layout (`#db-page`) sits under an ink top-rule; it opens with a "skyline" strip of Paper-Deep stat panels (`.skyline-panel`), then a searchable, filterable index. Monospace throughout: this is machine-readable game data on display, not editorial prose. Along with `/play` and `/map`, it is one of the three app-like surfaces where structure outranks expression.
+A full-viewport, monospace codex browser for the 1,115 mobs and 1,453 items the server loads (data from `/data/database.json`). A split layout (`#db-page`) sits under an ink top-rule; it opens with a "skyline" strip of Paper-Deep stat panels (`.skyline-panel`), then a searchable, filterable index. Monospace throughout: this is machine-readable game data on display, not editorial prose. Along with `/play` and `/map`, it is one of the three app-like surfaces where structure outranks expression.
 
 ## Do's and Don'ts
 

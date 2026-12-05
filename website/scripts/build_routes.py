@@ -28,6 +28,8 @@ import re
 import sys
 from pathlib import Path
 
+from world_index import indexed
+
 ROOT = Path(__file__).resolve().parents[2]
 WORLD = ROOT / "lib/world"
 GAME = ROOT / "pkg/game"
@@ -77,16 +79,6 @@ def guild_doorways():
     if not rows:
         sys.exit("build_routes: GuildInfo has no rows")
     return [(cls.removeprefix("Class"), int(room), int(d)) for cls, room, d in rows]
-
-
-def indexed(kind):
-    """The files the server loads, in its order: the folder's index file."""
-    names = []
-    for line in (WORLD / kind / "index").read_text().split():
-        if line == "$":
-            break
-        names.append(WORLD / kind / line)
-    return names
 
 
 def read_tilde(lines, i):

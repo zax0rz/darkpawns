@@ -7,7 +7,7 @@ aliases:
   - /docs/game
 ---
 
-Dark Pawns is a fantasy MUD set across three continents and 95 zones, with faithful AD&D-derived combat formulas, six core classes, seven races, and a full economy of shopkeepers, banks, and clan vaults. The server runs in Go but reproduces the exact behavior of the original 1997–2010 C codebase.
+Dark Pawns is a fantasy MUD set across three continents and 67 zones, with faithful AD&D-derived combat formulas, six core classes, seven races, and a full economy of shopkeepers, banks, and clan vaults. The server runs in Go but reproduces the exact behavior of the original C codebase, as it ran from 1997 to 2010.
 
 ---
 

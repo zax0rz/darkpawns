@@ -10,8 +10,20 @@ import { satteri } from '@astrojs/markdown-satteri';
 import { noLiteralAutolinks } from './src/lib/no-literal-autolinks.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 
+// Records from world files the server never loads (website/scripts/
+// unloaded_world.py) no longer get pages; their old URLs go to the section
+// index so outside links still land somewhere.
+const unloadedWorld = JSON.parse(readFileSync('./src/data/unloaded-world.json', 'utf8'));
+const unloadedWorldRedirects = Object.fromEntries([
+  ...unloadedWorld.rooms.map((vnum) => [`/rooms/${vnum}`, '/zones/']),
+  ...unloadedWorld.mobs.map((vnum) => [`/mobs/${vnum}`, '/mobs/']),
+  ...unloadedWorld.items.map((vnum) => [`/items/${vnum}`, '/items/']),
+  ...unloadedWorld.zones.map((id) => [`/zones/${id}`, '/zones/']),
+]);
+
 const redirects = Object.fromEntries(Object.entries({
   ...docsRedirects,
+  ...unloadedWorldRedirects,
   ...docsHelpRedirects(),
   '/mudlet': '/connect/#mudlet',
   '/connect/client-downloads': '/connect/',

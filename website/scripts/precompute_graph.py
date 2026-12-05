@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 Dark Pawns Graph — Planar Obsidian-style Layout Precomputation
-Force-directs 9,590 rooms across a 2D plane: zone clusters as luminous
+Force-directs every loaded room across a 2D plane: zone clusters as luminous
 constellations with natural voids between them, every edge drawable.
 
-Unlike the sphere layout (precompute_sphere.py), a plane has unlimited
+Unlike the retired sphere layout, a plane has unlimited
 room — zone patches never have to overlap, so no clamps and no rim
 artifacts. Output: website/static/map/world-graph.json
 """

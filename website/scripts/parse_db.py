@@ -5,6 +5,8 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from world_index import indexed
+
 # Paths
 ROOT_DIR = Path(__file__).parent.parent.parent
 WORLD_DIR = ROOT_DIR / "lib/world"
@@ -166,7 +168,7 @@ def parse_mobs():
     if not mob_dir.exists():
         return mobs
     
-    for f in sorted(mob_dir.glob("*.mob")):
+    for f in indexed("mob", WORLD_DIR):
         try:
             lines = f.read_text(errors='replace').splitlines()
             i = 0
@@ -383,7 +385,7 @@ def parse_objects():
     if not obj_dir.exists():
         return objs
     
-    for f in sorted(obj_dir.glob("*.obj")):
+    for f in indexed("obj", WORLD_DIR):
         try:
             lines = f.read_text(errors='replace').splitlines()
             i = 0
@@ -519,7 +521,7 @@ def parse_rooms():
     if not wld_dir.exists():
         return rooms
     
-    for f in sorted(wld_dir.glob("*.wld")):
+    for f in indexed("wld", WORLD_DIR):
         try:
             lines = f.read_text(errors='replace').splitlines()
             i = 0
@@ -566,7 +568,7 @@ def parse_zones_and_relate(mobs, objs, rooms):
     if not zon_dir.exists():
         return
     
-    for f in sorted(zon_dir.glob("*.zon")):
+    for f in indexed("zon", WORLD_DIR):
         try:
             lines = f.read_text(errors='replace').splitlines()
             i = 0
@@ -664,11 +666,15 @@ def parse_zones_and_relate(mobs, objs, rooms):
             print(f"Error parsing zone resets {f.name}: {e}", file=sys.stderr)
 
 def parse_shops_and_relate(mobs, objs):
+    """Link shops to their keepers and wares; return the shop vnums read."""
+    shop_vnums = []
     shp_dir = WORLD_DIR / "shp"
     if not shp_dir.exists():
-        return
+        return shop_vnums
     
-    for f in sorted(shp_dir.glob("*.shp")):
+    # shp/index names 192.shp twice. The server loads it twice; listing its
+    # wares twice on the site would say nothing more, so read each file once.
+    for f in dict.fromkeys(indexed("shp", WORLD_DIR)):
         try:
             lines = f.read_text(errors='replace').splitlines()
             i = 0
@@ -680,6 +686,7 @@ def parse_shops_and_relate(mobs, objs):
                 shop_vnum_str = line[1:].rstrip('~')
                 try: shop_vnum = int(shop_vnum_str)
                 except ValueError: continue
+                shop_vnums.append(shop_vnum)
                 
                 # Items sold list
                 items_sold = []
@@ -789,6 +796,7 @@ def parse_shops_and_relate(mobs, objs):
                             })
         except Exception as e:
             print(f"Error parsing shop resets {f.name}: {e}", file=sys.stderr)
+    return shop_vnums
 
 
 

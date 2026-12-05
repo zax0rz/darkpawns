@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { commandGroups, docsHelpRedirects } from './command-taxonomy.mjs';
@@ -7,12 +7,10 @@ import { commandGroups, docsHelpRedirects } from './command-taxonomy.mjs';
 const site = fileURLToPath(new URL('../', import.meta.url));
 const groups = commandGroups();
 const topics = groups.flatMap((group) => group.topics);
-const helpRoot = join(site, 'src/content/help');
 const rawHelpRoot = fileURLToPath(new URL('../../lib/text/help/', import.meta.url));
-const sourceCount = readdirSync(helpRoot, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .flatMap((entry) => readdirSync(join(helpRoot, entry.name)))
-  .filter((file) => file.endsWith('.md') && file !== '_index.md').length;
+// Every /help/ URL the retired Markdown archive published. A slug derived
+// from a .hlp key line must never drift from it, or an old link breaks.
+const legacySlugs = JSON.parse(readFileSync(join(site, 'scripts/help-legacy-slugs.json'), 'utf8'));
 const redirects = docsHelpRedirects();
 const seen = new Map();
 
@@ -109,7 +107,7 @@ for (const group of groups) {
     }
   }
 }
-assert.equal(topics.length, sourceCount, 'every source help file must be included in the generated groups');
+assert.deepEqual(topics.map((topic) => `${topic.category}/${topic.slug}`).sort(), legacySlugs, 'every legacy /help/ topic URL must still map to a topic, and no slug may drift');
 assert.equal(rawByRecord.size, topics.length, 'every raw game help record must have exactly one museum topic');
 assert.equal(seen.size, topics.length, 'each canonical topic must appear once');
 assert([...seen.values()].every((count) => count === 1), 'canonical topics must not be duplicated');

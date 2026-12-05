@@ -322,6 +322,9 @@ def main():
     print(f"  {len(zones)} zones · {total_rooms} rooms total\n")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    # A zone that leaves the loaded world must not keep its old file.
+    for stale in OUT_DIR.glob("zone-*.json"):
+        stale.unlink()
 
     # ── 1. Per-zone JSON with baked positions ────────────────────────────────
     zone_of_room   = {}  # room_id → zone_id (for inter-zone link detection)

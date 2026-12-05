@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const helpRoot = join(root, 'website-astro/src/content/help');
 const helpCategories = ['commands', 'info', 'socials', 'spells', 'wizhelp'];
 const rawHelpRoot = join(root, 'lib/text/help');
 
@@ -26,67 +25,75 @@ const groups = [
 ];
 const fallback = { slug: 'other', title: 'Other commands', pattern: /.*/ };
 
-function frontmatterValue(raw, key) {
-  const match = raw.match(new RegExp(`^${key}:\\s*(.*)$`, 'm'));
-  if (!match) return '';
-  let value = match[1].trim();
-  if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
-  return value;
-}
-
-function frontmatterAliases(raw) {
-  const value = frontmatterValue(raw, 'aliases');
-  return [...value.matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]);
-}
-
 function firstWord(title, slug) {
   const cleaned = title.replaceAll("'", '').toLowerCase();
   return cleaned.split(/\s+/).find((word) => /^[a-z!^ -]+$/.test(word)) ?? slug.split('-')[0];
 }
 
+// The site's help comes from lib/text/help/*.hlp alone, the files the server
+// loads through lib/text/help/index (pkg/game/help.go). A topic's URL slug
+// and heading derive from its keyword line. The slugs were fixed by the
+// retired Markdown archive (src/content/help/), and every old /help/ URL
+// must keep resolving, so two key lines that slugify differently keep their
+// archive slugs, and one archive alias is kept.
+// help-legacy-slugs.json freezes the full list; check-command-docs.mjs
+// fails if a derived slug ever drifts from it.
+const legacySlugs = new Map([
+  ['commands:! ^', 'bang-caret'],
+  ['spells:"FLAME STRIKE" \rFLAME STRIKE', 'flame-strike'],
+]);
+const legacyAliases = new Map([['commands:bang-caret', ['/help/!']]]);
+
+function helpSlug(category, keyLine) {
+  return legacySlugs.get(`${category}:${keyLine}`)
+    ?? keyLine.toLowerCase().replace(/["']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+// Two spells.hlp key lines hold a bare carriage return ("\rVITALITY",
+// '"FLAME STRIKE" \rFLAME STRIKE'); the heading is the first part with text.
+function helpTitle(keyLine) {
+  const text = keyLine.split('\r').map((part) => part.trim()).find(Boolean) ?? '';
+  return text.replaceAll('"', "'");
+}
+
+// C's do_help refuses an entry containing "wizonly" to anyone below
+// LVL_IMMORT (src/act.informative.c:1635-1636), so only the rest are help a
+// player can read.
+export function playerReadable(topic) {
+  return !topic.body.includes('wizonly');
+}
+
 export function helpTopics() {
+  const indexed = helpIndexFiles(readFileSync(join(rawHelpRoot, 'index'), 'utf8'));
+  const expected = helpCategories.map((category) => `${category}.hlp`);
+  if (indexed.join(' ') !== expected.join(' ')) {
+    throw new Error(`lib/text/help/index loads ${indexed.join(', ')}; the taxonomy groups ${expected.join(', ')}. Teach command-taxonomy.mjs the change.`);
+  }
   const topics = [];
   for (const category of helpCategories) {
-    const dir = join(helpRoot, category);
-    for (const file of readdirSync(dir).filter((name) => name.endsWith('.md') && name !== '_index.md').sort()) {
-      const raw = readFileSync(join(dir, file), 'utf8');
-      const slug = file.slice(0, -3);
-      const title = frontmatterValue(raw, 'title') || slug;
+    const records = parseRawHelpFile(join(rawHelpRoot, `${category}.hlp`));
+    const inCategory = records.map((record) => {
+      const slug = helpSlug(category, record.keyLine);
+      const title = helpTitle(record.keyLine);
       const command = category === 'commands' ? firstWord(title, slug) : '';
       const group = category === 'commands'
         ? groups.find(({ category: groupCategory, pattern }) => !groupCategory && pattern.test(command)) ?? fallback
         : groups.find((candidate) => candidate.category === category);
-      topics.push({ slug, anchor: `help-${category}-${slug}`, title, sourcePath: `website-astro/src/content/help/${category}/${file}`, category, aliases: frontmatterAliases(raw), command, groupSlug: group.slug, groupTitle: group.title });
+      return {
+        slug, anchor: `help-${category}-${slug}`, title, category,
+        aliases: legacyAliases.get(`${category}:${slug}`) ?? [`/help/${slug}`],
+        command, groupSlug: group.slug, groupTitle: group.title,
+        body: record.body, sourceKeyLine: record.keyLine, sourcePath: `lib/text/help/${category}.hlp`,
+      };
+    });
+    // The archive listed topics by file name; keep that order.
+    inCategory.sort((a, b) => (a.slug + '.md' < b.slug + '.md' ? -1 : a.slug + '.md' > b.slug + '.md' ? 1 : 0));
+    const slugs = new Set();
+    for (const topic of inCategory) {
+      if (slugs.has(topic.slug)) throw new Error(`Two ${category} help records share the slug ${topic.slug}`);
+      slugs.add(topic.slug);
     }
-  }
-
-  // The Markdown archive is useful for titles, aliases, and classification,
-  // but its bodies contain links and HTML entities. Public reference blocks
-  // must come from the original game help files byte-for-byte.
-  const byIdentity = new Map(topics.map((topic) => [`${topic.category}:${normalizeHelpKey(topic.title)}`, topic]));
-  const sourceTopics = new Set();
-  const unmapped = [];
-  for (const category of helpCategories) {
-    for (const record of parseRawHelpFile(join(rawHelpRoot, `${category}.hlp`))) {
-      const identity = `${category}:${normalizeHelpKey(record.keyLine)}`;
-      let topic = byIdentity.get(identity);
-      if (!topic) {
-        const candidates = [...new Set(record.keywords
-          .map((keyword) => byIdentity.get(`${category}:${normalizeHelpKey(keyword)}`))
-          .filter(Boolean))];
-        if (candidates.length === 1) [topic] = candidates;
-      }
-      if (!topic || sourceTopics.has(topic)) {
-        unmapped.push(`${category}: ${JSON.stringify(record.keyLine)}${topic ? ` (duplicate mapping to ${topic.slug})` : ''}`);
-        continue;
-      }
-      sourceTopics.add(topic);
-      Object.assign(topic, { body: record.body, sourceKeyLine: record.keyLine, sourcePath: `lib/text/help/${category}.hlp` });
-    }
-  }
-  const missing = topics.filter((topic) => !sourceTopics.has(topic)).map((topic) => `${topic.category}: ${topic.slug} (${topic.title})`);
-  if (unmapped.length || missing.length) {
-    throw new Error(`Could not map raw in-game help records. Unmapped records: ${unmapped.join('; ') || 'none'}. Missing museum topics: ${missing.join('; ') || 'none'}`);
+    topics.push(...inCategory);
   }
   return topics;
 }
@@ -117,7 +124,22 @@ function helpKeywords(keyLine) {
 // first byte is # ends it. The body slice retains every original byte,
 // including CRLFs, blank lines, indentation, and the newline before #.
 export function parseRawHelpFile(path) {
-  const text = readFileSync(path, 'utf8');
+  return parseRawHelpText(readFileSync(path, 'utf8'), path);
+}
+
+// The help files the server loads, in order: lib/text/help/index up to "$"
+// (pkg/game/help.go LoadHelpFiles).
+export function helpIndexFiles(indexText) {
+  const names = [];
+  for (const line of indexText.split('\n')) {
+    const name = line.trim();
+    if (name.startsWith('$')) break;
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+export function parseRawHelpText(text, path) {
   const records = [];
   let pos = 0;
   while (pos < text.length) {

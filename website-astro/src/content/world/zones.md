@@ -1,6 +1,6 @@
 ---
 title: "Zone Guide"
-description: "All 95 zones in the Dark Pawns world, organized by level range with VNUM ranges and difficulty"
+description: "Zones of the Dark Pawns world the server loads, organized by level range with VNUM ranges and difficulty"
 date: 2026-04-22
 draft: false
 section: "world"
@@ -9,7 +9,7 @@ aliases:
   - /docs/game/zones
 ---
 
-Dark Pawns spans 95 zones across three continents: **Aralius** (the main continent, home to Kir Drax'in), **Xixieqi** (the southern continent), and the distant lands of **Arakon** and beyond. Zone VNUMs are the starting room numbers for each area.
+Dark Pawns spans 67 zones across three continents: **Aralius** (the main continent, home to Kir Drax'in), **Xixieqi** (the southern continent), and the distant lands of **Arakon** and beyond. Zone VNUMs are the starting room numbers for each area.
 
 Zone names prefixed with **(I)** are Immortal-only or heavily restricted. Names prefixed with **(X)** are cross-continent (special access required).
 
@@ -22,7 +22,6 @@ These zones form the backbone of the world. Most characters begin here or pass t
 | Zone # | Name | VNUM Range | Reset (min) | Notes |
 |---|---|---|---|---|
 | 80 | **Kir Drax'in** | 8000–8199 | 25 | Primary starting city, Aralius. Temple at room 8004. |
-| 85 | **Kir Drax'in Extension** | 8500–8599 | 10 | Guilds, Medical Centre, old newbie area. |
 | 182 | **Kir-Oshi Main** | 18200–18297 | 35 | Second major city. |
 | 212 | **Alaozar, the Holy City** | 21200–21299 | 60 | Third starting city; divine-aligned. |
 | 40 | **Moongates** | 4000–4099 | 90 | Transit hub connecting continents. |
@@ -52,7 +51,6 @@ Good for grinding from the teen levels.
 |---|---|---|---|---|
 | 70 | Kir Drax'in Slums | 7000–7099 | 6–11 | 65 |
 | 45 | The Labyrinth | 4500–4599 | 6–9 | 30 |
-| 162 | Darkwood Forest / Goblin Caves | 16200–16299 | 6–12 | 30 |
 | 187 | The Ender Village | 18700–18750 | 6–12 | 40 |
 | 199 | Troll Caverns | 19900–19924 | 6–12 | 35 |
 | 100 | Stadium (Oddity) | 10000–10099 | 7–15 | 15 |
@@ -79,7 +77,6 @@ Intermediate content with tougher mobs and better loot.
 | 142 | BlackMUD | 14200–14299 | 21–26 | 45 |
 | 25 | Prison Island | 2000–2699 | 20–30 | 35 |
 | 13 | Elemental Planes | 1300–1399 | 27–30 | 45 |
-| 57 | The Missing Mage | 5700–5799 | — | 60 |
 
 ---
 
@@ -90,7 +87,6 @@ End-game content. Many of these are flagged **(I)** (Immortal approval) or **(X)
 | Zone # | Name | VNUM Range | Level Range | Reset (min) |
 |---|---|---|---|---|
 | 128 | (I)(X) King Solomon's Mines | 12800–12877 | 22–30 | 50 |
-| 161 | (I)(X) Sky Castle | 16100–16199 | 20–30 | 60 |
 | 141 | The Ruined Temple of Paphoset | 14100–14199 | 25–30 | 40 |
 | 144 | The Grey Keep | 14400–14499 | 26–30 | 60 |
 | 31 | (X) Glyndwr | 3200–3299 | 24–30 | 46 |
@@ -121,7 +117,7 @@ Notable zones: Xixieqi (48), Xixieqi Sands (50), Xixieqi Highlands (52), Sulfur 
 
 Distant planes, islands, and dimensional pockets. Many require Immortal approval or special items to enter.
 
-Notable zones: Prison Island (25), Elemental Planes (13), Sky Castle (161), King Solomon's Mines (128).
+Notable zones: Prison Island (25), Elemental Planes (13), King Solomon's Mines (128).
 
 ---
 

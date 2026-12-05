@@ -12,12 +12,20 @@ import { getCollection } from 'astro:content';
 // the site does not hold: when the world files grow, these figures follow.
 import worldGraph from '../../../website/static/map/world-graph.json';
 import database from '../../../website/static/data/database.json';
+// Help comes from the files lib/text/help/index tells the server to load, read
+// with the parser the reference pages use. The count is the topics a player
+// can read: C's do_help hides "wizonly" entries from mortals.
+import { helpIndexFiles, parseRawHelpText, playerReadable } from '../../scripts/command-taxonomy.mjs';
+import helpIndex from '../../../lib/text/help/index?raw';
 
 const rooms: number = worldGraph.rooms.length;
 // database.json keys each record by VNUM rather than storing an array.
 const mobs: number = Object.keys(database.mobs).length;
 const objects: number = Object.keys(database.items).length;
-const helpEntries = await getCollection('help', ({ data }) => !data.draft);
+const helpFiles = import.meta.glob('../../../lib/text/help/*.hlp', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const helpCount: number = helpIndexFiles(helpIndex)
+  .flatMap((name) => parseRawHelpText(helpFiles[`../../../lib/text/help/${name}`], name))
+  .filter(playerReadable).length;
 const handbooks = await getCollection('world', ({ data }) => !data.draft);
 const archiveRecords = await getCollection('archive', ({ data }) => !data.draft);
 
@@ -41,14 +49,14 @@ const facts = [
   { label: 'rooms', figure: count(rooms), detail: 'Every room and connection on the map' },
   { label: 'mobs', figure: count(mobs), detail: 'City guards, guildmasters, and dungeon bosses' },
   { label: 'objects', figure: count(objects), detail: 'Quit in your temple to save your gear without paying rent' },
-  { label: 'help topics', figure: count(helpEntries.length), detail: 'In-game reference files from the server' },
+  { label: 'help topics', figure: count(helpCount), detail: 'In-game help a player can read, from the server' },
 ];
 
 const fieldGuides = [
   { href: '/world/', title: 'The world', meta: `${handbooks.length} handbooks`, text: 'Six starting classes, six remort classes, seven races, vampirism, and the rules of life and death.' },
   { href: '/map/', title: 'Map', meta: `${count(rooms)} rooms`, text: 'Every room and every connection, drawn from the world files.' },
   { href: '/database/', title: 'Database', meta: `${count(mobs + objects)} records`, text: 'Every mob and object loaded by the current server, indexed by its in-game ID.' },
-  { href: '/docs/reference/commands/', title: 'Help files', meta: `${count(helpEntries.length)} topics`, text: 'The commands, spells, and reference files used in the game, preserved word for word.' },
+  { href: '/docs/reference/commands/', title: 'Help files', meta: `${count(helpCount)} topics`, text: 'The commands, spells, and reference files used in the game, preserved word for word.' },
 ];
 ---
 

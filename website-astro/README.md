@@ -23,7 +23,7 @@ This generates world and database assets, checks content and design rules, build
 
 - Authored pages: `src/content/docs/`. Every page requires `title`, `description`, `type`, `audience`, and `verified`. The loader checks source metadata before applying defaults used by the API plugin.
 - Releases: `../docs/releases/v*.md`. The build generates pages and the newest-first release index.
-- Commands: `src/content/help/commands/`, the existing parsed in-game help archive. Generated references preserve its body.
+- Commands: `../lib/text/help/*.hlp`, the help files the server loads. `scripts/command-taxonomy.mjs` parses them; the generated reference keeps each body byte for byte, and `scripts/help-legacy-slugs.json` keeps every old `/help/` URL resolving.
 - API: `go run ./cmd/admin-openapi` from the repository root. `make admin-api` also saves the offline JSON export. The site separates public and admin operations and retains the complete export under `.generated/api/`.
 - Generated files: `.generated/`, ignored by Git. Do not hand-edit them.
 - Published screenshots: `../docs/images/generated/`, produced by `make media`. The docs generator copies this canonical tree to the public `/media/docs/` URL.

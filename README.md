@@ -17,7 +17,7 @@
 
 # Dark Pawns MUD
 
-**A 1994 CircleMUD 3.0 world, ported 1:1 to a single Go binary and verified byte-for-byte against the original C server.** Dark Pawns is a multiplayer text RPG in the DikuMUD lineage: 91 zones, 9,590 rooms, six base classes, six remort classes, clans, Death Traps, and a world outside the city walls that does not care you are level 1.
+**A 1994 CircleMUD 3.0 world, ported 1:1 to a single Go binary and verified byte-for-byte against the original C server.** Dark Pawns is a multiplayer text RPG in the DikuMUD lineage: 67 zones, 8,218 rooms, six base classes, six remort classes, clans, Death Traps, and a world outside the city walls that does not care you are level 1.
 
 This repository replaces the 1990s C server with a self-contained Go binary (~165K lines of Go, ~196K lines of tests) that emits the exact same player-facing bytes and advances the RNG in lockstep with the C oracle across 6,200+ scenario/seed runs, while adding embedded SQLite, a browser client, a web admin console, Lua scripting, and a browser-based world editor (webOLC). Play on the public server at [darkpawns.org](https://darkpawns.org), or spin up your own world on Linux, macOS, or Windows in under a minute.
 
