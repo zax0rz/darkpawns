@@ -1,27 +1,9 @@
 name: Portable bundle
 on:
+  # Every pull request runs this workflow, so its portable-ok job always
+  # reports and can be a required check. The plan job skips the platform
+  # jobs when a PR changes nothing below (portable_surface in the plan step).
   pull_request:
-    paths:
-      - '.goreleaser.yaml'
-      - '.github/workflows/portable.yml'
-      - 'cmd/darkpawns/**'
-      - 'internal/portable/**'
-      - 'internal/releaseauth/**'
-      - 'internal/launchctl/**'
-      - 'internal/buildcompat/**'
-      - 'cmd/dp-release/**'
-      - 'bootstrap/**'
-      - '.github/workflows/release.yml'
-      - 'cmd/server/**'
-      - 'pkg/**'
-      - 'lib/**'
-      - 'web/**'
-      - 'admin-ui/**'
-      - 'go.mod'
-      - 'go.sum'
-      - 'scripts/*portable*'
-      - 'scripts/test_install_entry.py'
-      - 'website/static/install.sh'
   push:
     branches: [main]
     paths:
@@ -94,6 +76,14 @@ jobs:
             echo "os=$full" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # The paths this workflow used to filter pull requests on. A PR that
+          # touches none of them needs no portable build at all.
+          portable_surface='^(\.goreleaser\.yaml|\.github/workflows/(portable|release)\.yml|cmd/darkpawns/|cmd/dp-release/|cmd/server/|internal/(portable|releaseauth|launchctl|buildcompat)/|bootstrap/|pkg/|lib/|web/|admin-ui/|go\.mod$|go\.sum$|scripts/[^/]*portable[^/]*$|scripts/test_install_entry\.py$|website/static/install\.sh$)'
+          if ! grep -qE "$portable_surface" <<<"$changed"; then
+            echo "No portable path changed; skipping the platform jobs."
+            echo "os=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           mac_surface='^(\.goreleaser\.yaml|\.github/workflows/(portable|release)\.yml|cmd/darkpawns/|cmd/dp-release/|internal/portable/|internal/releaseauth/|internal/launchctl/|internal/buildcompat/|bootstrap/|scripts/[^/]*portable[^/]*|scripts/test_install_entry\.py|website/static/install\.sh|go\.mod|go\.sum)'
           if grep -qE "$mac_surface" <<<"$changed"; then
             echo "os=$full" >> "$GITHUB_OUTPUT"
@@ -104,6 +94,7 @@ jobs:
 
   native:
     needs: plan
+    if: needs.plan.outputs.os != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -248,3 +239,34 @@ jobs:
             dist/*.zip
             dist/checksums.txt
           retention-days: 7
+
+  portable-ok:
+    # The check branch protection requires from this workflow. It fails when
+    # any platform the plan asked for failed or was cancelled: a macOS job no
+    # runner acquired is not a pass, so rerun it rather than merging around it.
+    # #3200 merged that way on 2026-11-30 and main's macOS job stayed red for
+    # five days (#3261).
+    needs: [plan, native]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every planned platform to pass
+        shell: bash
+        env:
+          PLAN: ${{ needs.plan.result }}
+          NATIVE: ${{ needs.native.result }}
+          OS: ${{ needs.plan.outputs.os }}
+        run: |
+          if [ "$PLAN" != success ]; then
+            echo "::error::plan job: $PLAN"
+            exit 1
+          fi
+          if [ "$OS" = '[]' ] && [ "$NATIVE" = skipped ]; then
+            echo "No portable path changed; nothing to check."
+            exit 0
+          fi
+          if [ "$NATIVE" != success ]; then
+            echo "::error::platform jobs ($OS): $NATIVE. A cancelled job is not a pass; rerun it."
+            exit 1
+          fi
+          echo "Every planned platform passed: $OS"
