@@ -1143,7 +1143,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <section class="sheet-section">
                 <h2 class="sheet-section-title">
                   <span>Shopkeeper Inventory</span>
-                  <small>Open ${escapeHtml(mob.shop.open_hours)} · Sell ×${mob.shop.sell_mult}</small>
+                  <small>${escapeHtml(mob.shop.open_hours)} · Sell ×${mob.shop.sell_mult}</small>
                 </h2>
                 <ul class="xref-list">
                   ${(mob.shop.items_sold || [])

@@ -665,6 +665,44 @@ def parse_zones_and_relate(mobs, objs, rooms):
         except Exception as e:
             print(f"Error parsing zone resets {f.name}: {e}", file=sys.stderr)
 
+def _shop_is_open_at(hour: int, open1: int, close1: int, open2: int, close2: int) -> bool:
+    """Mirror is_open() in src/shop.c:111-130 for game hour 0..23."""
+    if open1 > hour:
+        return False
+    if close1 < hour:
+        if open2 > hour:
+            return False
+        if close2 < hour:
+            return False
+    return True
+
+
+def format_shop_hours(open1: int, close1: int, open2: int, close2: int) -> str:
+    """Format CircleMUD shop hours as player-facing ASCII text.
+
+    Game hours run 0..23 (src/weather.c:86-88) and close1/close2 are inclusive
+    (src/shop.c:111-130), so a shop with 6/18 trades through hour 18 and stops
+    at 19:00 ("Open 6:00-19:00").
+    """
+    open_hours = [h for h in range(24) if _shop_is_open_at(h, open1, close1, open2, close2)]
+    if not open_hours:
+        return "Closed"
+    if len(open_hours) == 24:
+        return "Always open"
+
+    stretches = []
+    start = prev = open_hours[0]
+    for h in open_hours[1:]:
+        if h == prev + 1:
+            prev = h
+        else:
+            stretches.append((start, prev + 1))
+            start = prev = h
+    stretches.append((start, prev + 1))
+
+    return "Open " + ", ".join(f"{s}:00-{e}:00" for s, e in stretches)
+
+
 def parse_shops_and_relate(mobs, objs):
     """Link shops to their keepers and wares; return the shop vnums read."""
     shop_vnums = []
@@ -779,7 +817,7 @@ def parse_shops_and_relate(mobs, objs):
                         "shop_vnum": shop_vnum,
                         "sell_mult": sell_mult,
                         "buy_mult": buy_mult,
-                        "open_hours": f"{open1}:00-{close1}:00",
+                        "open_hours": format_shop_hours(open1, close1, open2, close2),
                         "items_sold": [{"vnum": ov, "name": objs[ov]["short_desc"] if ov in objs else f"Item {ov}"} for ov in items_sold]
                     }
                     if keeper in mobs:

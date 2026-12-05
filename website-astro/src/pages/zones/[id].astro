@@ -70,7 +70,7 @@ const roomChunks = zone.rooms;
             <h2>Shops</h2>
             <ul class="record-list">
               {zone.shops.map((shop) => (
-                <li><a href={`/mobs/${shop.keeperVnum}/`}>{shop.keeperName}</a><small>Open {shop.openHours}</small></li>
+                <li><a href={`/mobs/${shop.keeperVnum}/`}>{shop.keeperName}</a><small>{shop.openHours}</small></li>
               ))}
             </ul>
           </section>

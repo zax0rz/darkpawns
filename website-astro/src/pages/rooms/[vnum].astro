@@ -85,7 +85,7 @@ const targetName = (vnum: number) => roomById.get(vnum)?.name ?? null;
             <h2>Shops here</h2>
             <ul class="record-list">
               {room.shopkeepers.map((shop) => (
-                <li><a href={`/mobs/${shop.vnum}/`}>{shop.name}</a><small>Open {shop.openHours}</small></li>
+                <li><a href={`/mobs/${shop.vnum}/`}>{shop.name}</a><small>{shop.openHours}</small></li>
               ))}
             </ul>
           </section>
