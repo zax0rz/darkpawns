@@ -320,6 +320,7 @@ site-check: voice-lint test-voice-lint test-markdown test-colorize test-search c
 
 parse-world-json:
 	python3 website/scripts/parse_world.py
+	python3 website/scripts/build_routes.py
 	python3 scripts/precompute_map.py
 	python3 website/scripts/parse_db.py
 	python3 website/scripts/precompute_sphere.py
