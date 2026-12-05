@@ -111,7 +111,7 @@ const jsonLd = {
     {mob.shop && (
       <section class="record-panel">
         <h2>Shop inventory</h2>
-        <p>Shop {mob.shop.shop_vnum}, open {mob.shop.open_hours}. Sell multiplier {mob.shop.sell_mult}; buy multiplier {mob.shop.buy_mult}.</p>
+        <p>Shop {mob.shop.shop_vnum}. {mob.shop.open_hours}. Sell multiplier {mob.shop.sell_mult}; buy multiplier {mob.shop.buy_mult}.</p>
         <ul class="record-list">
           {mob.shop.items_sold.map((item) => <li><a href={`/items/${item.vnum}/`}>{item.name}</a><small>Item {item.vnum}</small></li>)}
         </ul>
