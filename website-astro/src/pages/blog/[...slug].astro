@@ -28,7 +28,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month:
   .post { max-width: var(--content-width); padding-block: var(--space-lg) var(--space-xl); }
   .post-meta {
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--ink-muted);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -44,7 +44,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month:
     padding: var(--space-xs) var(--space-md);
     color: var(--ink-muted);
     font-family: var(--font-mono);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
   .prose :global(hr) { border: none; border-top: 1px solid var(--rule); margin: var(--space-lg) 0; }
   .prose :global(code) { font-family: var(--font-mono); font-size: 0.9em; }
@@ -62,13 +62,13 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month:
     justify-content: space-between;
     align-items: center;
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     margin-bottom: var(--space-sm);
   }
   .prose :global(.dispatch-tag) {
     color: var(--accent);
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
   }
   .prose :global(.dispatch-header time) {
@@ -77,6 +77,6 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month:
   .prose :global(.archive-dispatch h3) {
     margin-top: 0;
     margin-bottom: var(--space-xs);
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
   }
 </style>

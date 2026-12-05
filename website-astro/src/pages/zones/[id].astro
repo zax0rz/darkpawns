@@ -44,7 +44,6 @@ const roomChunks = zone.rooms;
   <article class="record-page container">
     <Breadcrumb trail={trail} />
     <header class="record-header">
-      <p class="eyebrow">Zone record / {zone.id}</p>
       <h1>{zone.name}</h1>
       <p class="record-lede">
         {zone.roomCount} rooms / {zone.mobs.length} mobs / {zone.items.length} items.{' '}
@@ -121,18 +120,17 @@ const roomChunks = zone.rooms;
 <style>
   .record-page { max-width: 68rem; padding-block: var(--space-lg) var(--space-xl); }
   .record-header { border-top: 4px solid var(--accent); padding-top: var(--space-md); }
-  .eyebrow { color: var(--accent); font-family: var(--font-mono); font-size: .72rem; font-weight: 700; letter-spacing: .1em; margin-bottom: var(--space-xs); text-transform: uppercase; }
-  .record-header h1 { max-width: 20ch; font-size: clamp(2.2rem, 5vw, 4rem); overflow-wrap: anywhere; }
+  .record-header h1 { max-width: 20ch; font-size: var(--text-display); overflow-wrap: anywhere; }
   .record-lede { color: var(--ink-muted); }
   .record-body { display: grid; grid-template-columns: minmax(16rem, .72fr) minmax(0, 1.28fr); gap: var(--space-xl); border-top: 1px solid var(--rule); margin-top: var(--space-lg); padding-top: var(--space-lg); }
-  .record-source { border-top: 1px solid var(--rule); color: var(--ink-muted); font-size: .9rem; margin-top: var(--space-xl); padding-top: var(--space-md); }
+  .record-source { border-top: 1px solid var(--rule); color: var(--ink-muted); font-size: var(--text-sm); margin-top: var(--space-xl); padding-top: var(--space-md); }
   .record-source p { margin-bottom: var(--space-xs); }
   .room-list { list-style: none; margin: 0; padding: 0; }
-  .room-list li { border-top: 1px solid var(--rule); padding-block: .3rem; }
+  .room-list li { border-top: 1px solid var(--rule); padding-block: var(--space-xs); }
   .room-list a { color: var(--ink); }
   .room-list a:hover { color: var(--accent); }
-  .room-list small { color: var(--ink-muted); font-family: var(--font-mono); font-size: .65rem; margin-left: .5rem; }
-  @media (max-width: 760px) {
+  .room-list small { color: var(--ink-muted); font-family: var(--font-mono); font-size: var(--text-micro); margin-left: var(--space-sm); }
+  @media (max-width: 799px) {
     .record-page { padding-inline: var(--space-md); }
     .record-body { grid-template-columns: 1fr; gap: var(--space-lg); }
   }
@@ -140,9 +138,9 @@ const roomChunks = zone.rooms;
 <style is:global>
   .record-panel { border-top: 2px solid var(--rule); padding-top: var(--space-md); }
   .record-panel + .record-panel { margin-top: var(--space-lg); }
-  .record-panel h2 { font-size: 1.35rem; }
+  .record-panel h2 { font-size: var(--text-xl); }
   .record-list { list-style: none; margin: 0; padding: 0; }
-  .record-list li { border-top: 1px solid var(--rule); padding-block: .45rem; }
-  .record-list small { color: var(--ink-muted); display: block; font-family: var(--font-mono); font-size: .68rem; }
+  .record-list li { border-top: 1px solid var(--rule); padding-block: var(--space-sm); }
+  .record-list small { color: var(--ink-muted); display: block; font-family: var(--font-mono); font-size: var(--text-micro); }
   .record-empty { color: var(--ink-muted); font-style: italic; }
 </style>

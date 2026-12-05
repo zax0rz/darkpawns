@@ -61,11 +61,15 @@
   let touchPinchLastMid = { x: 0, y: 0 };
 
   // ── Sector colors ──────────────────────────────────────────────────────────
+  // The terrain key lives in global.css (--terrain-*) so the legend, the
+  // canvas and DESIGN.md read one palette. Sector 14 shares deep water's ink.
+  const rootStyle = getComputedStyle(document.documentElement);
+  const terrain = (name) => rootStyle.getPropertyValue(`--terrain-${name}`).trim();
   const SECTOR_COLOR = {
-    0: '#4a4540', 1: '#a8201a', 2: '#8c905c',  3: '#3e5c38',
-    4: '#b08b5c', 5: '#6b5e50', 6: '#4a7a96',  7: '#2c5282',
-    8: '#1a365d', 9: '#63b3ed', 10: '#d0a868', 11: '#e05a47',
-    12: '#8d7a5b', 13: '#cbd5e0', 14: '#2c5282', 15: '#5d705c',
+    0: terrain('inside'), 1: terrain('city'), 2: terrain('field'), 3: terrain('forest'),
+    4: terrain('hills'), 5: terrain('mountain'), 6: terrain('water'), 7: terrain('deep-water'),
+    8: terrain('underwater'), 9: terrain('flying'), 10: terrain('desert'), 11: terrain('fire'),
+    12: terrain('earth'), 13: terrain('wind'), 14: terrain('deep-water'), 15: terrain('swamp'),
   };
   const SECTOR_NAME = {
     0: 'inside', 1: 'city', 2: 'field', 3: 'forest', 4: 'hills',
@@ -73,7 +77,7 @@
     9: 'flying', 10: 'desert', 11: 'fire', 12: 'earth',
     13: 'wind', 14: 'water', 15: 'swamp',
   };
-  function sectorColor(s) { return SECTOR_COLOR[s] ?? '#a8201a'; }
+  function sectorColor(s) { return SECTOR_COLOR[s] ?? terrain('city'); }
 
   // Lifted sector palette for the dark Obsidian graph canvas
   const SECTOR_COLOR_DARK = {
@@ -286,7 +290,7 @@
     $roomSearch?.addEventListener('input', e => handleRoomSearch(e.target.value));
 
     document.addEventListener('click', e => {
-      if (window.innerWidth > 768) return;
+      if (window.innerWidth > 799) return;
       if ($sidebar.classList.contains('open') &&
           !$sidebar.contains(e.target) &&
           e.target !== $btnSidebar) {
@@ -370,7 +374,7 @@
         }
       })
       .catch(err => {
-        if ($loadingMsg) $loadingMsg.textContent = `Failed: ${err.message}`;
+        if ($loadingMsg) $loadingMsg.textContent = 'The map didn\u2019t load. Refresh the page to try again.';
       });
   }
 
@@ -512,7 +516,7 @@
       updateZoneListActive();
       const zName = getZoneName(zoneId);
       $zoneTitle.textContent = `${zName.toUpperCase()} · GRAPH`;
-      if (window.innerWidth <= 768) $sidebar.classList.remove('open');
+      if (window.innerWidth <= 799) $sidebar.classList.remove('open');
 
       if (viewMode === 'globe') {
         focusGlobeOnZone(zoneId);
@@ -618,7 +622,7 @@
       if (cb) cb();
       return;
     }
-    showLoading('Loading 3D world graph…');
+    showLoading('Loading the 3D world…');
     fetch('/map/world-sphere.json')
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(data => {
@@ -632,7 +636,7 @@
         if (cb) cb();
       })
       .catch(err => {
-        if ($loadingMsg) $loadingMsg.textContent = `Failed to load 3D world: ${err.message}`;
+        if ($loadingMsg) $loadingMsg.textContent = 'The 3D world didn\u2019t load. Refresh the page to try again.';
       });
   }
 
@@ -642,7 +646,7 @@
       if (cb) cb();
       return;
     }
-    showLoading('Loading 2D constellation graph…');
+    showLoading('Loading the graph…');
     fetch('/map/world-graph.json')
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(data => {
@@ -658,7 +662,7 @@
         if (cb) cb();
       })
       .catch(err => {
-        if ($loadingMsg) $loadingMsg.textContent = `Failed to load graph: ${err.message}`;
+        if ($loadingMsg) $loadingMsg.textContent = 'The graph didn\u2019t load. Refresh the page to try again.';
       });
   }
 
@@ -689,12 +693,12 @@
     updateZoneListActive();
 
     if (pushHistory) pushState({});
-    $zoneTitle.textContent = viewMode === 'grid' ? 'WORLD MAP · GRID' : 'WORLD MAP · OBSIDIAN GRAPH';
+    $zoneTitle.textContent = viewMode === 'grid' ? 'WORLD MAP · GRID' : 'WORLD MAP · GRAPH';
     $legend.classList.add('visible');
     $svgWrap.style.display    = 'none';
     $canvasWrap.style.display = '';
     syncViewBtn();
-    if (window.innerWidth <= 768) $sidebar.classList.remove('open');
+    if (window.innerWidth <= 799) $sidebar.classList.remove('open');
 
     if (worldMapData) {
       resizeCanvas();
@@ -825,7 +829,7 @@
         }
       })
       .catch(err => {
-        if ($loadingMsg) $loadingMsg.textContent = `Failed: ${err.message}`;
+        if ($loadingMsg) $loadingMsg.textContent = 'The map didn\u2019t load. Refresh the page to try again.';
       });
   }
 
@@ -1569,7 +1573,7 @@
         const zRoom = currentRooms.find(r => r.id === room.id);
         if (zRoom) {
           showDetail(zRoom);
-          if (window.innerWidth <= 768) {
+          if (window.innerWidth <= 799) {
             $detail.classList.add('open');
             $detail.classList.remove('hidden');
           } else {
@@ -1780,7 +1784,7 @@
     syncViewBtn();
 
     if (pushHistory) pushState({ zone: zoneId });
-    if (window.innerWidth <= 768) $sidebar.classList.remove('open');
+    if (window.innerWidth <= 799) $sidebar.classList.remove('open');
 
     $svgWrap.style.display    = '';
     $canvasWrap.style.display = 'none';
@@ -1796,7 +1800,7 @@
         $zoneTitle.textContent = z ? z.name.toUpperCase() : `ZONE ${zoneId}`;
       })
       .catch(err => {
-        if ($loadingMsg) $loadingMsg.textContent = `Failed: ${err.message}`;
+        if ($loadingMsg) $loadingMsg.textContent = 'The map didn\u2019t load. Refresh the page to try again.';
       });
   }
 
@@ -1892,7 +1896,7 @@
 
     showDetail(room);
 
-    if (window.innerWidth <= 768) {
+    if (window.innerWidth <= 799) {
       $detail.classList.add('open');
       $detail.classList.remove('hidden');
     } else {

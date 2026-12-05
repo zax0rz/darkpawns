@@ -8,7 +8,7 @@ const markdownUrl = Astro.url.pathname.replace(/\/$/, '') + '.md';
   <a href={markdownUrl} type="text/markdown">View as Markdown</a>
 </div>
 <style>
-  .docs-edit-links { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.5rem; }
-  a { display: inline-flex; gap: .4rem; align-items: center; min-height: 44px; color: var(--accent); text-underline-offset: .2em; }
+  .docs-edit-links { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm) var(--space-md-plus); }
+  a { display: inline-flex; gap: var(--space-sm); align-items: center; min-height: 44px; color: var(--accent); text-underline-offset: .2em; }
   a:hover { color: var(--accent-deep); }
 </style>

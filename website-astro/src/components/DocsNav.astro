@@ -31,15 +31,15 @@ const sections = [
 
 <style>
   .docs-nav { border-right: 1px solid var(--rule); padding-right: var(--space-lg); }
-  .docs-home { display: block; margin-bottom: var(--space-lg); color: var(--ink); font-family: var(--font-display); font-size: 1.25rem; }
+  .docs-home { display: block; margin-bottom: var(--space-lg); color: var(--ink); font-family: var(--font-display); font-size: var(--text-lg); }
   .docs-nav section { margin-bottom: var(--space-lg); }
-  .docs-nav .section-label { margin: 0 0 var(--space-xs); font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  .docs-nav .section-label { margin: 0 0 var(--space-xs); font-family: var(--font-mono); font-size: var(--text-micro); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
   .docs-nav .section-label a { color: var(--ink-muted); }
   .docs-nav ul { margin: 0; padding: 0; list-style: none; }
-  .docs-nav li { margin: 0.25rem 0; }
-  .docs-nav li a { color: var(--ink); font-size: 0.9rem; }
+  .docs-nav li { margin: var(--space-xs) 0; }
+  .docs-nav li a { color: var(--ink); font-size: var(--text-sm); }
   .docs-nav li a.active, .docs-nav li a:hover { color: var(--accent); }
-  @media (max-width: 780px) {
+  @media (max-width: 799px) {
     .docs-nav { border-right: 0; border-bottom: 1px solid var(--rule); padding: 0 0 var(--space-md); }
     .docs-home { margin-bottom: var(--space-sm); }
     .docs-nav section { display: inline-block; margin: 0 var(--space-md) 0 0; }

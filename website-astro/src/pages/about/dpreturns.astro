@@ -115,26 +115,26 @@ const timeline = [
 
 <style>
   .about-back { margin-bottom: var(--space-md); }
-  .about-back a { display: inline-block; padding-block: .65rem; }
+  .about-back a { display: inline-block; padding-block: var(--space-sm-plus); }
   .hero { padding-block: var(--space-xl); }
-  .hero h1 { max-width: 14ch; font-size: clamp(3rem, 8vw, 6rem); }
-  .lede { max-width: 43rem; color: var(--ink-muted); font-family: var(--font-display); font-size: clamp(1.25rem, 2.5vw, 1.75rem); line-height: 1.4; }
+  .hero h1 { max-width: 14ch; font-size: var(--text-cover); }
+  .lede { max-width: 43rem; color: var(--ink-muted); font-family: var(--font-display); font-size: var(--text-quote); line-height: 1.4; }
   .summary, .gaps { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-xl); padding-bottom: var(--space-xl); }
   .summary > div, .gaps > div { max-width: var(--content-width); }
   aside { align-self: start; border-top: 2px solid var(--accent); background: var(--paper-deep); padding: var(--space-md); }
-  .checked { color: var(--ink-muted); font-family: var(--font-mono); font-size: .75rem; }
+  .checked { color: var(--ink-muted); font-family: var(--font-mono); font-size: var(--text-xs); }
   code { font-family: var(--font-mono); font-size: .9em; }
   .record-section { background: var(--paper-deep); border-block: 1px solid var(--rule); padding-block: var(--space-xl); }
   .timeline { list-style: none; margin: var(--space-lg) 0 0; padding: 0; border-top: 1px solid var(--rule); }
   .timeline li { display: grid; grid-template-columns: 9rem 1fr; gap: var(--space-lg); padding: var(--space-md) 0; border-bottom: 1px solid var(--rule); }
   .timeline time { color: var(--accent); font-family: var(--font-mono); font-weight: 700; }
-  .timeline h3 { font-size: 1.2rem; margin-bottom: var(--space-xs); }
+  .timeline h3 { font-size: var(--text-md); margin-bottom: var(--space-xs); }
   .timeline p { color: var(--ink-muted); margin: 0 0 var(--space-xs); max-width: var(--content-width); }
-  .timeline a { font-family: var(--font-mono); font-size: .78rem; }
+  .timeline a { font-family: var(--font-mono); font-size: var(--text-xs); }
   .gaps { padding-top: var(--space-xl); }
   .gaps ul, .sources ul { padding-left: 1.2rem; }
   .gaps li, .sources li { margin-bottom: var(--space-sm); }
   .sources { max-width: var(--content-width); padding-block: var(--space-lg) var(--space-xl); border-top: 1px solid var(--rule); }
-  @media (max-width: 720px) { .summary, .gaps { grid-template-columns: 1fr; gap: var(--space-lg); } .timeline li { grid-template-columns: 7rem 1fr; gap: var(--space-md); } }
-  @media (max-width: 520px) { .hero, .summary, .record-section .container, .gaps { padding-inline: var(--space-md); } .timeline li { grid-template-columns: 1fr; gap: var(--space-xs); } }
+  @media (max-width: 799px) { .summary, .gaps { grid-template-columns: 1fr; gap: var(--space-lg); } .timeline li { grid-template-columns: 7rem 1fr; gap: var(--space-md); } }
+  @media (max-width: 640px) { .hero, .summary, .record-section .container, .gaps { padding-inline: var(--space-md); } .timeline li { grid-template-columns: 1fr; gap: var(--space-xs); } }
 </style>

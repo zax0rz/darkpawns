@@ -4,10 +4,10 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "dev": "npm run generate:docs && astro dev",
+    "dev": "npm run generate:docs && npm run generate:routes && astro dev",
     "generate:project": "python3 scripts/project_activity.py",
     "generate:search": "python3 scripts/gen_search_index.py",
-    "build": "npm run generate:docs && npm run generate:project && npm run generate:search && astro build && npm run test:docs",
+    "build": "npm run generate:docs && npm run generate:routes && npm run generate:project && npm run generate:search && astro build && npm run test:docs",
     "preview": "astro preview",
     "astro": "astro",
     "voice-lint": "python3 scripts/voice_lint.py",
@@ -16,7 +16,9 @@
     "test:markdown": "node --test src/lib/no-literal-autolinks.test.mjs src/lib/world-text.test.mjs",
     "test:colorize": "node --experimental-strip-types --test src/lib/mudlog/colorize.test.ts",
     "generate:docs": "node scripts/generate-docs.mjs",
-    "test:docs": "node scripts/check-docs.mjs && node scripts/check-command-docs.mjs && node scripts/check-sitemap.mjs && node scripts/check-redirect-stubs.mjs"
+    "test:docs": "node scripts/check-docs.mjs && node scripts/check-command-docs.mjs && node scripts/check-sitemap.mjs && node scripts/check-redirect-stubs.mjs",
+    "generate:routes": "python3 ../website/scripts/build_routes.py",
+    "test:routes": "node --experimental-strip-types --test src/lib/routes/planner.test.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.3.0",

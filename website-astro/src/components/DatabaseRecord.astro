@@ -26,7 +26,6 @@ const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
   <article class="record-page container" data-record-kind={kind.toLowerCase()} data-vnum={vnum}>
     <Breadcrumb trail={[{ label: 'Database', href: '/database/' }, { label: kind === 'Mob' ? 'Mobs' : 'Items', href: `/${section}/` }, { label: String(vnum), sdName: name }]} />
     <header class="record-header">
-      <p class="eyebrow">{kind} record / VNUM {vnum}</p>
       <h1>{name}</h1>
       <slot name="summary" />
       <p class="record-formats">
@@ -48,28 +47,27 @@ const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
 <style>
   .record-page { max-width: 68rem; padding-block: var(--space-lg) var(--space-xl); }
   .record-header { border-top: 4px solid var(--accent); padding-top: var(--space-md); }
-  .eyebrow { color: var(--accent); font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; letter-spacing: .1em; margin-bottom: var(--space-xs); text-transform: uppercase; }
-  .record-header h1 { max-width: 20ch; font-size: clamp(2.5rem, 5vw + 1rem, 3rem); overflow-wrap: anywhere; }
-  .record-formats { font-family: var(--font-mono); font-size: 0.7rem; }
+  .record-header h1 { max-width: 20ch; font-size: var(--text-display); overflow-wrap: anywhere; }
+  .record-formats { font-family: var(--font-mono); font-size: var(--text-micro); }
   .record-body { display: grid; grid-template-columns: minmax(16rem, .72fr) minmax(0, 1.28fr); gap: var(--space-xl); border-top: 1px solid var(--rule); margin-top: var(--space-lg); padding-top: var(--space-lg); }
-  .record-source { border-top: 1px solid var(--rule); color: var(--ink-muted); font-size: 0.9rem; margin-top: var(--space-xl); padding-top: var(--space-md); }
+  .record-source { border-top: 1px solid var(--rule); color: var(--ink-muted); font-size: var(--text-sm); margin-top: var(--space-xl); padding-top: var(--space-md); }
   .record-source p { margin-bottom: var(--space-xs); }
-  :global(.record-lede) { color: var(--ink-muted); font-size: 1rem; max-width: 54ch; white-space: pre-line; }
+  :global(.record-lede) { color: var(--ink-muted); font-size: var(--text-base); max-width: 54ch; white-space: pre-line; }
   :global(.record-panel) { border-top: 2px solid var(--rule); padding-top: var(--space-md); }
   :global(.record-panel + .record-panel) { margin-top: var(--space-lg); }
-  :global(.record-panel h2) { font-size: 1.5rem; }
-  :global(.record-panel h3) { font-size: 1.25rem; margin-top: var(--space-md); }
+  :global(.record-panel h2) { font-size: var(--text-xl); }
+  :global(.record-panel h3) { font-size: var(--text-lg); margin-top: var(--space-md); }
   :global(.record-stats) { border-collapse: collapse; width: 100%; }
-  :global(.record-stats th), :global(.record-stats td) { border-top: 1px solid var(--rule); padding: .45rem 0; text-align: left; vertical-align: top; }
-  :global(.record-stats th) { color: var(--ink-muted); font-family: var(--font-mono); font-size: 0.7rem; font-weight: 400; padding-right: var(--space-md); text-transform: uppercase; width: 48%; }
-  :global(.record-stats td) { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: anywhere; }
+  :global(.record-stats th), :global(.record-stats td) { border-top: 1px solid var(--rule); padding: var(--space-sm) 0; text-align: left; vertical-align: top; }
+  :global(.record-stats th) { color: var(--ink-muted); font-family: var(--font-mono); font-size: var(--text-micro); font-weight: 400; padding-right: var(--space-md); text-transform: uppercase; width: 48%; }
+  :global(.record-stats td) { font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
   :global(.record-list) { list-style: none; margin: 0; padding: 0; }
-  :global(.record-list li) { border-top: 1px solid var(--rule); padding-block: .45rem; }
-  :global(.record-list small) { color: var(--ink-muted); display: block; font-family: var(--font-mono); font-size: 0.7rem; }
+  :global(.record-list li) { border-top: 1px solid var(--rule); padding-block: var(--space-sm); }
+  :global(.record-list small) { color: var(--ink-muted); display: block; font-family: var(--font-mono); font-size: var(--text-micro); }
   :global(.record-empty) { color: var(--ink-muted); font-style: italic; }
-  :global(.flag-list) { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: 0; padding: 0; }
-  :global(.flag-list li) { border: 1px solid var(--rule); font-family: var(--font-mono); font-size: 0.7rem; padding: .15rem .4rem; }
-  @media (max-width: 760px) {
+  :global(.flag-list) { display: flex; flex-wrap: wrap; gap: var(--space-xs); list-style: none; margin: 0; padding: 0; }
+  :global(.flag-list li) { border: 1px solid var(--rule); font-family: var(--font-mono); font-size: var(--text-micro); padding: var(--space-2xs) var(--space-sm); }
+  @media (max-width: 799px) {
     .record-page { padding-inline: var(--space-md); }
     .record-body { grid-template-columns: 1fr; gap: var(--space-lg); }
   }

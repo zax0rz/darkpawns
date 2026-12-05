@@ -74,7 +74,7 @@
   .search-overlay {
     position: fixed;
     inset: 0;
-    z-index: 999;
+    z-index: var(--z-modal);
     display: flex;
     align-items: flex-start;
     justify-content: center;
@@ -88,7 +88,7 @@
   .search-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(26, 22, 20, 0.72);
+    background: var(--scrim);
   }
 
   .search-card {
@@ -132,9 +132,9 @@
     border: none;
     outline: none;
     font-family: var(--font-body);
-    font-size: 1.15rem;
+    font-size: var(--text-md);
     color: var(--ink);
-    padding: 0.4rem 0;
+    padding: var(--space-sm) 0;
   }
 
   #dp-search-input::placeholder {
@@ -151,10 +151,10 @@
     background: none;
     border: none;
     color: var(--ink-muted);
-    font-size: 1.4rem;
+    font-size: var(--text-xl);
     cursor: pointer;
     line-height: 1;
-    padding: 0 0.25rem;
+    padding: 0 var(--space-xs);
   }
   .btn-clear:hover { color: var(--accent); }
 
@@ -163,10 +163,10 @@
     border: 1px solid var(--ink);
     border-radius: 2px;
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: var(--text-micro);
     font-weight: 700;
     color: var(--ink-muted);
-    padding: 0.25rem 0.5rem;
+    padding: var(--space-xs) var(--space-sm);
     cursor: pointer;
     text-transform: uppercase;
   }
@@ -177,10 +177,10 @@
 
   .search-filters {
     display: flex;
-    gap: 0.35rem;
+    gap: var(--space-xs);
     padding: 0.5rem var(--space-md);
     background: var(--paper);
-    border-bottom: 1px solid rgba(26, 22, 20, 0.15);
+    border-bottom: 1px solid var(--rule-faint);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -192,10 +192,10 @@
     border-radius: 2px;
     color: var(--ink);
     font-family: var(--font-display);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    padding: 0.2rem 0.55rem;
+    padding: var(--space-xs) var(--space-sm);
     cursor: pointer;
     white-space: nowrap;
   }
@@ -226,13 +226,13 @@
   }
   .empty-title {
     font-family: var(--font-display);
-    font-size: 1.35rem;
+    font-size: var(--text-xl);
     color: var(--ink);
     margin-bottom: var(--space-xs);
   }
   .empty-sub {
     color: var(--ink-muted);
-    font-size: 0.95rem;
+    font-size: var(--text-sm);
     margin-bottom: var(--space-md);
   }
   .search-quick-queries {
@@ -240,9 +240,9 @@
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-sm);
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--ink-muted);
   }
   .quick-link {
@@ -251,8 +251,8 @@
     border-radius: 2px;
     color: var(--accent);
     font-family: var(--font-mono);
-    font-size: 0.75rem;
-    padding: 0.15rem 0.4rem;
+    font-size: var(--text-xs);
+    padding: var(--space-2xs) var(--space-sm);
     cursor: pointer;
   }
   .quick-link:hover {
@@ -266,11 +266,11 @@
     padding: 0.4rem var(--space-md);
     background: var(--paper-deep);
     border-top: 1px solid var(--ink);
-    border-bottom: 1px solid rgba(26, 22, 20, 0.15);
+    border-bottom: 1px solid var(--rule-faint);
     font-family: var(--font-display);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps);
     color: var(--ink-muted);
     display: flex;
     justify-content: space-between;
@@ -286,11 +286,11 @@
     justify-content: space-between;
     gap: var(--space-md);
     padding: 0.6rem var(--space-md);
-    border-bottom: 1px solid rgba(26, 22, 20, 0.08);
+    border-bottom: 1px solid var(--rule-faint);
     color: var(--ink);
     text-decoration: none;
     cursor: pointer;
-    transition: background 0.08s ease;
+    transition: background var(--dur-fast) ease;
   }
 
   :global(.search-item:hover),
@@ -304,19 +304,19 @@
   :global(.search-item-main) {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: var(--space-2xs);
     overflow: hidden;
   }
 
   :global(.search-item-title-row) {
     display: flex;
     align-items: baseline;
-    gap: 0.5rem;
+    gap: var(--space-sm);
   }
 
   :global(.search-item-title) {
     font-family: var(--font-display);
-    font-size: 1.05rem;
+    font-size: var(--text-base);
     color: var(--ink);
     line-height: 1.2;
   }
@@ -327,7 +327,7 @@
   }
 
   :global(.search-item-desc) {
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     color: var(--ink-muted);
     line-height: 1.35;
     margin: 0;
@@ -340,32 +340,28 @@
   :global(.search-item-meta) {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-sm);
     flex-shrink: 0;
   }
 
   :global(.search-badge) {
     font-family: var(--font-mono);
-    font-size: 0.65rem;
+    font-size: var(--text-micro);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.15rem 0.35rem;
+    padding: var(--space-2xs) var(--space-xs);
     border: 1px solid var(--ink);
     border-radius: 2px;
     background: var(--paper);
     color: var(--ink);
   }
 
-  :global(.search-badge.help) { background: #EAE3CF; }
-  :global(.search-badge.items) { background: #E5DAC1; }
-  :global(.search-badge.mobs) { background: #EAD0CF; color: var(--accent-deep); border-color: var(--accent); }
-  :global(.search-badge.world) { background: #D9E4D9; color: #2B662B; border-color: #2B662B; }
-  :global(.search-badge.docs) { background: #E0DBCE; }
-  :global(.search-badge.logs) { background: #E5DAC1; }
+  /* Every badge is the same stamp: the label names the section. Green is a
+     status signal and oxblood is the one accent, so neither codes a category. */
 
   :global(.search-vnum) {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: var(--text-micro);
     color: var(--ink-muted);
   }
 
@@ -373,9 +369,9 @@
     display: block;
     padding: 0.45rem var(--space-md);
     background: var(--paper);
-    border-bottom: 1px solid rgba(26, 22, 20, 0.12);
+    border-bottom: 1px solid var(--rule-faint);
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: var(--text-micro);
     color: var(--accent);
     text-decoration: none;
     text-align: right;
@@ -386,7 +382,7 @@
   }
 
   :global(mark) {
-    background: #E8D39E;
+    background: var(--highlight);
     color: var(--ink);
     font-weight: 600;
     padding: 0 1px;
@@ -400,7 +396,7 @@
     padding: 0.45rem var(--space-md);
     background: var(--paper-deep);
     border-top: 1px solid var(--ink);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--ink-muted);
   }
 
@@ -413,14 +409,14 @@
     background: var(--paper);
     border: 1px solid var(--ink);
     border-radius: 2px;
-    padding: 0.1rem 0.35rem;
+    padding: var(--space-2xs) var(--space-xs);
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: var(--text-micro);
     color: var(--ink);
   }
 
   .search-count {
-    font-size: 0.72rem;
+    font-size: var(--text-micro);
     color: var(--ink-muted);
   }
 

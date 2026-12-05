@@ -79,17 +79,17 @@ const earlyStaff = [
   .section-heading h2 { margin-bottom: var(--space-xs); }
   .section-heading p { color: var(--ink-muted); margin: 0; }
   .credit-list { margin: 0; max-width: 52rem; }
-  .credit-list div { display: grid; grid-template-columns: minmax(14rem, 1fr) 2fr; gap: var(--space-md); padding: .7rem 0; border-top: 1px solid color-mix(in srgb, var(--rule) 35%, transparent); }
-  .credit-list dt { font-family: var(--font-display); font-size: 1.1rem; }
+  .credit-list div { display: grid; grid-template-columns: minmax(14rem, 1fr) 2fr; gap: var(--space-md); padding: var(--space-sm-plus) 0; border-top: 1px solid color-mix(in srgb, var(--rule) 35%, transparent); }
+  .credit-list dt { font-family: var(--font-display); font-size: var(--text-md); }
   .credit-list dd { color: var(--ink-muted); margin: 0; }
-  .archived-quote { max-width: 44rem; font-family: var(--font-display); font-size: 1.35rem; margin-bottom: var(--space-md); }
+  .archived-quote { max-width: 44rem; font-family: var(--font-display); font-size: var(--text-xl); margin-bottom: var(--space-md); }
   .wizard-list { display: flex; flex-wrap: wrap; gap: var(--space-sm); list-style: none; margin: 0; padding: 0; }
-  .wizard-list li { border: 1px solid var(--rule); background: var(--paper-deep); padding: .4rem .7rem; font-family: var(--font-mono); font-size: .85rem; }
-  .lineage { display: flex; align-items: center; gap: var(--space-md); margin: 0 0 var(--space-md); font-family: var(--font-display); font-size: clamp(1.2rem, 3vw, 1.75rem); }
+  .wizard-list li { border: 1px solid var(--rule); background: var(--paper-deep); padding: var(--space-sm) var(--space-sm-plus); font-family: var(--font-mono); font-size: var(--text-sm); }
+  .lineage { display: flex; align-items: center; gap: var(--space-md); margin: 0 0 var(--space-md); font-family: var(--font-display); font-size: var(--text-quote); }
   .lineage b { color: var(--accent); }
   .credit-note { max-width: 58ch; color: var(--ink-muted); }
-  .community-credit h2 { font-size: clamp(1.75rem, 3vw, 2.25rem); margin-bottom: var(--space-sm); }
-  @media (max-width: 650px) {
+  .community-credit h2 { font-size: var(--text-feature); margin-bottom: var(--space-sm); }
+  @media (max-width: 799px) {
     .credits-page { padding-inline: var(--space-md); }
     .credit-list div { grid-template-columns: 1fr; gap: 0; }
     .lineage { align-items: flex-start; flex-direction: column; gap: var(--space-xs); }

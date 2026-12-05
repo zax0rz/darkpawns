@@ -37,8 +37,9 @@ const jsonLd = JSON.stringify({
 <script type="application/ld+json" set:html={jsonLd}></script>
 
 <style>
-  .crumb { color: var(--ink-muted); font-family: var(--font-mono); font-size: .72rem; margin-bottom: var(--space-lg); }
-  .crumb a { color: var(--ink-muted); }
+  .crumb { color: var(--ink-muted); font-family: var(--font-mono); font-size: var(--text-micro); margin-bottom: var(--space-lg); }
+  /* 24px tall so each crumb is a comfortable target on a phone (WCAG 2.5.8). */
+  .crumb a { display: inline-block; line-height: 24px; color: var(--ink-muted); }
   .crumb a:hover { color: var(--accent); }
   .crumb-sep { color: var(--ink-muted); margin-inline: .35em; }
 </style>

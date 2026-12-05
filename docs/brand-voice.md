@@ -620,6 +620,30 @@ The docs at darkpawns.org/docs follow [`docs-style.md`](docs-style.md) for struc
 | **Build** | Saving publishes the script immediately. There's no draft or undo, so keep a copy of the old text if you may need to restore it. | Unlike room and mob drafts, Lua scripts go live the second you click **Save**. The server syntax-checks your code first, so a typo won't crash the parser, but logic bugs are all yours on the next trigger. |
 | **Reference (Glossary)** | **linkdead:** A character whose client disconnected while the character remains in the game. | **linkdead:** Still standing in the room after your connection dropped. `help LINK` promises you'll auto-flee if attacked, but staff commented that out in 1999 because players abused it (`src/fight.c`). You just stand there taking hits, and you still count toward your 3-character limit (`help MULTI`). |
 
+## 8.7 Interface Copy: The Site's Own Chrome
+
+Buttons, menus, labels, empty states, loading lines, errors and the 404 page on darkpawns.org. This is the voice of the building, not of the world inside it: Layer 1 clarity with Layer 3 warmth, and §8.5's rules for errors. The world can be hostile here only when the text is about the world.
+
+**Rules**
+
+- **Buttons say what happens,** in sentence case: "Enter the game", "Send privately", "Copy link". Not "Submit", "Click here" or "Learn more".
+- **Loading lines name the thing:** "Loading the map…". One ellipsis character, no percentage unless it is real.
+- **Errors say what happened, then what to do,** in plain words: "The map didn't load. Refresh the page to try again." Never a status code, an exception message, a file name, or "please".
+- **Empty states give the next move:** "No matches for "dragon". Try a spell name, an item type, or a VNUM." A single dry line is welcome here, never in an error.
+- **Labels are nouns from the game or the archive,** not from the codebase or another product: "Graph", not "Obsidian graph"; "Room 3001", not "vnum 3001" in a heading.
+- **No eyebrows.** The breadcrumb says where the reader is (DESIGN.md, Do's and Don'ts).
+- **The dash ban applies** (§5.5), and so do real plurals (§8.5).
+
+**Before and after**
+
+| Before | After |
+| --- | --- |
+| Failed: HTTP 404 | The map didn't load. Refresh the page to try again. |
+| Error loading world database. Please refresh the page. | The database didn't load. Refresh the page to try again. |
+| Failed to load index | Search didn't load. Refresh the page to try again. |
+| WORLD MAP · OBSIDIAN GRAPH | WORLD MAP · GRAPH |
+| The message could not be sent. Please try again later. | The message didn't send. Try again in a few minutes, or write to us on Discord. |
+
 ## 9. Quick Reference Card
 
 ### The framework at a glance
