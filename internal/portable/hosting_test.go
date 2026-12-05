@@ -88,7 +88,22 @@ func TestPublishMudletPreservesOtherFilesAndRefusesMissingPayload(t *testing.T) 
 
 func TestSupervisionRespectsStopAndPendingRecovery(t *testing.T) {
 	bundle := fixture(t)
-	instance := filepath.Join(t.TempDir(), "world")
+	// Reach the instance through a symlink on every platform that allows one,
+	// as macOS temp dirs always do (/var -> /private/var). readUpdate compares
+	// the journal against the canonical instance, so a fixture built from the
+	// link path must fail here on Linux too, not only on the macOS runner.
+	root := t.TempDir()
+	instance := filepath.Join(root, "world")
+	if runtime.GOOS != "windows" {
+		real := filepath.Join(root, "real")
+		if err := os.Mkdir(real, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(root, "link")); err != nil {
+			t.Fatal(err)
+		}
+		instance = filepath.Join(root, "link", "world")
+	}
 	if err := Init(bundle, instance, 4350); err != nil {
 		t.Fatal(err)
 	}
@@ -107,13 +122,9 @@ func TestSupervisionRespectsStopAndPendingRecovery(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(instance, ".updates"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	id := strings.Repeat("a", 32)
-	if err := saveUpdate(instance, updateRecord{
-		ID:        id,
-		Phase:     "prepared",
-		Previous:  filepath.Join(instance, "releases", "previous"),
-		Candidate: filepath.Join(updatePath(instance), id, "release"),
-	}); err != nil {
+	// PrepareUpdate writes the journal from the canonical instance path;
+	// journalRecord builds the fixture the same way.
+	if err := saveUpdate(instance, journalRecord(instance, strings.Repeat("a", 32), "prepared")); err != nil {
 		t.Fatal(err)
 	}
 	if err := ensureSupervised(context.Background(), "missing bundle must not launch", instance); err != nil {
