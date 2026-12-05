@@ -162,7 +162,7 @@ export class OmnisearchClient {
   private async loadIndex() {
     if (this.isIndexLoaded || this.isLoading) return;
     this.isLoading = true;
-    if (this.countEl) this.countEl.textContent = 'Loading index...';
+    if (this.countEl) this.countEl.textContent = 'Loading the index\u2026';
 
     try {
       const res = await fetch('/data/search-index.json');
@@ -175,7 +175,7 @@ export class OmnisearchClient {
       }
     } catch (err) {
       console.error('Failed to load search index:', err);
-      if (this.countEl) this.countEl.textContent = 'Failed to load index';
+      if (this.countEl) this.countEl.textContent = 'Search didn\u2019t load. Refresh the page to try again.';
     } finally {
       this.isLoading = false;
     }

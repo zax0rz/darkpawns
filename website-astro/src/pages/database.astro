@@ -154,7 +154,6 @@ const itemCount = items.length.toLocaleString('en-US');
       <!-- Right Column: Complete Record Sheet & Map Integration -->
       <div id="db-content" tabindex="0">
         <div id="db-empty-state">
-          <p class="empty-eyebrow">World File Inspector</p>
           <h2>Select a mob or item from the index</h2>
           <p>
             Every creature, weapon, armor piece, spell scroll, and shopkeeper parsed directly from the
@@ -174,13 +173,6 @@ const itemCount = items.length.toLocaleString('en-US');
 
 <style is:global>
   #db-page {
-    --text-xs: 0.75rem;
-    --text-sm: 0.875rem;
-    --text-base: 1rem;
-    --text-md: 1.125rem;
-    --text-lg: 1.25rem;
-    --text-xl: 1.5rem;
-    --text-2xl: 2rem;
     --space-2xl: 3rem;
     display: flex;
     flex-direction: column;
@@ -232,15 +224,15 @@ const itemCount = items.length.toLocaleString('en-US');
     color: var(--ink);
     font-family: var(--font-display);
     font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-weight: 400;
+    letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
-    padding: 0.45rem 0.9rem;
+    padding: var(--space-sm) var(--space-md);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    gap: var(--space-sm);
+    transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
   }
 
   .db-tab:last-child {
@@ -267,7 +259,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .db-static-links {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: var(--space-sm);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--ink-muted);
@@ -298,7 +290,7 @@ const itemCount = items.length.toLocaleString('en-US');
     color: var(--ink);
     font-family: var(--font-mono);
     font-size: var(--text-sm);
-    padding: 0.45rem 0.75rem;
+    padding: var(--space-sm) var(--space-sm-plus);
     border-radius: 0;
   }
 
@@ -319,8 +311,8 @@ const itemCount = items.length.toLocaleString('en-US');
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 0.45rem 0.65rem;
+    letter-spacing: var(--tracking-caps);
+    padding: var(--space-sm) var(--space-sm-plus);
     cursor: pointer;
     white-space: nowrap;
   }
@@ -343,7 +335,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .filter-field {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: var(--space-xs);
   }
 
   .filter-field[hidden] {
@@ -355,7 +347,7 @@ const itemCount = items.length.toLocaleString('en-US');
     font-size: var(--text-xs);
     color: var(--ink-muted);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-caps);
     white-space: nowrap;
   }
 
@@ -365,7 +357,7 @@ const itemCount = items.length.toLocaleString('en-US');
     color: var(--ink);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    padding: 0.3rem 0.5rem;
+    padding: var(--space-xs) var(--space-sm);
     border-radius: 0;
     cursor: pointer;
     max-width: 14rem;
@@ -426,7 +418,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .db-zone-divider {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: var(--z-raised);
     background: var(--paper-deep);
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
@@ -436,7 +428,7 @@ const itemCount = items.length.toLocaleString('en-US');
     font-weight: 600;
     color: var(--ink-muted);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-caps);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -447,10 +439,10 @@ const itemCount = items.length.toLocaleString('en-US');
     padding: 0.6rem var(--space-md);
     cursor: pointer;
     background: var(--paper);
-    transition: background-color 0.1s ease;
+    transition: background-color var(--dur-fast) ease;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: var(--space-xs);
   }
 
   .db-list-item:hover {
@@ -503,13 +495,13 @@ const itemCount = items.length.toLocaleString('en-US');
   .db-item-badges {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: var(--space-xs);
     flex-wrap: wrap;
   }
 
   .db-mini-tag {
     border: 1px solid var(--rule);
-    padding: 0.05rem 0.3rem;
+    padding: var(--space-2xs) var(--space-xs);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.2;
@@ -540,14 +532,6 @@ const itemCount = items.length.toLocaleString('en-US');
     border-bottom: 1px solid var(--rule);
   }
 
-  .empty-eyebrow {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    color: var(--accent);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    margin-bottom: var(--space-xs);
-  }
 
   #db-empty-state h2 {
     font-family: var(--font-display);
@@ -576,8 +560,8 @@ const itemCount = items.length.toLocaleString('en-US');
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 0.45rem 0.75rem;
+    letter-spacing: var(--tracking-caps);
+    padding: var(--space-sm) var(--space-sm-plus);
     margin-bottom: var(--space-md);
     cursor: pointer;
   }
@@ -599,13 +583,12 @@ const itemCount = items.length.toLocaleString('en-US');
     font-size: var(--text-xs);
     color: var(--ink-muted);
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps);
     margin-bottom: var(--space-xs);
   }
 
-  .sheet-eyebrow {
-    color: var(--accent);
-    font-weight: 600;
+  .sheet-id {
+    color: var(--ink-muted);
   }
 
   .sheet-actions {
@@ -636,8 +619,8 @@ const itemCount = items.length.toLocaleString('en-US');
 
   .sheet-title {
     font-family: var(--font-display);
-    font-size: var(--text-2xl);
-    font-weight: 700;
+    font-size: var(--text-3xl);
+    font-weight: 400;
     color: var(--ink);
     margin: 0 0 var(--space-xs);
     line-height: 1.15;
@@ -674,12 +657,12 @@ const itemCount = items.length.toLocaleString('en-US');
   .sheet-section-title {
     font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 700;
+    font-weight: 400;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps);
     color: var(--ink);
     border-bottom: 1px solid var(--ink);
-    padding-bottom: 0.35rem;
+    padding-bottom: var(--space-xs);
     margin: 0 0 var(--space-sm);
     display: flex;
     align-items: baseline;
@@ -707,7 +690,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .sheet-dl dt,
   .sheet-dl dd {
     margin: 0;
-    padding: 0.4rem 0;
+    padding: var(--space-sm) 0;
     border-bottom: 1px solid var(--rule);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
@@ -738,7 +721,7 @@ const itemCount = items.length.toLocaleString('en-US');
   }
 
   .attr-cell {
-    padding: 0.45rem 0.25rem;
+    padding: var(--space-sm) var(--space-xs);
     text-align: center;
     border-right: 1px solid var(--rule);
     font-family: var(--font-mono);
@@ -766,7 +749,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .sheet-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: var(--space-xs);
     list-style: none;
     margin: 0;
     padding: 0;
@@ -775,7 +758,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .sheet-tag {
     border: 1px solid var(--rule);
     background: var(--paper-deep);
-    padding: 0.2rem 0.5rem;
+    padding: var(--space-xs) var(--space-sm);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--ink);
@@ -826,7 +809,7 @@ const itemCount = items.length.toLocaleString('en-US');
 
   .xref-item {
     border-bottom: 1px solid var(--rule);
-    padding: 0.55rem 0;
+    padding: var(--space-sm) 0;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -837,7 +820,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .xref-main {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: var(--space-2xs);
     min-width: 0;
   }
 
@@ -878,7 +861,7 @@ const itemCount = items.length.toLocaleString('en-US');
   .xref-actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-sm);
     flex-shrink: 0;
   }
 
@@ -887,7 +870,7 @@ const itemCount = items.length.toLocaleString('en-US');
     align-items: center;
     border: 1px solid var(--rule);
     background: var(--paper-deep);
-    padding: 0.2rem 0.5rem;
+    padding: var(--space-xs) var(--space-sm);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--ink);
@@ -932,6 +915,8 @@ const itemCount = items.length.toLocaleString('en-US');
     color: var(--ink);
   }
 
+  .db-static-links a { display: inline-block; line-height: 24px; }
+
   .minimap-bar a {
     color: var(--accent);
     text-decoration: none;
@@ -969,7 +954,7 @@ const itemCount = items.length.toLocaleString('en-US');
   }
 
   /* ── Responsive Mobile View ── */
-  @media (max-width: 960px) {
+  @media (max-width: 959px) {
     #db-page {
       height: auto;
       min-height: calc(100dvh - 6rem);
@@ -990,26 +975,26 @@ const itemCount = items.length.toLocaleString('en-US');
     .db-toolbar-filters {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.35rem;
+      gap: var(--space-xs);
     }
 
     .filter-field {
       width: 100%;
       flex-direction: column;
       align-items: stretch;
-      gap: 0.15rem;
+      gap: var(--space-2xs);
     }
 
     .filter-field select {
       width: 100%;
       max-width: none;
-      padding: 0.35rem 0.45rem;
+      padding: var(--space-xs) var(--space-sm);
     }
 
     .db-filter-summary {
       grid-column: 1 / -1;
       margin-left: 0;
-      padding-top: 0.15rem;
+      padding-top: var(--space-2xs);
     }
 
     #db-main {
@@ -1043,10 +1028,10 @@ const itemCount = items.length.toLocaleString('en-US');
     .sheet-mobile-back {
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
+      gap: var(--space-xs);
       position: sticky;
       top: 0.5rem;
-      z-index: 5;
+      z-index: var(--z-hud);
     }
 
     .sheet-grid {
@@ -1056,7 +1041,7 @@ const itemCount = items.length.toLocaleString('en-US');
 
     .minimap-caption {
       flex-direction: column;
-      gap: 0.15rem;
+      gap: var(--space-2xs);
     }
   }
 </style>

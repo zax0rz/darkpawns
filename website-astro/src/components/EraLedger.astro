@@ -53,7 +53,7 @@ const {
     padding: 0.85rem var(--space-sm);
     border-bottom: 1px solid var(--rule);
     align-items: baseline;
-    transition: background-color 140ms var(--ease-out-expo);
+    transition: background-color var(--dur-fast) var(--ease-out-expo);
   }
 
   /* Continuous hairline chronology spine running behind the ink ticks. */
@@ -82,9 +82,9 @@ const {
   .era-year-col {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: var(--space-sm);
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raised);
   }
 
   .era-tick {
@@ -93,7 +93,7 @@ const {
     flex-shrink: 0;
     border: 1px solid var(--rule);
     background: var(--paper);
-    transition: background-color 140ms var(--ease-out-expo), border-color 140ms var(--ease-out-expo);
+    transition: background-color var(--dur-fast) var(--ease-out-expo), border-color var(--dur-fast) var(--ease-out-expo);
   }
   .era-ledger--paper-deep .era-tick {
     background: var(--paper-deep);
@@ -106,7 +106,7 @@ const {
 
   .era-year-col time {
     font-family: var(--font-mono);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     font-weight: 700;
     letter-spacing: 0.04em;
     color: var(--accent);
@@ -121,24 +121,24 @@ const {
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-md);
-    margin-bottom: 0.2rem;
+    margin-bottom: var(--space-xs);
   }
 
   .era-title {
     font-family: var(--font-display);
     font-weight: 400;
-    font-size: 1.1rem;
+    font-size: var(--text-md);
     color: var(--ink);
   }
 
   .era-source {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.06em;
+    font-size: var(--text-micro);
+    letter-spacing: var(--tracking-caps);
     color: var(--ink-muted);
     white-space: nowrap;
     opacity: 0.72;
-    transition: opacity 140ms var(--ease-out-expo), color 140ms var(--ease-out-expo);
+    transition: opacity var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo);
   }
   .era-row:hover .era-source,
   .era-row:focus-within .era-source {
@@ -149,7 +149,7 @@ const {
   .era-text {
     margin: 0;
     color: var(--ink-muted);
-    font-size: 0.98rem;
+    font-size: var(--text-base);
     line-height: 1.55;
     max-width: 64ch;
   }
@@ -158,12 +158,12 @@ const {
     .era-row {
       grid-template-columns: 4.75rem minmax(0, 1fr);
       gap: var(--space-sm);
-      padding-inline: 0.25rem;
+      padding-inline: var(--space-xs);
     }
     .era-row::before { left: 0.47rem; }
     .era-head {
       flex-direction: column;
-      gap: 0.1rem;
+      gap: var(--space-2xs);
     }
     .era-source { opacity: 1; }
   }

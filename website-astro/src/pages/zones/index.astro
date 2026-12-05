@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Breadcrumb from '../../components/Breadcrumb.astro';
 import { zonesSorted, totalRooms } from '../../lib/zones';
 
 const jsonLd = {
@@ -80,7 +81,7 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
 
   <article class="directory container">
     <header class="dir-header">
-      <p class="eyebrow"><a href="/world/">The World</a> &raquo; Zone Atlas</p>
+      <Breadcrumb trail={[{ label: 'The World', href: '/world/' }, { label: 'Zone Index' }]} />
       <h1>Zone Index</h1>
       <p class="lede">
         {zonesSorted.length} zones holding {totalRooms.toLocaleString('en-US')} rooms, parsed directly from the active{' '}
@@ -225,18 +226,9 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
   .directory {
     padding-block: var(--space-lg) var(--space-xl);
   }
-  .eyebrow {
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    margin: 0 0 var(--space-xs);
-  }
   .lede {
     color: var(--ink-muted);
-    font-size: 1.15rem;
+    font-size: var(--text-md);
     max-width: 62ch;
     margin: 0;
   }
@@ -262,16 +254,16 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
   .tally dd {
     margin: 0;
     font-family: var(--font-display);
-    font-size: 1.75rem;
+    font-size: var(--text-2xl);
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
   .tally dt {
-    margin-top: 0.15rem;
+    margin-top: var(--space-2xs);
     color: var(--ink-muted);
     font-family: var(--font-mono);
-    font-size: 0.75rem;
-    letter-spacing: 0.06em;
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
   }
 
@@ -291,9 +283,9 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
   }
   #zone-filter-input {
     width: 100%;
-    padding: 0.45rem 0.75rem;
+    padding: var(--space-sm) var(--space-sm-plus);
     font-family: var(--font-mono);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--ink);
     background: var(--paper-deep);
     border: 1px solid var(--ink);
@@ -310,7 +302,7 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
   }
   .dir-status {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--ink-muted);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -318,14 +310,14 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
   .sort-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: var(--space-xs);
   }
   .sort-pill {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.25rem 0.55rem;
+    padding: var(--space-xs) var(--space-sm);
     border: 1px solid var(--rule);
     background: var(--paper-deep);
     color: var(--ink);
@@ -363,12 +355,12 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-bottom: 0.15rem;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-2xs);
   }
   .zone-link {
     font-family: var(--font-display);
-    font-size: 1.15rem;
+    font-size: var(--text-md);
     color: var(--ink);
     text-decoration: none;
   }
@@ -378,25 +370,25 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
   }
   .zone-lvl {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--accent);
-    padding: 0.05rem 0.38rem;
+    padding: var(--space-2xs) var(--space-sm);
     border: 1px solid var(--rule);
     background: var(--paper);
   }
   .zone-builder {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--ink-muted);
   }
   .zone-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: var(--space-xs);
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--ink-muted);
   }
   .zone-shops {
@@ -406,14 +398,14 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
   .zone-actions {
     display: flex;
     flex-shrink: 0;
-    gap: 0.35rem;
+    gap: var(--space-xs);
   }
   .zone-pill {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.22rem 0.5rem;
+    padding: var(--space-xs) var(--space-sm);
     border: 1px solid var(--rule);
     background: var(--paper-deep);
     color: var(--ink);
@@ -426,7 +418,7 @@ const totalShops = zonesSorted.reduce((sum, z) => sum + z.shops.length, 0);
     text-decoration: none;
   }
 
-  @media (max-width: 720px) {
+  @media (max-width: 799px) {
     .tally {
       grid-template-columns: repeat(2, 1fr);
     }

@@ -269,7 +269,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       console.error('Failed to load database:', err);
       if (loadingEl) {
-        loadingEl.textContent = 'Error loading world database. Please refresh the page.';
+        loadingEl.textContent = 'The database didn\u2019t load. Refresh the page to try again.';
       }
     }
   }
@@ -445,7 +445,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Default selection on desktop so the right pane isn't blank
-    if (window.innerWidth > 960) {
+    if (window.innerWidth > 959) {
       const defaultMob = dbData.mobs[3005] ? 3005 : mobsList[0]?.v;
       if (currentTab === 'mobs' && defaultMob) {
         selectRecord(defaultMob, 'mobs', false);
@@ -720,7 +720,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (contentPane) contentPane.scrollTop = 0;
-    if (window.innerWidth <= 960) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (window.innerWidth <= 959) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function renderZoneMiniMap(containerId, zoneId, highlightRoomIds) {
@@ -870,7 +870,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <header class="sheet-header">
           <div class="sheet-meta-bar">
-            <span class="sheet-eyebrow">Mob Record · VNUM #${mob.v} · ${escapeHtml(primaryZoneName)}</span>
+            <span class="sheet-id">Mob Record · VNUM #${mob.v} · ${escapeHtml(primaryZoneName)}</span>
             <div class="sheet-actions">
               <a href="/mobs/${mob.v}/">Permanent page</a>
               <span>·</span>
@@ -1143,7 +1143,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <header class="sheet-header">
           <div class="sheet-meta-bar">
-            <span class="sheet-eyebrow">Item Record · VNUM #${item.v} · ${escapeHtml(item.type)}</span>
+            <span class="sheet-id">Item Record · VNUM #${item.v} · ${escapeHtml(item.type)}</span>
             <div class="sheet-actions">
               <a href="/items/${item.v}/">Permanent page</a>
               <span>·</span>

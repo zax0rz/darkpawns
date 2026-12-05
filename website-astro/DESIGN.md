@@ -8,9 +8,16 @@ colors:
   ink-muted: "#56504A"
   oxblood: "#A8201A"
   oxblood-deep: "#7A1812"
-  oxblood-on-dark: "#CF4B42"
+  oxblood-on-dark: "#D04E45"
   registration: "#0F0F0F"
   online: "#3A8A3A"
+  online-text: "#2B662B"
+  highlight: "#E8D39E"
+  crt: "#0A0908"
+  crt-ink: "#C8B896"
+  crt-dim: "#8D8474"
+  crt-select: "#3A2A1A"
+  crt-mark: "#2A1D12"
 typography:
   display:
     fontFamily: "DM Serif Display, Georgia, serif"
@@ -48,15 +55,56 @@ typography:
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: "0.08em"
+  scale:
+    micro: "0.7rem"
+    xs: "0.8rem"
+    sm: "0.9rem"
+    base: "1rem"
+    md: "1.15rem"
+    lg: "1.25rem"
+    xl: "1.375rem"
+    2xl: "1.75rem"
+    3xl: "2rem"
+    title: "clamp(1.25rem, 2vw + 0.5rem, 1.5rem)"
+    quote: "clamp(1.25rem, 2.2vw, 1.75rem)"
+    headline: "clamp(1.75rem, 3vw + 0.5rem, 2rem)"
+    feature: "clamp(1.75rem, 3vw, 2.5rem)"
+    display: "clamp(2.5rem, 5vw + 1rem, 3rem)"
+    cover: "clamp(2.5rem, 4.6vw, 4rem)"
 rounded:
   sharp: "0"
   micro: "2px"
+rule:
+  hair: "1px"
+  frame: "2px"
 spacing:
+  2xs: "0.125rem"
   xs: "0.25rem"
   sm: "0.5rem"
+  sm-plus: "0.75rem"
   md: "1rem"
+  md-plus: "1.5rem"
   lg: "2rem"
   xl: "4rem"
+breakpoints:
+  phone: "640px"
+  tablet: "800px"
+  wide: "960px"
+motion:
+  ease: "cubic-bezier(0.22, 1, 0.36, 1)"
+  press: "60ms"
+  fast: "120ms"
+  base: "200ms"
+  panel: "250ms"
+layers:
+  below: -1
+  raised: 1
+  hud: 10
+  panel: 20
+  drawer: 30
+  tooltip: 40
+  modal: 100
+  skip: 110
 components:
   button-primary:
     backgroundColor: "{colors.oxblood}"
@@ -103,7 +151,7 @@ The primary visitor is a **human player** (see `PRODUCT.md`): a returning vetera
 A warm print palette: two creams, two inks, and one rare oxblood stamp. Green appears only as a live-status signal.
 
 ### Primary
-- **Oxblood** (`#A8201A`): the single accent. Links, primary CTAs, active nav, the pawn mark, and error/offline status. On dark surfaces (the CRT client) it lightens to **Oxblood-on-Dark** (`#CF4B42`) for contrast; pressed/hover state deepens to **Oxblood-Deep** (`#7A1812`).
+- **Oxblood** (`#A8201A`): the single accent. Links, primary CTAs, active nav, the pawn mark, and error/offline status. On dark surfaces (the CRT client) it lightens to **Oxblood-on-Dark** (`#D04E45`, 4.6:1 on the CRT) for contrast; pressed/hover state deepens to **Oxblood-Deep** (`#7A1812`).
 
 ### Neutral
 - **Paper** (`#EFE7D6`): the default page background. Warm cream, never white.
@@ -113,7 +161,17 @@ A warm print palette: two creams, two inks, and one rare oxblood stamp. Green ap
 - **Registration** (`#0F0F0F`): the "black plate" for the densest body copy on cream.
 
 ### Functional
-- **Online** (`#3A8A3A`): forest green, used *only* for online/success status. It is a signal color, not a palette color — never decorative.
+- **Online** (`#3A8A3A`): forest green, used *only* for online/success status. It is a signal color, not a palette color — never decorative. At 3.5:1 it is for dots and marks only; when the same signal is words, use **Online-Text** (`#2B662B`, 5.6:1 on Paper, 5.0:1 on Paper-Deep). Status is three tokens: `--online`, `--offline` (Oxblood), `--unknown` (Ink-Muted). There is no warning color; a caution is a heavier rule, not a new hue.
+- **Highlight** (`#E8D39E`): a search match, like a pencil highlighter on the page. Ink on it reads at 12:1. It marks matched text and nothing else.
+
+### The CRT canvas
+The one dark surface has its own small palette, in `global.css`, used by `/play`, the log screen and `.mud-log` blocks in posts, and by nothing else: **CRT** (`#0A0908`), **CRT-Ink** (`#C8B896`, default game text, 10.2:1), **CRT-Dim** (`#8D8474`), **CRT-Select** (`#3A2A1A`) and **CRT-Mark** (`#2A1D12`, a cited log line). The cursor is Oxblood-on-Dark. Eight `--ansi-*` colors, tuned for this canvas, are the only ANSI palette: the web client passes them to xterm.js at mount, so the live game, the recorded logs and the snippets in posts all render the same bytes the same way.
+
+### Terrain
+The map's sector key is data, not decoration, and lives in `global.css` as `--terrain-*` (inside, city, field, forest, hills, mountain, water, deep water, underwater, flying, desert, fire, earth, wind, swamp). The map script reads these at mount; the legend uses the same tokens. City is Oxblood. These colors never leave the map.
+
+### Veils
+Transparency is mixed from the palette with `color-mix()`, never from black: `--scrim` (Ink behind a modal), `--rule-faint` (row dividers inside a panel), `--veil-paper` and `--veil-ink` (chips over the map) with `--ink-on-veil` and `--rule-on-veil`. `rgba(0, 0, 0, …)` does not appear.
 
 ### Named Rules
 **The One Oxblood Rule.** Oxblood is the only accent and appears on roughly ≤10% of any screen. Its rarity is the entire point; the moment a second accent shows up, or oxblood becomes a fill instead of a mark, the system is broken.
@@ -130,23 +188,28 @@ A warm print palette: two creams, two inks, and one rare oxblood stamp. Green ap
 
 **Character:** A paperback cover meeting a wire-service dispatch. The display serif has the high-contrast drama of a genre-fiction title; the body serif is a comfortable, bookish read; the mono is the machine speaking in its own voice. Nothing here is sans-serif.
 
+### Scale
+Every font size is a token. There are six fluid steps for headings and display text: `--text-cover` (a title page: home, DPReturns), `--text-display` (`h1` on pages and records), `--text-feature` (a front-page section title or figure), `--text-headline` (`h2`, and the compact titles on `/play` and the log screen), `--text-title` (`h3`) and `--text-quote` (epigraphs, pull quotes, a letter's opening line). Everything else uses the fixed steps: `--text-micro` 0.7rem (print furniture), `--text-xs` 0.8rem (labels, meta), `--text-sm` 0.9rem (mono, quotes, secondary text), `--text-base` 1rem, `--text-md` 1.15rem (ledes), `--text-lg` 1.25rem (a record title in a list), `--text-xl` 1.375rem (a section title inside an index), `--text-2xl` 1.75rem (figures), `--text-3xl` 2rem. Nothing is smaller than Micro. A page that needs a size between steps is a page that needs a design decision, not a new literal. Every uppercase run, serif or mono, tracks at `--tracking-caps` (0.08em).
+
+DM Serif Display ships one weight. It is never set bold; a browser asked for 600 or 700 fakes it by smearing the outline. Emphasis in the display face comes from size or Oxblood. Source Serif 4 carries 400 and 600; JetBrains Mono carries 400, 500 and 700.
+
 ### Hierarchy
-- **Display** (400, `clamp(2.5rem, 5vw + 1rem, 3rem)`, 1.1): the DARK PAWNS wordmark, page titles, splash. The paperback-cover register (the splash wordmark amplifies this to `clamp(3.5rem, 8vw + 1rem, 5rem)`). The home-page title takes the title-page cut, `clamp(3rem, 6.6vw, 6.25rem)` at line-height 0.98, and breaks to two lines on desktop.
+- **Display** (400, `clamp(2.5rem, 5vw + 1rem, 3rem)`, 1.1): the DARK PAWNS wordmark, page titles, splash. The paperback-cover register (the splash wordmark amplifies this to `clamp(3.5rem, 8vw + 1rem, 5rem)`). The home-page title takes the title-page cut, `--text-cover` (`clamp(2.5rem, 4.6vw, 4rem)`, stepping down to `clamp(2rem, 8.5vw, 3rem)` under 640px), and breaks to two lines on desktop.
 - **Headline** (400, `clamp(1.75rem, 3vw + 0.5rem, 2rem)`, 1.15): section titles (h2).
 - **Title** (400, `clamp(1.25rem, 2vw + 0.5rem, 1.5rem)`, 1.2): sub-sections (h3).
 - **Body** (400, `1rem`, 1.6): reading copy. Optimal measure 45–75ch.
-- **Label** (400, `~0.8rem`, letter-spacing `0.08em`, uppercase): the section bar, in the display serif. Editorial eyebrows are Micro, not Label.
+- **Label** (400, `0.8rem`, letter-spacing `0.08em`, uppercase): the section bar, in the display serif.
 - **Mono** (400, `~0.9rem`, 1.5): game chrome only — terminal output, command logs, in-game stats, install commands, commit hashes.
-- **Micro** (400, `0.7rem`, mono, letter-spacing `0.12em`, uppercase when used as a label): print furniture only — editorial eyebrows (oxblood), source lines, figure labels, captions, timestamps. The smallest step in the system; never used for reading copy.
+- **Micro** (400, `0.7rem`, mono, letter-spacing `0.08em`, uppercase when used as a label): print furniture only: source lines, figure labels, captions, timestamps. The smallest step in the system; never used for reading copy.
 
 ### Named Rules
 **The Two-Serif-and-a-Terminal Rule.** Display serif for headings and the wordmark, body serif for reading, monospace *only* for game and machine chrome. No sans-serif font enters this system, and no font is loaded that isn't used: the three families are DM Serif Display, Source Serif 4, and JetBrains Mono.
 
 ## Layout
 
-A centered broadsheet. The global container is `--max-width: 72rem`; editorial reading columns narrow to `--content-width: 42rem` (≈45–75ch). Spacing follows a fixed scale: `xs 0.25rem`, `sm 0.5rem`, `md 1rem`, `lg 2rem`, `xl 4rem` — density is tight and print-like, not airy SaaS whitespace. The persistent section bar sits at `--nav-height: 3.5rem`. Section hubs use the shared card grid; the home page uses the front-page sequence described below.
+A centered broadsheet. The global container is `--max-width: 72rem`; editorial reading columns narrow to `--content-width: 42rem` (≈45–75ch). Spacing follows a fixed scale: `2xs 0.125rem`, `xs 0.25rem`, `sm 0.5rem`, `sm-plus 0.75rem`, `md 1rem`, `md-plus 1.5rem`, `lg 2rem`, `xl 4rem` — density is tight and print-like, not airy SaaS whitespace. Control padding (buttons, chips, tabs) uses the small steps; page rhythm uses `md` and up. The persistent section bar sits at `--nav-height: 3.5rem`. Section hubs use the shared card grid; the home page uses the front-page sequence described below.
 
-**Breakpoints:** mobile `640px` (single column; the section bar collapses behind a hamburger, still no JS), tablet `1024px` (two-column list grids).
+**Breakpoints:** three, and only three, in CSS and in script alike: phone `640px` (single column; the section bar collapses behind a hamburger, still no JS), tablet `800px` (Starlight's own 50rem switch; sidebars stack), wide `960px` (split app layouts such as `/database` open up). Write max-width queries as `640px`, `799px`, `959px`. Breakpoints cannot be custom properties, so this list is the token.
 
 The mobile section bar was a horizontally-scrolling row until 2026-09-16. It was
 replaced because it failed in practice: ten items in a 375px bar clipped at the
@@ -181,7 +244,17 @@ A home-page excerpt is a quotation, not a summary. It is reproduced exactly, lab
 **The system is flat.** There are no box-shadows, no blurs, no glows anywhere. Depth is conveyed two ways, both drawn from print: **hairline rules** (1–2px Ink borders) and **tonal cream layering** (Paper-Deep sits "above" Paper). That is the entire elevation vocabulary.
 
 ### Named Rules
-**The Flat-Ink Rule.** Surfaces are flat at rest and flat on interaction. If something needs to feel raised, it gets a rule or a shift to Paper-Deep — never a shadow. State changes (hover, active) are conveyed by color and border, not by lifting.
+**The Flat-Ink Rule.** Surfaces are flat at rest and flat on interaction. If something needs to feel raised, it gets a rule or a shift to Paper-Deep — never a shadow. State changes (hover, active) are conveyed by color and border, not by lifting. Paper and Paper-Deep sit only 1.13:1 apart, so Paper-Deep never appears without its hairline.
+
+### Rules
+Two weights: `--rule-hair` (1px) for every border and divider, `--rule-frame` (2px) for frames: the CRT, a figure, a Caution or Danger aside. Rule color is Ink; inside a panel, `--rule-faint`.
+
+### Layers
+Stacking order is a token, not a number: `--z-below`, `--z-raised` (a cell over its neighbour's rule), `--z-hud` (controls floating on a map or canvas), `--z-panel`, `--z-drawer`, `--z-tooltip`, `--z-modal`, `--z-skip` (the skip link outranks everything).
+
+## Motion
+
+Motion confirms a state change. Nothing animates into existence on load, and nothing moves for decoration. One curve, `--ease-out-expo`, and four durations: `--dur-press` 60ms (the letterpress depress), `--dur-fast` 120ms (hover color and border), `--dur-base` 200ms (a toggle or reveal), `--dur-panel` 250ms (a drawer). Reduced motion turns all of it off.
 
 ## Shapes
 
@@ -237,12 +310,21 @@ two different lockups at once.
 - **Shape:** sharp (radius `0`), sentence-case display serif. The button says what happens ("Enter the game"), in the same register as the page; the all-caps treatment belongs to the section bar.
 - **Primary (`.btn-primary`):** Oxblood background, Paper text. Hover deepens to Oxblood-Deep.
 - **Secondary (`.btn-secondary`):** transparent background, Ink text, 1px Ink border. Hover inverts to an Ink fill with Paper text.
+- **Large (`.btn-lg`):** add to either for the one call to action on a title page (`--text-md`).
+- **Disabled:** Paper-Deep fill, Ink-Muted text and border, no press.
+- Both classes live in `global.css`, work on `<a>` and `<button>`, and stand at least 44px tall. A page never restyles them; it only places them. One primary per screen.
 
 ### Cards / Containers (`.card`)
 - **Corner:** micro (`2px`). **Background:** Paper-Deep. **Border:** 1px Ink hairline. **Shadow:** none (see Elevation). Used for list items, section portals, guides.
 
 ### Inputs / Fields
-- Warm Paper background, 1px Ink border, `2px` corners. Focus is an **oxblood outline**, not a glow or a shift to blue.
+- Warm Paper background, 1px Ink border, `2px` corners, at least 44px tall, Ink-Muted placeholder. Focus is an **oxblood outline**, not a glow or a shift to blue. Set globally at zero specificity (`:where()`), so the map, database and search can tune their own fields without fighting it.
+
+### Status dot (`.status-dot`)
+- A 0.6rem circle: Online green, Oxblood offline, Ink-Muted unknown or connecting. The state class (`online`/`offline`, `connected`/`disconnected`) goes on the parent, beside words that say the same thing. Only for genuine live status: the footer's server line and the `/play` connection.
+
+### Touch targets
+- Every link in navigation (the section bar, breadcrumbs, a docs version link) and every control is at least 24px tall on a phone; buttons and fields are 44px.
 
 ### Navigation
 - **Section bar:** one shared, ruled bar (hairline top and bottom, newspaper style). The player spine is Play · World · Help · Map · Database · Archive · Logs · Blog; the utility cluster follows as Search · Docs · About. All-caps, letter-spaced; active section marked in Oxblood. Mobile: the bar collapses behind the `<details>` hamburger described under Layout, not a scrolling row.
@@ -258,10 +340,10 @@ The playable view borrows Mudlet's proportions: the game transcript dominates th
 A recorded session from the original server, laid out like `/play`: the capture fills a CRT canvas under the same Paper control bar, and a narrow Paper dock beside it lists who is on screen and the log's provenance. The page fits the viewport and the log scrolls inside its own region, which takes keyboard focus; a `#L<n>` link scrolls that line into the region without moving the page. The text is the capture, line for line; the color is rebuilt from the C source, and each colored run carries the `color` level the server gated it on. The control bar offers only the game's own `color off / sparse / normal / complete` setting. The eight ANSI colors (`--ansi-*` in `src/pages/archive/logs/[slug].astro`) are tuned for the canvas and never appear outside it. At narrow widths the dock follows the screen, and on a phone the lines wrap with a hanging indent so each still starts at the left edge.
 
 ### The Interactive Map (`/map`) — signature component
-Vintage ink-and-parchment cartography. Paper-Deep canvas, room nodes and connection lines stroked in Ink or Oxblood, brutalist `.btn-secondary` controls, cream inputs with oxblood focus.
+Vintage ink-and-parchment cartography. Paper-Deep canvas, room nodes and connection lines stroked in Ink or Oxblood, brutalist `.btn-secondary` controls, cream inputs with oxblood focus. Rooms fill with the terrain tokens. NOTE: the graph view draws on a dark canvas with a second, lighter terrain palette and about thirty hardcoded colors in `src/scripts/map.js`. It is a dark surface the Paper Theme Lock does not sanction; settle that before tokenizing it.
 
 ### The Codex Database (`/database`) — signature component
-A full-viewport, monospace codex browser for the game's ~1,319 mobs and ~1,672 items (data from `/data/database.json`). A split layout (`#db-page`) sits under an ink top-rule; it opens with a "skyline" strip of Paper-Deep stat panels (`.skyline-panel`), then a searchable, filterable index. Monospace throughout: this is machine-readable game data on display, not editorial prose. Along with `/play` and `/map`, it is one of the three app-like surfaces where structure outranks expression. NOTE: `.skyline-panel` currently animates a `box-shadow` on hover, a Flat-Ink Rule violation to remove.
+A full-viewport, monospace codex browser for the 1,115 mobs and 1,453 items the server loads (data from `/data/database.json`). A split layout (`#db-page`) sits under an ink top-rule; it opens with a "skyline" strip of Paper-Deep stat panels (`.skyline-panel`), then a searchable, filterable index. Monospace throughout: this is machine-readable game data on display, not editorial prose. Along with `/play` and `/map`, it is one of the three app-like surfaces where structure outranks expression.
 
 ## Do's and Don'ts
 
@@ -279,11 +361,12 @@ Concrete guardrails. These are enforceable by `impeccable detect` and by review;
 ### Don't:
 - **Don't** use em-dashes in UI copy — headlines, buttons, labels, nav, captions. (Sentence-level prose in long-form articles may, sparingly; chrome may not.)
 - **Don't** use section-numbering eyebrows ("01 · Features", decorative "PART I" counters) or decorative colophons and filler tags. The `FILED UNDER … SEE ALSO` line is banned.
-- **Don't** put a kicker above a heading that already says the same thing. A kicker has to carry a fact the heading cannot (a category, a correction, a dateline); otherwise it is template decoration. The home page uses none.
+- **Don't** set a font size, spacing value, color, duration or z-index as a literal in a page or component. Use the token; if none fits, the system needs a decision, not a one-off.
+- **Don't** put an eyebrow (a kicker) above a heading. The breadcrumb already says where you are, the heading says what this is, and the lede carries the counts. An eyebrow that repeats any of them is template decoration, and the site has none. The one surviving label is the record line in the `/database` sheet (`Mob Record · VNUM #… · zone`), which sits in a pane with no breadcrumb and carries the identifier: it is Micro in Ink-Muted, not Oxblood. If a new page seems to need an eyebrow, it needs a breadcrumb or a better heading.
 - **Don't** build three-equal-card feature rows. Use asymmetric or two-column editorial layouts instead.
 - **Don't** build fake terminal or dashboard UIs. The only real terminal is the game client at `/play`; the log screen replays the game's own output and is not a place for invented terminal chrome.
 - **Don't** use gradients, box-shadows, glows, or any border radius > 2px (kill the `9999px` and `20px` offenders).
-- **Don't** use pure `#FFFFFF`/`#000000` (except the CRT canvas and its ANSI colors), sans-serif fonts, or any color outside this palette. Status is Oxblood (offline/error), Online green (success), Ink-Muted (unknown).
+- **Don't** use pure `#FFFFFF`/`#000000` (except the CRT canvas and its ANSI colors), sans-serif fonts, or any color outside these tokens. A new hex value in a page or component is a bug; add a token or use one. Status is Oxblood (offline/error), Online green (success), Ink-Muted (unknown).
 - **Don't** use gimmicky "spooky" assets (bats, cobwebs, dripping-blood text, flaming dividers). Cohesion comes from typography and editorial layout, not costume.
 - **Don't** adopt SaaS marketing patterns: hero-with-gradient, "Get Started free" funnels, pills-on-images, mesh-blob backgrounds, testimonial carousels.
 - **Don't** assert any fact, stat, or lore without a primary source (The Sourced-or-Silent Rule; see `PRODUCT.md`).

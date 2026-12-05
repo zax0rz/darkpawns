@@ -22,7 +22,7 @@ Dark Pawns is a dark-fantasy MUD (multi-user dungeon) first built in September 1
 
 ## Positioning
 
-A neighboring product cannot truthfully copy this: a specific, faithfully-ported 30-year-old MUD world (originally R.E. "Frontline" Paret's, ~9,590 rooms, 494 archived content files, its own lore and voice) rebuilt from the original C into an idiomatic Go engine, where humans and, once the port is complete, autonomous LLM agents share the world in real time, and where the port's fidelity to the original is itself verified by an oracle process. It is not a generic MUD framework, and it is emphatically not a SaaS product.
+A neighboring product cannot truthfully copy this: a specific, faithfully-ported 30-year-old MUD world (originally R.E. "Frontline" Paret's, 8,218 rooms, 494 archived content files, its own lore and voice) rebuilt from the original C into an idiomatic Go engine, where humans and, once the port is complete, autonomous LLM agents share the world in real time, and where the port's fidelity to the original is itself verified by an oracle process. It is not a generic MUD framework, and it is emphatically not a SaaS product.
 
 ## Operating Context
 
@@ -49,7 +49,7 @@ A neighboring product cannot truthfully copy this: a specific, faithfully-ported
 ## Evidence on Hand
 
 - Real, sourced game history: `content/community/history/timeline.md` (Frontline's Wayback-preserved chronicle); `docs/wayback/` captures; credits with the real staff.
-- 494 content files, 429 help topics, 1,319 mobs and 1,672 objects, a 9,590-room interactive map, the GitHub repo, 37 Wayback records from dp-players.com and darkpawns.com, and 18 curated Usenet records from 1996-2002.
+- 494 content files, 429 help topics (356 of them readable by players; the rest are immortal-only), 1,115 mobs and 1,453 objects, an 8,218-room interactive map (world figures: the files each `lib/world/<kind>/index` names, as `go run ./cmd/dp-world-vnums` reports them; help: `lib/text/help/*.hlp`), the GitHub repo, 37 Wayback records from dp-players.com and darkpawns.com, and 18 curated Usenet records from 1996-2002.
 - A living community revival at darkpawns.net ("DPReturns") that is still online.
 - **Absences future work must NOT fabricate:** no current player counts, testimonials, or benchmarks exist — do not invent them. Founding history is now sourced and must not be re-embellished (the prior "First Age" prose was hallucinated). The darkpawns.net revival year (~2019) is unverified and must render hedged.
 

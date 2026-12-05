@@ -1,0 +1,55 @@
+---
+// One tab of the Directions page. Every route is computed at build time by the
+// route planner over the world the server loads. A destination the planner
+// cannot reach fails the build, so the page can never list a broken route.
+import { buildPlanner } from '../../lib/routes/load.ts';
+import { directions, MARKET_SQUARE } from '../../data/directions.ts';
+
+interface Props { group: string }
+const { group } = Astro.props;
+const section = directions.find((g) => g.label === group);
+if (!section) throw new Error(`Directions: no group "${group}"`);
+
+const planner = buildPlanner();
+const rows = section.destinations.map((dest) => {
+  const from = dest.from ?? MARKET_SQUARE;
+  const base = { level: section.level, breathe: false };
+  const onFoot = planner.plan(from, dest.to, { ...base, waterwalk: false });
+  const wet = planner.plan(from, dest.to, { ...base, waterwalk: true });
+  const picked = onFoot ?? wet ? null : planner.plan(from, dest.to, { ...base, waterwalk: true, pick: true });
+  const route = onFoot ?? wet ?? picked;
+  if (!route) throw new Error(`Directions: no route from #${from} to ${dest.name} (#${dest.to}) in the loaded world`);
+  const room = planner.room(dest.to)!;
+  const notes: string[] = [];
+  if (!onFoot && route.warnings.some((w) => w.kind === 'water')) notes.push('Needs waterwalk, fly, or a boat.');
+  else if (onFoot && wet && wet.steps.length + 5 <= onFoot.steps.length) notes.push(`With waterwalk: ${wet.commands.join(' ')} (${wet.steps.length} steps).`);
+  for (const w of route.warnings) if (w.kind === 'locked') notes.push(w.text);
+  if (route.warnings.some((w) => w.kind === 'underwater')) notes.push('Goes underwater: needs water breathing.');
+  if (dest.note) notes.push(dest.note);
+  return { dest, from, route, room, notes };
+});
+---
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Destination</th>
+      {section.label !== 'Cities' && <th scope="col">Levels</th>}
+      <th scope="col">Type this</th>
+      <th scope="col">Steps</th>
+      <th scope="col">Arrives at</th>
+      <th scope="col">Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    {rows.map(({ dest, from, route, room, notes }) => (
+      <tr>
+        <td><strong>{dest.name}</strong><br /><a href={`/map/?from=${from}&to=${dest.to}`}>Show on map</a></td>
+        {section.label !== 'Cities' && <td>{dest.levels}</td>}
+        <td>{route.commands.map((c, i) => <>{i > 0 && ' then '}<code>{c}</code></>)}</td>
+        <td>{route.steps.length}</td>
+        <td>{room.n} (<code>#{dest.to}</code>)</td>
+        <td>{notes.join(' ')}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>

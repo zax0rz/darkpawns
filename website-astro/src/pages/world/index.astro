@@ -62,7 +62,6 @@ const races = [
 >
   <article class="container world-hub">
     <header class="world-header">
-      <p class="eyebrow">Player’s Field Manual · {zonesSorted.length} Zones · {totalRooms.toLocaleString('en-US')} Rooms</p>
       <h1>The World</h1>
       <p class="lede">
         Three continents, {zonesSorted.length} zones, six base classes, six remort paths, seven mortal races, and an
@@ -177,21 +176,12 @@ const races = [
   .world-hub {
     padding-block: var(--space-xl);
   }
-  .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--accent);
-    margin: 0 0 var(--space-xs);
-  }
   .world-header h1 {
     margin-bottom: var(--space-sm);
   }
   .lede {
     color: var(--ink-muted);
-    font-size: 1.15rem;
+    font-size: var(--text-md);
     max-width: 62ch;
     margin: 0 0 var(--space-lg);
   }
@@ -211,17 +201,17 @@ const races = [
   .atlas-label {
     display: block;
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-caps);
     color: var(--accent);
-    margin-bottom: 0.15rem;
+    margin-bottom: var(--space-2xs);
   }
   .atlas-callout p {
     margin: 0;
     color: var(--ink-muted);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
   .atlas-links {
     display: flex;
@@ -230,10 +220,10 @@ const races = [
   }
   .atlas-links a {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.35rem 0.65rem;
+    padding: var(--space-xs) var(--space-sm-plus);
     border: 1px solid var(--ink);
     background: var(--paper);
     color: var(--ink);
@@ -259,19 +249,19 @@ const races = [
     display: flex;
     align-items: baseline;
     gap: var(--space-sm);
-    margin-bottom: 0.2rem;
+    margin-bottom: var(--space-xs);
   }
   .chapter-num {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps);
     color: var(--accent);
   }
   .chapter-title-row h2 {
     margin: 0;
-    font-size: 1.75rem;
+    font-size: var(--text-2xl);
   }
   .chapter-sub {
     margin: 0;
@@ -302,8 +292,8 @@ const races = [
     text-decoration: none;
   }
   .chapter-item-main h3 {
-    margin: 0 0 0.2rem;
-    font-size: 1.375rem;
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-xl);
     color: var(--ink);
   }
   .chapter-item a:hover h3 {
@@ -317,7 +307,7 @@ const races = [
   .chapter-item-cta {
     flex-shrink: 0;
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--accent);
@@ -341,7 +331,7 @@ const races = [
     justify-content: space-between;
     gap: var(--space-sm);
     border-bottom: 2px solid var(--ink);
-    padding-bottom: 0.35rem;
+    padding-bottom: var(--space-xs);
     margin-bottom: var(--space-sm);
   }
   .roster-subhead {
@@ -349,11 +339,11 @@ const races = [
   }
   .roster-col-head h3 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: var(--text-md);
   }
   .roster-col-head a {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
@@ -364,7 +354,7 @@ const races = [
     display: grid;
     grid-template-columns: 9.5rem 1fr;
     gap: var(--space-sm);
-    padding: 0.4rem 0;
+    padding: var(--space-sm) 0;
     border-bottom: 1px solid var(--rule);
   }
   .roster-dl div:last-child {
@@ -372,35 +362,35 @@ const races = [
   }
   .roster-dl dt {
     font-family: var(--font-display);
-    font-weight: 700;
+    font-weight: 400;
     color: var(--ink);
   }
   .roster-dl dt small {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 400;
     color: var(--ink-muted);
   }
   .roster-dl dd {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--ink-muted);
   }
 
-  @media (max-width: 820px) {
+  @media (max-width: 959px) {
     .roster-grid {
       grid-template-columns: 1fr;
       gap: var(--space-lg);
     }
   }
-  @media (max-width: 600px) {
+  @media (max-width: 640px) {
     .chapter-item a {
       flex-direction: column;
       gap: var(--space-xs);
     }
     .roster-dl div {
       grid-template-columns: 1fr;
-      gap: 0.1rem;
+      gap: var(--space-2xs);
     }
   }
 </style>

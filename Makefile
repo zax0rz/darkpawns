@@ -315,15 +315,22 @@ test-markdown:
 test-colorize:
 	cd website-astro && npm run test:colorize
 
-site-check: voice-lint test-voice-lint test-markdown test-colorize test-search check-content-inventory check-wordmark check-palette
+site-check: voice-lint test-voice-lint test-markdown test-colorize test-search check-content-inventory check-wordmark check-palette check-world-vnums
 	cd website-astro && npm run build
+
+# The site's world data must hold exactly the vnums pkg/parser loads from each
+# lib/world/<kind>/index (website/scripts/test_world_index.py).
+check-world-vnums:
+	python3 -m unittest website/scripts/test_world_index.py
 
 parse-world-json:
 	python3 website/scripts/parse_world.py
 	python3 scripts/precompute_map.py
 	python3 website/scripts/parse_db.py
-	python3 website/scripts/precompute_sphere.py
+	# build_routes.py reads database.json (shops, guards, spawns).
+	python3 website/scripts/build_routes.py
 	python3 website/scripts/precompute_graph.py
+	python3 website/scripts/unloaded_world.py
 
 build-site: parse-world-json site-check generate-caddy-redirects
 

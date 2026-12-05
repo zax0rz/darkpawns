@@ -73,15 +73,14 @@ Return to your guildmaster each time you level. [`practice`](/docs/reference/com
 
 ## Levels 6–12: Forest and Dungeon Content
 
-**Zones:** Slums (70), Great Forest (91), Forest of the Taltos (55), Labyrinth (45), Darkwood/Goblin Caves (162), Ender Village (187), Troll Caverns (199)
+**Zones:** Slums (70), Great Forest (91), Forest of the Taltos (55), Labyrinth (45), Ender Village (187), Troll Caverns (199)
 
 ### What to Do
 
 1. **Kir Drax'in Slums** (zone 70, levels 6–11): Dense mob population. Thieves, beggars, and street toughs. Great XP for levels 6–8.
 2. **Great Forest** (zone 91, levels 3–16): A large interconnected forest. Animals and forest creatures. Loottable items on some mobs.
-3. **Goblin Caves** (zone 162, levels 6–12): Classic dungeon crawl. Multiple floors of goblins. Watch your exits.
-4. **Troll Caverns** (zone 199, levels 6–12): Trolls hit hard. Bring healing potions or a Cleric.
-5. **Ender Village** (zone 187, levels 6–12): Varied mob types. Good equipment drops.
+3. **Troll Caverns** (zone 199, levels 6 to 12): Trolls hit hard. Bring healing potions or a Cleric.
+4. **Ender Village** (zone 187, levels 6 to 12): Varied mob types. Good equipment drops.
 
 ### Items to Pick Up
 
@@ -159,15 +158,14 @@ At levels 20+, you're in full PK territory. Other players **will** attack you:
 
 ## Levels 26–30: The Final Push to Hero
 
-**Zones:** Ruined Temple of Paphoset (141), Grey Keep (144), Sky Castle (161), Elemental Planes (13), Amber (27)
+**Zones:** Ruined Temple of Paphoset (141), Grey Keep (144), Elemental Planes (13), Amber (27)
 
 ### What to Do
 
 1. **Ruined Temple of Paphoset** (zone 141, levels 25–30): Ancient temple with undead and desert-themed mobs. The boss drops late-game equipment.
 2. **The Grey Keep** (zone 144, levels 26–30): A fortified keep with powerful knights and wizards. One of the best XP zones in this range.
-3. **Sky Castle** (zone 161, levels 20–30, cross-continent): A floating castle. Multiple floors, deadly mobs, excellent loot.
-4. **Elemental Planes** (zone 13, levels 27–30): Elemental creatures in four distinct planes. Fire, water, earth, and air. Excellent final-stretch XP.
-5. **Amber** (zone 27, levels 25–30): Cross-continent zone with very high-difficulty mobs. Solo not recommended.
+3. **Elemental Planes** (zone 13, levels 27 to 30): Elemental creatures in four distinct planes. Fire, water, earth, and air. Excellent final-stretch XP.
+4. **Amber** (zone 27, levels 25 to 30): Cross-continent zone with very high-difficulty mobs. Solo not recommended.
 
 ### Final Tips
 
@@ -196,10 +194,10 @@ Use `skills` to see your current skill percentages. Skills maxed at 100% are ful
 ## Quick Reference: Zone Progression at a Glance
 
 ```
-Levels  1–6  → Crystal Temple, Guard Training Centre, Zoo, Hell 1
-Levels  6–12 → Slums, Great Forest, Goblin Caves, Troll Caverns
-Levels 12–20 → Orc Burrows, Bhyroga Valley, Shaolin Temple, Ogre Stronghold
-Levels 20–26 → BlackMUD, Prison Island, Black Sands Desert
-Levels 26–30 → Grey Keep, Ruined Temple, Sky Castle, Elemental Planes
-Level 30     → Hero! Remort unlocks.
+Levels  1 to 6  → Crystal Temple, Guard Training Centre, Zoo, Hell 1
+Levels  6 to 12 → Slums, Great Forest, Troll Caverns
+Levels 12 to 20 → Orc Burrows, Bhyroga Valley, Shaolin Temple, Ogre Stronghold
+Levels 20 to 26 → BlackMUD, Prison Island, Black Sands Desert
+Levels 26 to 30 → Grey Keep, Ruined Temple, Elemental Planes
+Level  30       → Hero! Remort unlocks.
 ```

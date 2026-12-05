@@ -60,9 +60,9 @@ const LINKS: Record<SocialLinkId, { href: string; aria: string; text: string; bo
   .social-icon { flex-shrink: 0; }
   /* Footer: accent-colored links with visible labels. */
   .social-links--footer { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); }
-  .social-links--footer .social-link { display: inline-flex; align-items: center; gap: var(--space-sm); min-height: 44px; color: var(--accent); font-family: var(--font-display); font-size: 1.1rem; }
+  .social-links--footer .social-link { display: inline-flex; align-items: center; gap: var(--space-sm); min-height: 44px; color: var(--accent); font-family: var(--font-display); font-size: var(--text-md); }
   /* Hero: quiet ink links, accent on hover, nothing louder than the primary button. */
   .social-links--hero { display: flex; justify-content: center; align-items: center; gap: var(--space-md) var(--space-lg); margin-top: var(--space-sm); }
-  .social-links--hero .social-link { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; color: var(--ink); font-family: var(--font-display); font-size: 0.95rem; }
+  .social-links--hero .social-link { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; color: var(--ink); font-family: var(--font-display); font-size: var(--text-sm); }
   .social-links--hero .social-link:hover { color: var(--accent); text-decoration: none; }
 </style>

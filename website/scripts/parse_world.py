@@ -6,6 +6,8 @@ import re
 import sys
 from pathlib import Path
 
+from world_index import indexed
+
 # Prefer this checkout's own world files. Reaching into ~/darkpawns first made
 # the build depend on whichever branch that checkout happened to be on, which
 # is not something a build should be able to notice.
@@ -41,8 +43,7 @@ def read_string(lines, i):
 
 def parse_zones():
     zones = {}
-    zon_dir = WORLD_DIR / "zon"
-    for f in sorted(zon_dir.glob("*.zon")):
+    for f in indexed("zon", WORLD_DIR):
         try:
             lines = f.read_text(errors='replace').splitlines()
             i = 0
@@ -71,8 +72,7 @@ def parse_zones():
 
 def parse_rooms():
     rooms = {}
-    wld_dir = WORLD_DIR / "wld"
-    for f in sorted(wld_dir.glob("*.wld")):
+    for f in indexed("wld", WORLD_DIR):
         try:
             lines = f.read_text(errors='replace').splitlines()
             i = 0

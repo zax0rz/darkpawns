@@ -43,42 +43,49 @@
 }
 .docs-masthead { position: relative; width: 100%; }
 header.header { padding: 0 !important; border: 0 !important; background: var(--paper) !important; }
-.docs-breadcrumb { font-size: .9rem; margin-block: 0 1rem; color: var(--ink-muted); }
+.docs-breadcrumb { font-size: var(--text-sm); margin-block: 0 var(--space-md); color: var(--ink-muted); }
+.docs-breadcrumb a, .last-verified a { display: inline-block; line-height: 24px; }
 .docs-breadcrumb a { color: var(--ink-muted); }
-.docs-summary { color: var(--ink-muted); font-size: 1rem; max-width: 55ch; margin-block: 1rem 0; }
-.sl-markdown-content { font-size: 1rem; }
+.docs-summary { color: var(--ink-muted); font-size: var(--text-base); max-width: 55ch; margin-block: var(--space-md) 0; }
+.sl-markdown-content { font-size: var(--text-base); }
 .sl-markdown-content :is(h1,h2,h3,h4), .sidebar :is(summary,a), .pagination-links a { font-family: var(--font-display); font-weight: 400; }
-.sl-markdown-content h2 { margin-top: 2.5rem; padding-top: .6rem; }
+.sl-markdown-content h2 { margin-top: 2.5rem; padding-top: var(--space-sm); }
 .sl-markdown-content :is(pre, table, details) { border: 1px solid var(--ink); border-radius: 2px; box-shadow: none; }
-.sl-markdown-content table { display: block; overflow-x: auto; font-size: .9rem; }
+.sl-markdown-content table { display: block; overflow-x: auto; font-size: var(--text-sm); }
 .sl-markdown-content code { color: var(--ink); background: var(--paper-deep); }
 .sidebar-pane { border-inline-end: 1px solid var(--ink) !important; }
-.sidebar-content { padding-top: 1.5rem; }
+.sidebar-content { padding-top: var(--space-md-plus); }
 .sidebar-content a[aria-current='page'] { background: transparent; color: var(--accent-deep); font-weight: 600; text-decoration: underline; text-underline-offset: .3em; border-radius: 0; }
-.sidebar-content ul.top-level > li { border-bottom: 1px solid var(--ink); padding-bottom: .75rem; margin-bottom: .75rem; }
-.sidebar-content .top-level > li > details > summary { font-size: 1rem; }
+.sidebar-content ul.top-level > li { border-bottom: 1px solid var(--ink); padding-bottom: var(--space-sm-plus); margin-bottom: var(--space-sm-plus); }
+.sidebar-content .top-level > li > details > summary { font-size: var(--text-base); }
 .right-sidebar { border-color: var(--paper-deep) !important; }
 .pagination-links a { border-radius: 0; border-color: var(--ink); box-shadow: none; }
-.pagination-links .link-title { font-size: 1.25rem; font-weight: 400; }
-.last-verified { font-size: .8rem; }
+.pagination-links .link-title { font-size: var(--text-lg); font-weight: 400; }
+.last-verified { font-size: var(--text-xs); }
 .starlight-aside { background: var(--paper-deep); border: 1px solid var(--ink); border-radius: 0; color: var(--ink); }
 .starlight-aside__title { color: var(--ink); font-family: var(--font-display); }
-.starlight-aside .starlight-aside__icon { color: var(--accent); }
+.starlight-aside .starlight-aside__icon { color: var(--ink); }
+/* Four aside types, one accent: they differ by rule weight before color.
+   Note and Tip are hairlines; Caution takes the 2px frame; Danger takes the
+   frame in oxblood. The title names the type in every case. */
+.starlight-aside--caution, .starlight-aside--danger { border-width: var(--rule-frame); }
+.starlight-aside--danger { border-color: var(--accent); }
+.starlight-aside--danger .starlight-aside__icon, .starlight-aside--danger .starlight-aside__title { color: var(--accent); }
 .expressive-code, .expressive-code pre { --ec-brdRad: 2px; --ec-brdCol: var(--ink); --ec-frm-edBg: var(--paper-deep); --ec-codeBg: var(--paper-deep); box-shadow: none !important; }
 button, input, select { border-radius: 2px !important; font-family: var(--font-body); }
 dialog, [data-pagefind-ui] { border-radius: 2px !important; box-shadow: none !important; }
 ::-webkit-scrollbar-thumb { background: var(--ink-muted); }
 * { scrollbar-color: var(--ink-muted) var(--paper-deep); }
-.mermaid-diagram { margin-block: 1.5rem; overflow-x: auto; }
+.mermaid-diagram { margin-block: var(--space-md-plus); overflow-x: auto; }
 .mermaid-diagram svg { max-width: 100%; height: auto; }
-.docs-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; margin-block: 2rem; }
-.docs-paths > section { margin-top: 0; border-top: 1px solid var(--ink); padding-block: 1rem; }
-.docs-paths h2 { margin: 0 0 .5rem; }
+.docs-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-lg); margin-block: var(--space-lg); }
+.docs-paths > section { margin-top: 0; border-top: 1px solid var(--ink); padding-block: var(--space-md); }
+.docs-paths h2 { margin: 0 0 var(--space-sm); }
 @media (max-width: 799px) {
   :root, :root[data-theme='light'] { --sl-nav-height: 8.66rem; }
   .docs-paths { grid-template-columns: 1fr; }
-  .sl-menu-button { position: fixed; z-index: var(--sl-z-index-navbar); top: 5.5rem; right: 1rem; min-height: 44px; padding: .4rem .6rem; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); }
-  .docs-masthead .nav-toggle-inner { gap: .5rem; font-size: .9rem; }
+  .sl-menu-button { position: fixed; z-index: var(--sl-z-index-navbar); top: 5.5rem; right: 1rem; min-height: 44px; padding: var(--space-sm) var(--space-sm); border: 1px solid var(--ink); background: var(--paper); color: var(--ink); }
+  .docs-masthead .nav-toggle-inner { gap: var(--space-sm); font-size: var(--text-sm); }
 }
 @media (max-width: 640px) {
   :root, :root[data-theme='light'] { --sl-nav-height: 10.25rem; }
@@ -87,7 +94,7 @@ dialog, [data-pagefind-ui] { border-radius: 2px !important; box-shadow: none !im
 starlight-tabs [role='tab'] { white-space: nowrap; }
 @media print { .docs-masthead, .sidebar { display: none; } }
 
-.right-sidebar h2 { font-size: 1rem; }
+.right-sidebar h2 { font-size: var(--text-base); }
 /* Machine examples keep the same flat paper and ink as the surrounding page. */
 .expressive-code {
   --ec-frm-frameBoxShdCssVal: none;

@@ -9,8 +9,8 @@ Parses:
      - blog/
      - archive/
   2. Game Database (data/database.json):
-     - Mobs (1,319 entities, linked to /mobs/[vnum]/ and /database)
-     - Items (1,672 entities, linked to /items/[vnum]/ and /database)
+     - Mobs (every loaded mob, linked to /mobs/[vnum]/ and /database)
+     - Items (every loaded object, linked to /items/[vnum]/ and /database)
   3. World Zones (map/world.json):
      - Zones (92 zones, linked to /zones/[id]/ and /map)
   4. Core Static Pages:
@@ -153,63 +153,41 @@ def index_markdown_content():
         for topic in group["topics"]
     }
     
-    # 1. Help Collection
-    help_dir = CONTENT_DIR / "help"
-    if help_dir.exists():
-        category_map = {
-            "commands": "Command",
-            "spells": "Spell",
-            "socials": "Social",
-            "info": "Info & Lore",
-            "wizhelp": "Wizard Help"
-        }
-        for md_file in help_dir.rglob("*.md"):
-            if md_file.name.startswith("_"):
-                continue
-            rel_path = md_file.relative_to(help_dir)
-            parts = rel_path.parts
-            if len(parts) < 2:
-                continue
-            cat = parts[0]
-            slug = md_file.stem
-            
-            try:
-                content = md_file.read_text(encoding='utf-8', errors='ignore')
-                meta, body = parse_frontmatter(content)
-                if meta.get("draft") is True:
-                    continue
-                
-                title = meta.get("title", slug.replace("-", " ").upper())
-                desc = meta.get("description", clean_text(body, 160))
-                subtype = category_map.get(cat, cat.title())
-                target = help_targets.get((cat, slug))
-                if target is None:
-                    raise ValueError(f"help topic has no grouped reference target: {cat}/{slug}")
-                
-                # Help keyword aliases
-                keywords = [slug.replace("-", " ")]
-                if cat == "spells":
-                    keywords.extend(["spell", "magic", "cast"])
-                elif cat == "commands":
-                    keywords.extend(["command", "syntax", "how to"])
-                
-                entries.append({
-                    "t": title,
-                    "c": "help",
-                    "s": subtype,
-                    "u": target,
-                    # Deduplicated but order-stable. A bare set reorders on
-                    # every run, because Python randomises string hashing per
-                    # process, so 261 entries changed on every regeneration
-                    # with identical keywords in a different order. That churn
-                    # dirtied the tree after every build and buried real diffs.
-                    "k": " ".join(dict.fromkeys(keywords)),
-                    "d": desc,
-                    "b": searchable_body(body),
-                    "v": 0
-                })
-            except Exception as e:
-                print(f"Warning parsing help file {md_file}: {e}", file=sys.stderr)
+    # 1. Help: the in-game help files the server loads (lib/text/help/*.hlp),
+    # through the same parsed topics the grouped reference pages are built from.
+    category_map = {
+        "commands": "Command",
+        "spells": "Spell",
+        "socials": "Social",
+        "info": "Info & Lore",
+        "wizhelp": "Wizard Help"
+    }
+    for group in taxonomy["groups"]:
+        for topic in group["topics"]:
+            cat, slug, body = topic["category"], topic["slug"], topic["body"]
+            target = help_targets[(cat, slug)]
+            first_line = next((line.strip() for line in body.splitlines() if line.strip()), "")
+            keywords = [slug.replace("-", " ")]
+            if cat == "spells":
+                keywords.extend(["spell", "magic", "cast"])
+            elif cat == "commands":
+                keywords.extend(["command", "syntax", "how to"])
+            entries.append({
+                "t": topic["title"],
+                "c": "help",
+                "s": category_map.get(cat, cat.title()),
+                "u": target,
+                # Deduplicated but order-stable. A bare set reorders on
+                # every run, because Python randomises string hashing per
+                # process, so 261 entries changed on every regeneration
+                # with identical keywords in a different order. That churn
+                # dirtied the tree after every build and buried real diffs.
+                "k": " ".join(dict.fromkeys(keywords)),
+                "d": clean_text(first_line, 160),
+                # Plain game text, not Markdown: "<subject>" is a word to find.
+                "b": re.sub(r"\s+", " ", body).strip().lower(),
+                "v": 0
+            })
 
     # 2. Docs Collection
     docs_dir = CONTENT_DIR / "docs"

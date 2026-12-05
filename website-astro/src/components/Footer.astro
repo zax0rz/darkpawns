@@ -45,7 +45,7 @@ const groups = [
       <div class="footer-community">
         <SocialLinks />
         <span class="status" id="footer-status" data-server-status title="MUD server status" aria-live="polite">
-          <span class="dot" aria-hidden="true"></span><span id="footer-status-text" data-server-status-text>status unknown</span>
+          <span class="status-dot" aria-hidden="true"></span><span id="footer-status-text" data-server-status-text>status unknown</span>
         </span>
       </div>
     </div>
@@ -71,34 +71,31 @@ const groups = [
   .footer { border-top: 2px solid var(--rule); margin-top: var(--space-xl); padding-block: var(--space-lg); }
   .footer-compact .container { padding-inline: 0; }
   .footer-compact .footer-head { margin-bottom: 0; }
-  .footer-compact .footer-name { font-size: 1.5rem; }
+  .footer-compact .footer-name { font-size: var(--text-xl); }
   .footer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-lg); }
-  .footer-name { margin: 0; font-family: var(--font-display); font-size: 2rem; line-height: 1.15; }
-  .footer-origin { margin: var(--space-xs) 0 0; font-size: .9rem; color: var(--ink-muted); }
+  .footer-name { margin: 0; font-family: var(--font-display); font-size: var(--text-3xl); line-height: 1.15; }
+  .footer-origin { margin: var(--space-xs) 0 0; font-size: var(--text-sm); color: var(--ink-muted); }
   .footer-community { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-xs); }
   .footer-directory { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-lg); }
   .footer-col { min-width: 0; }
-  .footer-col h2 { margin: 0 0 var(--space-sm); font-size: 1.1rem; }
+  .footer-col h2 { margin: 0 0 var(--space-sm); font-size: var(--text-md); }
   .footer-col ul { list-style: none; margin: 0; padding: 0; }
-  .footer-col a { display: flex; align-items: center; min-height: 36px; padding-block: var(--space-xs); color: var(--ink-muted); font-size: .95rem; }
+  .footer-col a { display: flex; align-items: center; min-height: 36px; padding-block: var(--space-xs); color: var(--ink-muted); font-size: var(--text-sm); }
   .footer-col a:hover { color: var(--accent); }
   .footer-legal { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); border-top: 1px solid var(--rule); margin-top: var(--space-lg); padding-top: var(--space-md); }
-  .footer-legal p { margin: 0; color: var(--ink-muted); font-size: .85rem; }
+  .footer-legal p { margin: 0; color: var(--ink-muted); font-size: var(--text-sm); }
   .footer-legal nav { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); min-width: 0; }
-  .footer-legal a { color: var(--ink-muted); font-size: .85rem; padding-block: var(--space-xs); }
+  .footer-legal a { color: var(--ink-muted); font-size: var(--text-sm); padding-block: var(--space-xs); }
   .footer-legal a:hover { color: var(--accent); }
-  .status { font-family: var(--font-mono); font-size: .8rem; display: inline-flex; align-items: center; gap: .4rem; color: var(--ink-muted); }
-  .status .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--ink-muted); }
-  .status.online .dot { background: var(--online); }
-  .status.offline .dot { background: var(--accent); }
-  @media (max-width: 900px), (pointer: coarse) {
+  .status { font-family: var(--font-mono); font-size: var(--text-xs); display: inline-flex; align-items: center; gap: var(--space-sm); color: var(--ink-muted); }
+  @media (max-width: 959px), (pointer: coarse) {
     .footer-col a, .footer-legal a { min-height: 44px; }
     .footer-legal a { display: inline-flex; align-items: center; max-width: 100%; }
   }
-  @media (max-width: 700px) {
+  @media (max-width: 799px) {
     .footer-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); }
   }
-  @media (max-width: 480px) {
+  @media (max-width: 640px) {
     .footer-head { flex-direction: column; align-items: flex-start; gap: var(--space-md); }
     .footer-community { align-items: flex-start; }
     .footer-directory { column-gap: var(--space-md); }

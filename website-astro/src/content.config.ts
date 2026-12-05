@@ -40,19 +40,6 @@ const world = defineCollection({
   }),
 });
 
-// The in-game help archive (~425 files across commands, spells, info, socials,
-// wizhelp). _index category pages are excluded; category pages are built in
-// src/pages/help/. Same schema discipline.
-const help = defineCollection({
-  loader: glob({ pattern: ['**/*.md', '!**/_index.md'], base: './src/content/help' }),
-  schema: z.object({
-    title: z.string(),
-    description: z.string(),
-    date: z.coerce.date().optional(),
-    draft: z.boolean().default(false),
-    textKind: z.literal('verbatim').default('verbatim'),
-  }),
-});
 
 // Curated primary-source material recovered from the original community sites.
 // Every published item must identify what it is, when it originally appeared,
@@ -188,4 +175,4 @@ const logs = defineCollection({
   }),
 });
 
-export const collections = { docsApiCatalogue, blog, world, help, archive, logs, docs, generatedDocs, i18n };
+export const collections = { docsApiCatalogue, blog, world, archive, logs, docs, generatedDocs, i18n };

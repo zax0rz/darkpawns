@@ -11,7 +11,7 @@ import Base from '../layouts/Base.astro';
       <button type="button" class="btn-secondary" data-search-trigger>Search Dark Pawns</button>
       <a href="/docs/">Read the documentation</a>
       <a href="/">Return home</a>
-      <a href="/archive/">Search the archive</a>
+      <a href="/archive/">Browse the archive</a>
       <a href="/docs/reference/commands/">Browse the help files</a>
     </nav>
   </section>
@@ -19,7 +19,7 @@ import Base from '../layouts/Base.astro';
 
 <style>
   .missing-page { min-height: 55vh; padding-block: var(--space-xl); }
-  .code { color: var(--accent); font-family: var(--font-mono); font-size: .8rem; letter-spacing: .12em; }
-  .missing-page p:not(.code) { color: var(--ink-muted); font-size: 1.15rem; }
+  .code { color: var(--accent); font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-caps); }
+  .missing-page p:not(.code) { color: var(--ink-muted); font-size: var(--text-md); }
   .missing-page nav { display: flex; flex-wrap: wrap; gap: var(--space-md); margin-top: var(--space-lg); }
 </style>

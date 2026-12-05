@@ -98,7 +98,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
         window.turnstile?.reset();
       }
     } catch {
-      status.textContent = 'The message could not be sent. Please try again later.';
+      status.textContent = 'The message didn\u2019t send. Try again in a few minutes, or write to us on Discord.';
     } finally {
       if (button) button.disabled = false;
     }
@@ -118,16 +118,12 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
   label { display: block; margin-bottom: var(--space-md); }
   label > span { display: block; margin-bottom: var(--space-xs); font-family: var(--font-display); }
   label small { color: var(--ink-muted); font-family: var(--font-body); }
-  input, textarea { width: 100%; border: 1px solid var(--rule); border-radius: 2px; background: var(--paper); color: var(--ink); padding: .7rem; font: inherit; }
+  input, textarea { width: 100%; }
   textarea { resize: vertical; }
-  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
   .honeypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-  .preview-note { border-block: 1px solid var(--rule); color: var(--ink-muted); padding-block: var(--space-sm); font-size: 0.95rem; }
-  .privacy-note { color: var(--ink-muted); font-size: .85rem; }
+  .preview-note { border-block: 1px solid var(--rule); color: var(--ink-muted); padding-block: var(--space-sm); font-size: var(--text-sm); }
+  .privacy-note { color: var(--ink-muted); font-size: var(--text-sm); }
   .form-actions { display: flex; align-items: center; gap: var(--space-md); margin-top: var(--space-md); }
-  .btn-primary { border: 1px solid var(--accent); background: var(--accent); color: var(--paper); padding: .65rem 1.2rem; font-family: var(--font-display); font-size: 1rem; }
-  .btn-primary:hover:not(:disabled) { background: var(--accent-deep); }
-  .btn-primary:disabled { background: var(--ink-muted); border-color: var(--ink-muted); cursor: not-allowed; }
   .form-status { color: var(--ink-muted); margin: 0; }
   .contact-notes {
     border: 1px solid var(--rule);
@@ -135,14 +131,14 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
     background: var(--paper-deep);
     padding: var(--space-lg) var(--space-md);
   }
-  .contact-notes h2 { font-size: 1.35rem; margin-bottom: var(--space-md); }
-  .contact-notes ul { margin: 0 0 var(--space-md); padding-left: 1.15rem; }
-  .contact-notes li { margin-bottom: var(--space-sm); color: var(--ink-muted); font-size: 0.95rem; }
+  .contact-notes h2 { font-size: var(--text-xl); margin-bottom: var(--space-md); }
+  .contact-notes ul { margin: 0 0 var(--space-md); padding-left: var(--space-md); }
+  .contact-notes li { margin-bottom: var(--space-sm); color: var(--ink-muted); font-size: var(--text-sm); }
   .contact-notes strong { color: var(--ink); font-weight: 600; }
   .other-channels { padding-top: var(--space-md); border-top: 1px solid color-mix(in srgb, var(--rule) 35%, transparent); }
-  .other-channels h3 { font-size: 1.1rem; margin-bottom: var(--space-xs); }
+  .other-channels h3 { font-size: var(--text-md); margin-bottom: var(--space-xs); }
   .other-channels p { margin: 0 0 var(--space-xs); font-family: var(--font-display); }
   .other-channels p:last-child { margin-bottom: 0; }
-  @media (max-width: 780px) { .contact-grid, .field-pair { grid-template-columns: 1fr; } .contact-grid { gap: var(--space-lg); } }
+  @media (max-width: 799px) { .contact-grid, .field-pair { grid-template-columns: 1fr; } .contact-grid { gap: var(--space-lg); } }
   @media (max-width: 640px) { .contact-page { padding-inline: var(--space-md); } .form-actions { align-items: flex-start; flex-direction: column; } }
 </style>

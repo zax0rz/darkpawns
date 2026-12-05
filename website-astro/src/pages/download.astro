@@ -83,7 +83,7 @@ import { releaseVersion, releaseNotesPath, releaseURL, assetBase, unixInstall, w
 </Base>
 <style>
   .download-page { padding-bottom: var(--space-xl); }
-  .requirements, .architecture-note, .manifest-links { font-size: .95rem; color: var(--ink-muted); }
+  .requirements, .architecture-note, .manifest-links { font-size: var(--text-sm); color: var(--ink-muted); }
   .installation-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); border-bottom: 1px solid var(--rule); }
   .installation { min-width: 0; padding: var(--space-lg) var(--space-lg) var(--space-lg) 0; }
   .requirements { margin-top: var(--space-sm); }
@@ -92,9 +92,9 @@ import { releaseVersion, releaseNotesPath, releaseURL, assetBase, unixInstall, w
   details[open] summary { margin-bottom: var(--space-sm); }
   .manual-link { margin: var(--space-md) 0 0; }
   .setup-note { padding: var(--space-lg); border-left: 1px solid var(--rule); background: var(--paper-deep); }
-  .setup-note h2 { font-size: 1.6rem; }
+  .setup-note h2 { font-size: var(--text-2xl); }
   ol { padding-left: 1.25rem; margin: 0 0 var(--space-md); }
-  li { padding-left: .25rem; margin-bottom: var(--space-sm); }
+  li { padding-left: var(--space-xs); margin-bottom: var(--space-sm); }
   .setup-note p:last-child { margin-bottom: 0; }
   .archives { padding-block: var(--space-xl); }
   .section-heading { margin-bottom: var(--space-lg); }
@@ -104,14 +104,14 @@ import { releaseVersion, releaseNotesPath, releaseURL, assetBase, unixInstall, w
   th, td { padding: .8rem var(--space-md); border-bottom: 1px solid var(--rule); }
   thead { border-top: 2px solid var(--rule); background: var(--paper-deep); }
   th { font-weight: 600; }
-  tbody th { font-family: var(--font-display); font-weight: 400; font-size: 1.2rem; }
-  td a { display: inline-block; padding-block: .25rem; }
+  tbody th { font-family: var(--font-display); font-weight: 400; font-size: var(--text-md); }
+  td a { display: inline-block; padding-block: var(--space-xs); }
   .archives > p { max-width: 75ch; }
   .running-guide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-xl); border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
-  pre { border: 1px solid var(--rule); background: var(--paper-deep); padding: var(--space-md); overflow-x: auto; font-size: .9rem; }
+  pre { border: 1px solid var(--rule); background: var(--paper-deep); padding: var(--space-md); overflow-x: auto; font-size: var(--text-sm); }
   .opening-help p { color: var(--ink-muted); }
   code { overflow-wrap: anywhere; }
-  @media (max-width: 800px) {
+  @media (max-width: 799px) {
     .installation-layout, .running-guide { grid-template-columns: 1fr; }
     .installation { padding-right: 0; }
     .setup-note { border-left: 0; border-top: 1px solid var(--rule); }
@@ -119,8 +119,8 @@ import { releaseVersion, releaseNotesPath, releaseURL, assetBase, unixInstall, w
   }
   @media (max-width: 640px) {
     .download-page { padding-inline: var(--space-md); }
-    th, td { padding: .65rem .4rem; font-size: .9rem; }
-    tbody th { font-size: 1rem; }
+    th, td { padding: var(--space-sm-plus) var(--space-sm); font-size: var(--text-sm); }
+    tbody th { font-size: var(--text-base); }
     .archives { padding-block: var(--space-lg); }
     .setup-note { padding: var(--space-md); }
   }

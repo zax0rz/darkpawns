@@ -1,33 +1,144 @@
 /* Dark Pawns design tokens — the single visual source, mirrors DESIGN.md.
    The Haunted Paperback: warm paper, charcoal ink, one oxblood stamp, flat. */
 :root {
+  /* --- Color: the palette ------------------------------------------------ */
   --paper: #EFE7D6;
-  --paper-deep: #E5DAC1;
+  --paper-deep: #E5DAC1;      /* 1.13:1 with Paper: never use it without a rule */
   --ink: #1A1614;
   --ink-muted: #56504A;
   --rule: #1A1614;
   --accent: #A8201A;
   --accent-deep: #7A1812;
-  --accent-on-dark: #CF4B42;
+  --accent-on-dark: #D04E45;  /* 4.6:1 on --crt */
   --registration: #0F0F0F;
-  --online: #3A8A3A;
 
-  --font-display: 'DM Serif Display', Georgia, serif;
-  --font-body: 'Source Serif 4', Georgia, serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  /* --- Color: status (signals, never decoration) ------------------------- */
+  --online: #3A8A3A;          /* dots and marks only: 3.5:1, too low for text */
+  --online-text: #2B662B;     /* the same signal as words: 5.6:1 on Paper, 5.0:1 on Paper-Deep */
+  --offline: var(--accent);
+  --unknown: var(--ink-muted);
 
+  /* --- Color: function ------------------------------------------------- */
+  --highlight: #E8D39E;       /* a search match, like a pencil highlighter; ink on it is 12:1 */
+
+  /* --- Color: the CRT canvas (/play, /archive/logs, .mud-log only) ------- */
+  --crt: #0A0908;
+  --crt-ink: #C8B896;         /* default game text, 10.2:1 */
+  --crt-dim: #8D8474;         /* xterm dim, 5.4:1 */
+  --crt-select: #3A2A1A;
+  --crt-mark: #2A1D12;       /* a cited line (#L42) */
+  --crt-cursor: var(--accent-on-dark);
+  --ansi-red: #D24E45;
+  --ansi-green: #82A86C;
+  --ansi-yellow: #E3B94A;
+  --ansi-blue: #7F9BD0;
+  --ansi-magenta: #B98BBF;
+  --ansi-cyan: #72B6B0;
+  --ansi-white: #EDE5D3;
+
+  /* --- Color: terrain (the map's sector key; data, not decoration) ------- */
+  --terrain-inside: #4A4540;
+  --terrain-city: var(--accent);
+  --terrain-field: #8C905C;
+  --terrain-forest: #3E5C38;
+  --terrain-hills: #B08B5C;
+  --terrain-mountain: #6B5E50;
+  --terrain-water: #4A7A96;
+  --terrain-deep-water: #2C5282;
+  --terrain-underwater: #1A365D;
+  --terrain-flying: #63B3ED;
+  --terrain-desert: #D0A868;
+  --terrain-fire: #E05A47;
+  --terrain-earth: #8D7A5B;
+  --terrain-wind: #CBD5E0;
+  --terrain-swamp: #5D705C;
+
+  /* --- Color: veils, mixed from the palette, never from black ------------ */
+  --scrim: color-mix(in srgb, var(--ink) 72%, transparent);          /* behind a modal */
+  --rule-faint: color-mix(in srgb, var(--ink) 15%, transparent);     /* row dividers inside a panel */
+  --veil-paper: color-mix(in srgb, var(--paper) 80%, transparent);   /* paper laid over a map */
+  --veil-ink: color-mix(in srgb, var(--ink) 88%, transparent);       /* ink chip laid over a map */
+  --ink-on-veil: color-mix(in srgb, var(--paper) 78%, transparent);
+  --rule-on-veil: color-mix(in srgb, var(--paper) 30%, transparent);
+
+  /* --- Type: families ------------------------------------------------------ */
+  --font-display: 'DM Serif Display', Georgia, serif;  /* one weight: 400. Never bold it. */
+  --font-body: 'Source Serif 4', Georgia, serif;       /* 400, 600 */
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace; /* 400, 500, 700 */
+
+  /* --- Type: scale --------------------------------------------------------- */
+  --text-micro: 0.7rem;    /* print furniture: captions, source lines, timestamps */
+  --text-xs: 0.8rem;       /* labels, meta, the section bar */
+  --text-sm: 0.9rem;       /* mono, quoted passages, secondary text */
+  --text-base: 1rem;       /* reading */
+  --text-md: 1.15rem;      /* ledes */
+  --text-lg: 1.25rem;      /* a record or card title in a list */
+  --text-xl: 1.375rem;     /* a section title inside an index */
+  --text-2xl: 1.75rem;     /* figures and tallies */
+  --text-3xl: 2rem;
+  --text-title: clamp(1.25rem, 2vw + 0.5rem, 1.5rem);      /* h3 */
+  --text-quote: clamp(1.25rem, 2.2vw, 1.75rem);            /* epigraphs, pull quotes, a letter's opening line */
+  --text-headline: clamp(1.75rem, 3vw + 0.5rem, 2rem);     /* h2 */
+  --text-feature: clamp(1.75rem, 3vw, 2.5rem);             /* a front-page section title or figure */
+  --text-display: clamp(2.5rem, 5vw + 1rem, 3rem);         /* h1: pages and records */
+  --text-cover: clamp(2.5rem, 4.6vw, 4rem);                /* a title page: home, DPReturns */
+
+  --leading-display: 1.1;
+  --leading-heading: 1.15;
+  --leading-snug: 1.3;
+  --leading-mono: 1.5;
+  --leading-body: 1.6;
+
+  --tracking-caps: 0.08em; /* every uppercase run, serif or mono */
+
+  /* --- Space --------------------------------------------------------------- */
+  --space-2xs: 0.125rem;
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
+  --space-sm-plus: 0.75rem;
   --space-md: 1rem;
+  --space-md-plus: 1.5rem;
   --space-lg: 2rem;
   --space-xl: 4rem;
 
+  /* --- Shape and rule -------------------------------------------------------- */
+  --rounded-sharp: 0;
+  --rounded-micro: 2px;    /* the maximum, except a true 50% dot */
+  --rule-hair: 1px;        /* every border and divider */
+  --rule-frame: 2px;       /* frames: the CRT, a terminal, a figure */
+
+  /* --- Layout ---------------------------------------------------------------- */
   --max-width: 72rem;
   --content-width: 42rem;
   --nav-height: 3.5rem;
-  /* Exponential ease-out, for motion that starts from an already-visible
-     default rather than animating something into existence. */
+  /* Breakpoints cannot be custom properties. Use only these, in media queries
+     and in script: 640px (phone), 800px (tablet; Starlight's own 50rem),
+     960px (wide). Write max-width queries as 640px / 799px / 959px. */
+
+  /* --- Motion ---------------------------------------------------------------- */
+  /* Motion confirms a state change. Nothing animates into existence on load,
+     and nothing moves for decoration. */
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-press: 60ms;       /* the letterpress depress */
+  --dur-fast: 120ms;       /* hover color, border */
+  --dur-base: 200ms;       /* a toggle, a reveal */
+  --dur-panel: 250ms;      /* a drawer or panel opening */
+
+  /* --- Layers ---------------------------------------------------------------- */
+  --z-below: -1;
+  --z-raised: 1;           /* lifts a cell over its neighbour's rule */
+  --z-hud: 10;             /* controls floating on a map or canvas */
+  --z-panel: 20;           /* a panel sliding over content */
+  --z-drawer: 30;          /* a drawer over a panel */
+  --z-tooltip: 40;
+  --z-modal: 100;
+  --z-skip: 110;           /* the skip link outranks everything */
+
+  /* --- Header controls ------------------------------------------------------- */
+  --header-control-height: 2.25rem;
+  --header-control-font-size: 0.75rem;
+  --header-control-padding: 0.2rem 0.5rem;
+  --header-control-tracking: var(--tracking-caps);
 }
 
 * { box-sizing: border-box; }
@@ -39,7 +150,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 1rem;
+  font-size: var(--text-base);
   line-height: 1.6;
   caret-color: var(--accent);
   -webkit-font-smoothing: antialiased;
@@ -53,13 +164,13 @@ body {
 h1, h2, h3, h4 {
   font-family: var(--font-display);
   font-weight: 400;
-  line-height: 1.15;
+  line-height: var(--leading-heading);
   margin: 0 0 var(--space-md);
   text-wrap: balance;
 }
-h1 { font-size: clamp(2.5rem, 5vw + 1rem, 3rem); }
-h2 { font-size: clamp(1.75rem, 3vw + 0.5rem, 2rem); }
-h3 { font-size: clamp(1.25rem, 2vw + 0.5rem, 1.5rem); }
+h1 { font-size: var(--text-display); }
+h2 { font-size: var(--text-headline); }
+h3 { font-size: var(--text-title); }
 
 p { margin: 0 0 var(--space-md); max-width: 68ch; text-wrap: pretty; }
 
@@ -89,8 +200,8 @@ code, pre, .mono { font-family: var(--font-mono); }
   color: var(--paper);
   padding: var(--space-sm) var(--space-md);
   font-family: var(--font-display);
-  z-index: 100;
-  transition: top 0.15s;
+  z-index: var(--z-skip);
+  transition: top var(--dur-base);
 }
 .skip-link:focus { top: var(--space-sm); text-decoration: none; }
 
@@ -99,7 +210,7 @@ code, pre, .mono { font-family: var(--font-mono); }
    pixel when active, like a typewriter key or a stamp meeting the page.
    Tactile, on-brand for The Haunted Paperback, and it touches no banned
    category (no shadow, no gradient, no gimmick). Respects reduced-motion. */
-a, button { transition: transform 0.06s ease; }
+a, button { transition: transform var(--dur-press) ease; }
 a:active, button:active { transform: translateY(1px); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -107,7 +218,7 @@ a:active, button:active { transform: translateY(1px); }
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: var(--dur-press) !important;
   }
   a:active, button:active { transform: none; }
 }
@@ -146,18 +257,73 @@ a:active, button:active { transform: translateY(1px); }
 }
 .card:hover { text-decoration: none; border-color: var(--accent); }
 .card:hover .card-title { color: var(--accent); }
-.card-title { font-family: var(--font-display); font-size: 1.2rem; margin: 0 0 var(--space-xs); }
-.card-desc { color: var(--ink-muted); font-size: 0.95rem; margin: 0; }
+.card-title { font-family: var(--font-display); font-size: var(--text-md); margin: 0 0 var(--space-xs); }
+.card-desc { color: var(--ink-muted); font-size: var(--text-sm); margin: 0; }
+
+/* --- Buttons --------------------------------------------------------------
+   One shape, two weights. Sharp corners, sentence case, the display serif.
+   The button says what happens ("Enter the game"). Primary is the one oxblood
+   action on a screen; everything else is secondary. Works on <a> and <button>. */
+.btn-primary, .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 2.75rem;
+  padding: var(--space-sm) var(--space-md-plus);
+  border: var(--rule-hair) solid;
+  border-radius: var(--rounded-sharp);
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 400;
+  line-height: var(--leading-heading);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo), border-color var(--dur-fast) var(--ease-out-expo), transform var(--dur-press) ease;
+}
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.btn-primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: var(--paper); text-decoration: none; }
+.btn-secondary { background: transparent; border-color: var(--ink); color: var(--ink); }
+.btn-secondary:hover { background: var(--ink); color: var(--paper); text-decoration: none; }
+:is(.btn-primary, .btn-secondary):is(:disabled, [aria-disabled="true"]) {
+  background: var(--paper-deep);
+  border-color: var(--ink-muted);
+  color: var(--ink-muted);
+  cursor: not-allowed;
+  transform: none;
+}
+.btn-lg { font-size: var(--text-md); padding-block: var(--space-sm-plus); }
+
+/* --- Fields -----------------------------------------------------------------
+   Paper, a hairline, 2px corners, an oxblood focus outline (set above).
+   :where() keeps these at zero specificity so a component can override. */
+:where(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="number"], input[type="password"], textarea, select) {
+  min-height: 2.75rem;
+  padding: var(--space-sm) var(--space-sm-plus);
+  border: var(--rule-hair) solid var(--rule);
+  border-radius: var(--rounded-micro);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+:where(input, textarea)::placeholder { color: var(--ink-muted); opacity: 1; }
+
+/* --- Status dot -------------------------------------------------------------
+   Only for genuine live status. The state class sits on the parent, next to
+   the words that say the same thing: the dot is never the only signal. */
+.status-dot { display: inline-block; flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--unknown); }
+:is(.online, .connected) > .status-dot { background: var(--online); }
+:is(.offline, .disconnected) > .status-dot { background: var(--offline); }
 
 /* --- Prose (rendered markdown articles) ---------------------------------- */
 .prose { max-width: var(--content-width); }
 .prose > :first-child { margin-top: 0; }
 .prose p, .prose ul, .prose ol { margin: 0 0 var(--space-md); }
 .prose h2 { margin: var(--space-lg) 0 var(--space-sm); }
-.prose h3 { margin: var(--space-lg) 0 var(--space-sm); font-size: 1.2rem; }
+.prose h3 { margin: var(--space-lg) 0 var(--space-sm); font-size: var(--text-md); }
 .prose a { color: var(--accent); }
 .prose ul, .prose ol { padding-left: 1.25rem; }
-.prose li { margin: 0.2rem 0; }
+.prose li { margin: var(--space-xs) 0; }
 .prose blockquote {
   border-left: 2px solid var(--accent);
   margin: var(--space-lg) 0;
@@ -180,35 +346,35 @@ a:active, button:active { transform: translateY(1px); }
   padding: var(--space-md);
   border-radius: 2px;
   overflow-x: auto;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 .prose pre code { background: none; padding: 0; }
 
 /* A recorded game session: real server bytes with their ANSI colours, shown
-   on the /play CRT canvas (the one sanctioned dark surface) in the xterm.js
-   default palette that /play renders them in. Wraps like a MUD client rather
-   than scrolling sideways. */
+   on the CRT canvas (the one sanctioned dark surface) in the same tuned ANSI
+   palette as the log screen. Wraps like a MUD client rather than scrolling
+   sideways. */
 .prose pre.mud-log {
-  background: #0a0908;
-  color: #c8b896;
-  border: 2px solid var(--ink);
+  background: var(--crt);
+  color: var(--crt-ink);
+  border: var(--rule-frame) solid var(--ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 0.72rem;
+  font-size: var(--text-micro);
   line-height: 1.45;
   margin: 0;
 }
-.mud-log .c31 { color: #cd3131; }
-.mud-log .c32 { color: #0dbc79; }
-.mud-log .c33 { color: #e5e510; }
-.mud-log .c36 { color: #11a8cd; }
+.mud-log .c31 { color: var(--ansi-red); }
+.mud-log .c32 { color: var(--ansi-green); }
+.mud-log .c33 { color: var(--ansi-yellow); }
+.mud-log .c36 { color: var(--ansi-cyan); }
 .mud-log .b { font-weight: 700; }
-.mud-log .in { color: #e5e5e5; }
+.mud-log .in { color: var(--ansi-white); }
 .prose figure.session { margin: var(--space-lg) 0; }
 .prose figure.session figcaption {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
+  font-size: var(--text-micro);
+  letter-spacing: var(--tracking-caps);
   color: var(--ink-muted);
   margin-top: var(--space-sm);
 }
@@ -216,33 +382,27 @@ a:active, button:active { transform: translateY(1px); }
   width: 100%;
   border-collapse: collapse;
   margin: var(--space-md) 0;
-  font-size: 0.95rem;
+  font-size: var(--text-sm);
   display: block;
   overflow-x: auto;
 }
-.prose th, .prose td { border: 1px solid var(--rule); padding: 0.4rem 0.6rem; text-align: left; }
+.prose th, .prose td { border: 1px solid var(--rule); padding: var(--space-sm) var(--space-sm); text-align: left; }
 .prose th { background: var(--paper-deep); font-family: var(--font-display); font-weight: 400; }
 
-@media (max-width: 768px) {
-  input, select, textarea { font-size: 1rem; }
+@media (max-width: 799px) {
+  input, select, textarea { font-size: var(--text-base); }
 }
 
 /* Shared header controls: the docs search uses the site's control tokens. */
-:root {
-  --header-control-height: 2.25rem;
-  --header-control-font-size: .75rem;
-  --header-control-padding: .2rem .5rem;
-  --header-control-tracking: .08em;
-}
 :is(.nav-search-btn, .docs-search button[data-open-modal]) {
   height: var(--header-control-height);
   min-height: var(--header-control-height);
   box-sizing: border-box;
   width: auto;
-  gap: .35rem;
+  gap: var(--space-xs);
   padding: var(--header-control-padding);
   border: 1px solid var(--ink);
-  border-radius: var(--rounded-micro, 2px);
+  border-radius: var(--rounded-micro);
   background: var(--paper-deep);
   color: var(--ink);
   font-family: var(--font-display);

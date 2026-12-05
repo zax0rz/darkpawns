@@ -96,27 +96,27 @@ import ChapterHeader from '../components/ChapterHeader.astro';
 <style>
   .connection-guide { padding-bottom: var(--space-xl); }
   .connection-card { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 var(--space-sm); border: 1px solid var(--rule); }
-  .plaintext-note { max-width: var(--content-width); margin: 0 0 var(--space-lg); color: var(--ink-muted); font-size: .95rem; }
+  .plaintext-note { max-width: var(--content-width); margin: 0 0 var(--space-lg); color: var(--ink-muted); font-size: var(--text-sm); }
   .connection-card div { padding: var(--space-md); }
   .connection-card div + div { border-left: 1px solid var(--rule); }
-  .connection-card dt { color: var(--ink-muted); font-family: var(--font-mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
-  .connection-card dd { margin: .25rem 0 0; }
+  .connection-card dt { color: var(--ink-muted); font-family: var(--font-mono); font-size: var(--text-micro); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+  .connection-card dd { margin: var(--space-xs) 0 0; }
   .client-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-md); }
   .client-grid article { border-top: 2px solid var(--accent); background: var(--paper-deep); padding: var(--space-md); }
-  .client-grid h3 { font-size: 1.25rem; }
-  .client-grid p { color: var(--ink-muted); font-size: .95rem; }
-  .client-grid pre { overflow-x: auto; font-size: .72rem; margin: 0 0 var(--space-sm); }
+  .client-grid h3 { font-size: var(--text-lg); }
+  .client-grid p { color: var(--ink-muted); font-size: var(--text-sm); }
+  .client-grid pre { overflow-x: auto; font-size: var(--text-micro); margin: 0 0 var(--space-sm); }
   .first-steps { max-width: var(--content-width); margin-top: var(--space-xl); }
   .first-steps li { margin-bottom: var(--space-sm); }
-  @media (max-width: 860px) {
+  @media (max-width: 959px) {
     .connection-card, .client-grid { grid-template-columns: 1fr; }
     .connection-card div + div { border-left: 0; border-top: 1px solid var(--rule); }
   }
-  @media (max-width: 520px) {
+  @media (max-width: 640px) {
     .connection-guide { padding-inline: var(--space-md); }
   }
   .mudlet-guide { max-width: 52rem; margin-top: var(--space-xl); padding-top: var(--space-lg); border-top: 1px solid var(--rule); }
-  .lede { color: var(--ink-muted); font-size: 1.2rem; }
+  .lede { color: var(--ink-muted); font-size: var(--text-md); }
   .shot { margin: var(--space-lg) 0; }
   .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
 </style>

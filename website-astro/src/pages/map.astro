@@ -1,735 +1,264 @@
 ---
 import Base from '../layouts/Base.astro';
-import mapScriptUrl from '../scripts/map.js?url';
+import { directions, MARKET_SQUARE } from '../data/directions.ts';
+
+// A few common destinations for the empty planner, taken from the Directions page.
+const quick = [
+  ...directions.find((g) => g.label === 'Cities')!.destinations,
+  ...directions.find((g) => g.label === 'Newbie')!.destinations.slice(0, 2),
+].filter((d) => !d.from);
 ---
 
-<Base title="Dark Pawns World Map" description="Explore the rooms, zones, and paths of the Dark Pawns world." hideFooter>
-<h1 class="visually-hidden">Dark Pawns world map</h1>
-<style is:global>
-/* ── Map page layout ─────────────────────────────────── */
-#map-page {
-  display: flex;
-  height: calc(100dvh - 7.75rem);
-  overflow: hidden;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-mono);
-}
-
-/* ── Sidebar ─────────────────────────────────────────── */
-#map-sidebar {
-  width: 240px;
-  min-width: 240px;
-  display: flex;
-  flex-direction: column;
-  background: var(--paper-deep);
-  border-right: 1px solid var(--ink);
-  overflow: hidden;
-}
-
-#map-sidebar-top {
-  padding: 0.75rem;
-  border-bottom: 1px solid var(--ink);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-#zone-search, #room-search {
-  width: 100%;
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  padding: 0.4rem 0.6rem;
-  outline: none;
-}
-#zone-search:focus, #room-search:focus {
-  border-color: var(--accent);
-}
-#zone-search::placeholder, #room-search::placeholder {
-  color: var(--ink-muted);
-}
-
-#room-search-section {
-  border-top: 1px solid var(--ink);
-  padding: 0.75rem;
-}
-
-#zone-index-link {
-  border-top: 1px solid var(--ink);
-  padding: 0.6rem 0.75rem;
-  font-size: 0.7rem;
-}
-#zone-index-link a { color: var(--accent); text-decoration: none; text-transform: uppercase; letter-spacing: 0.08em; }
-#zone-index-link a:hover { text-decoration: underline; }
-
-#room-search-results {
-  margin-top: 0.5rem;
-  display: none;
-  overflow-y: auto;
-  max-height: 180px;
-}
-
-.room-result {
-  padding: 0.35rem 0.5rem;
-  cursor: pointer;
-  border-radius: 2px;
-  font-size: 0.7rem;
-  color: var(--ink-muted);
-  line-height: 1.4;
-}
-.room-result:hover { background: var(--paper); color: var(--accent); }
-.room-result-zone { color: var(--accent); font-size: 0.6rem; }
-
-#zone-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0.25rem 0;
-}
-
-#zone-list::-webkit-scrollbar { width: 4px; }
-#zone-list::-webkit-scrollbar-track { background: transparent; }
-#zone-list::-webkit-scrollbar-thumb { background: var(--ink-muted); border-radius: 2px; }
-
-.zone-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.4rem 0.75rem;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ink-muted);
-  transition: background 0.1s, color 0.1s;
-  line-height: 1.3;
-}
-.zone-item:hover { background: var(--paper); color: var(--accent); }
-.zone-item.active { background: var(--paper); color: var(--accent); font-weight: 700; border-left: 2px solid var(--accent); }
-.zone-record-link {
-  color: var(--ink-muted);
-  flex-shrink: 0;
-  font-size: 0.65rem;
-  margin-left: auto;
-  padding: 0 0.35rem;
-  text-decoration: none;
-}
-.zone-record-link:hover { color: var(--accent); }
-.zone-item:hover .zone-record-link, .zone-item.active .zone-record-link { color: var(--accent); }
-.zone-item .zone-count { margin-left: 0.35rem; }
-.zone-count {
-  font-size: 0.65rem;
-  color: var(--ink-muted);
-  margin-left: 0.5rem;
-  flex-shrink: 0;
-}
-.zone-item.active .zone-count { color: var(--accent); }
-
-/* ── Main canvas ─────────────────────────────────────── */
-#map-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-}
-
-#map-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 0.75rem;
-  min-height: 42px;
-  gap: 0.5rem;
-  background: var(--paper-deep);
-  border-bottom: 1px solid var(--ink);
-  flex-shrink: 0;
-}
-
-#zone-title {
-  font-size: 0.8rem;
-  color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-  font-family: var(--font-display);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-#map-controls {
-  display: flex;
-  gap: 0.35rem;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.map-btn {
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  color: var(--ink);
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 0.25rem 0.55rem;
-  line-height: 1.2;
-  transition: background-color 0.1s, color 0.1s, border-color 0.1s;
-  white-space: nowrap;
-}
-.map-btn:hover { background: var(--accent); color: var(--paper); border-color: var(--accent); }
-.map-btn.active { background: var(--accent); border-color: var(--accent); color: var(--paper); }
-.map-view-switch { display: inline-flex; }
-.map-view-switch .map-btn { border-radius: 0; margin-left: -1px; }
-.map-view-switch .map-btn:first-child { border-radius: 2px 0 0 2px; margin-left: 0; }
-.map-view-switch .map-btn:last-child { border-radius: 0 2px 2px 0; }
-
-/* ── Floating HUD in Graph Mode ──────────────────────── */
-#map-graph-hud {
-  position: absolute;
-  top: 0.75rem;
-  left: 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  z-index: 8;
-  pointer-events: auto;
-}
-#map-graph-hud[hidden] {
-  display: none !important;
-}
-.graph-dim-switch {
-  display: inline-flex;
-  background: rgba(16, 14, 12, 0.88);
-  border: 1px solid rgba(239, 231, 214, 0.35);
-  border-radius: 2px;
-  overflow: hidden;
-}
-.graph-dim-btn {
-  appearance: none;
-  background: transparent;
-  border: none;
-  border-right: 1px solid rgba(239, 231, 214, 0.25);
-  color: rgba(239, 231, 214, 0.78);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 0.3rem 0.6rem;
-  cursor: pointer;
-}
-.graph-dim-btn:last-child {
-  border-right: none;
-}
-.graph-dim-btn:hover {
-  color: #efe7d6;
-  background: rgba(207, 75, 66, 0.28);
-}
-.graph-dim-btn.active {
-  background: #cf4b42;
-  color: #efe7d6;
-}
-#graph-hud-hint {
-  background: rgba(16, 14, 12, 0.82);
-  border: 1px solid rgba(239, 231, 214, 0.22);
-  color: rgba(239, 231, 214, 0.72);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  padding: 0.28rem 0.55rem;
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-/* ── View wrapper — holds both canvas and svg ────────── */
-#map-view-wrap {
-  flex: 1;
-  position: relative;
-  overflow: hidden;
-  touch-action: none;
-}
-
-#map-svg-wrap {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  touch-action: none;
-}
-
-#map-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  cursor: grab;
-}
-#map-svg:active { cursor: grabbing; }
-
-#map-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  color: var(--ink-muted);
-  font-size: 0.8rem;
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  pointer-events: none;
-  background: rgba(239, 231, 214, 0.8);
-  z-index: 10;
-}
-
-#map-empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  color: var(--ink-muted);
-  font-size: 0.8rem;
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  pointer-events: none;
-}
-
-/* ── Tooltip ─────────────────────────────────────────── */
-#map-tooltip {
-  position: fixed;
-  background: var(--paper-deep);
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.75rem;
-  color: var(--ink);
-  pointer-events: none;
-  z-index: 100;
-  max-width: 260px;
-  line-height: 1.45;
-  box-shadow: 3px 3px 10px rgba(0,0,0,0.18);
-  display: none;
-}
-#map-tooltip strong { color: var(--accent); display: block; margin-bottom: 0.15rem; font-family: var(--font-display); font-size: 0.8rem; }
-
-/* ── Detail panel ────────────────────────────────────── */
-#map-detail {
-  width: 300px;
-  min-width: 300px;
-  background: var(--paper-deep);
-  border-left: 1px solid var(--ink);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  transition: margin-right 0.2s;
-}
-#map-detail.hidden {
-  display: none;
-}
-
-#detail-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 0.75rem;
-  border-bottom: 1px solid var(--ink);
-  gap: 0.5rem;
-}
-
-#detail-room-name {
-  font-size: 0.9rem;
-  color: var(--accent);
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  font-weight: 700;
-  line-height: 1.3;
-  margin: 0;
-}
-
-#detail-vnum {
-  font-size: 0.7rem;
-  color: var(--ink-muted);
-  font-family: var(--font-mono);
-  margin-top: 0.2rem;
-}
-
-#detail-close {
-  background: none;
-  border: none;
-  color: var(--ink-muted);
-  cursor: pointer;
-  font-size: 1rem;
-  line-height: 1;
-  padding: 0.15rem;
-  flex-shrink: 0;
-}
-#detail-close:hover { color: var(--accent); }
-
-#detail-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-#detail-body::-webkit-scrollbar { width: 4px; }
-#detail-body::-webkit-scrollbar-track { background: transparent; }
-#detail-body::-webkit-scrollbar-thumb { background: var(--ink-muted); border-radius: 2px; }
-
-#detail-desc {
-  font-size: 0.9rem;
-  color: var(--ink);
-  line-height: 1.55;
-  font-family: var(--font-body);
-}
-#detail-desc p {
-  margin: 0;
-}
-#detail-desc p + p {
-  margin-top: 0.65em;
-}
-#detail-desc pre {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  line-height: 1.3;
-  overflow-x: auto;
-  margin: 0;
-}
-
-#detail-exits h2, #detail-exits h4, #detail-mobs h4, #detail-path-section h2 {
-  font-size: 0.75rem;
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-muted);
-  margin: 0 0 0.4rem;
-  border-bottom: 1px solid var(--rule);
-  padding-bottom: 0.2rem;
-}
-
-.inhabitant-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  padding: 0.35rem 0;
-  border-bottom: 1px solid var(--rule);
-  text-decoration: none;
-  color: var(--ink);
-}
-.inhabitant-item:last-child { border-bottom: none; }
-.inhabitant-item:hover .inhabitant-name { color: var(--accent); text-decoration: underline; }
-.inhabitant-name {
-  font-family: var(--font-body);
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--ink);
-  line-height: 1.25;
-}
-.inhabitant-meta {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--ink-muted);
-}
-
-.exit-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0;
-  font-size: 0.75rem;
-  font-family: var(--font-mono);
-  color: var(--ink);
-  cursor: pointer;
-  border-radius: 2px;
-}
-.exit-item:hover { color: var(--accent); }
-.exit-dir {
-  width: 1rem;
-  text-align: center;
-  font-size: 0.65rem;
-  color: var(--accent);
-  font-weight: 700;
-  text-transform: uppercase;
-}
-.exit-dest { color: var(--ink-muted); font-size: 0.65rem; margin-left: auto; }
-
-#detail-mobs {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-#detail-mobs:empty {
-  display: none;
-}
-
-#detail-path-section { border-top: 1px solid var(--ink); padding-top: 0.75rem; }
-
-#path-status {
-  font-size: 0.7rem;
-  color: var(--ink-muted);
-  margin-bottom: 0.5rem;
-}
-
-.path-btn {
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  color: var(--ink);
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  padding: 0.35rem 0.6rem;
-  width: 100%;
-}
-.path-btn:hover { background: var(--accent); color: var(--paper); border-color: var(--accent); }
-.path-btn.start { border-color: var(--accent); color: var(--accent); }
-.path-btn.clear { border-color: var(--accent); color: var(--accent); }
-
-/* ── SVG element styles ──────────────────────────────── */
-.exit-line {
-  stroke: rgba(26, 22, 20, 0.22);
-  stroke-width: 1.6;
-  fill: none;
-  pointer-events: none;
-}
-.exit-line.highlighted { stroke: var(--accent); stroke-width: 3.5; }
-.exit-line.in-path { stroke: var(--accent); stroke-width: 3; }
-
-.room-node {
-  cursor: pointer;
-  stroke: var(--ink);
-  stroke-width: 1.2;
-}
-.room-node.selected { stroke: var(--accent) !important; stroke-width: 3 !important; }
-.room-node.path-node { stroke: var(--accent) !important; stroke-width: 3 !important; }
-.room-node.path-start { fill: var(--accent) !important; stroke: var(--ink) !important; stroke-width: 2 !important; }
-
-/* ── Legend (inside map-view-wrap) ──────────────────── */
-#map-legend {
-  position: absolute;
-  bottom: 0.75rem;
-  right: 0.75rem;
-  background: rgba(229, 218, 193, 0.95);
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.7rem;
-  color: var(--ink);
-  pointer-events: none;
-  display: none;
-  box-shadow: 2px 2px 8px rgba(0,0,0,0.1);
-}
-#map-legend.visible { display: block; }
-.legend-item { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.25rem; font-family: var(--font-display); text-transform: uppercase; font-size: 0.65rem; }
-.legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; stroke: var(--ink); stroke-width: 0.8; }
-
-/* ── Canvas wrap (world overview) ────────────────────── */
-#map-canvas-wrap {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  touch-action: none;
-}
-#map-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  cursor: grab;
-}
-#map-canvas:active { cursor: grabbing; }
-
-/* ── Responsive ──────────────────────────────────────── */
-#btn-sidebar { display: none; }
-
-@media (max-width: 768px) {
-  #map-sidebar {
-    width: 0; min-width: 0; overflow: hidden; border-right: none;
-  }
-  #map-sidebar.open {
-    width: 82vw; max-width: 300px; min-width: 240px;
-    position: absolute; z-index: 25; height: 100%;
-    border-right: 1px solid var(--ink);
-    box-shadow: 4px 0 16px rgba(0,0,0,0.25);
-  }
-  #map-header {
-    padding: 0.35rem 0.6rem;
-    min-height: auto;
-    flex-wrap: wrap;
-    gap: 0.3rem 0.5rem;
-  }
-  #zone-title {
-    width: 100%;
-    font-size: 0.72rem;
-    line-height: 1.25;
-  }
-  #map-controls {
-    width: 100%;
-    justify-content: space-between;
-    gap: 0.25rem;
-  }
-  .map-btn {
-    padding: 0.24rem 0.45rem;
-    font-size: 0.68rem;
-  }
-  #graph-hud-hint {
-    display: none;
-  }
-  #map-legend {
-    display: none !important;
-  }
-  /* Detail panel: bottom sheet on mobile */
-  #map-detail {
-    width: 100% !important; min-width: 0;
-    position: absolute; bottom: 0; left: 0; right: 0;
-    max-height: 0; overflow: hidden;
-    border-left: none;
-    border-top: 2px solid var(--ink);
-    transition: max-height 0.25s ease;
-    z-index: 22;
-    box-shadow: 0 -4px 18px rgba(0,0,0,0.22);
-  }
-  #map-detail.open:not(.hidden) {
-    max-height: 58vh;
-    overflow-y: auto;
-  }
-  #map-detail.hidden { max-height: 0 !important; }
-  #btn-sidebar { display: inline-flex !important; align-items: center; }
-}
-
-@media (max-width: 640px) {
-  #map-page { height: calc(100dvh - 8.5rem); }
-}
-</style>
-
-<div id="map-page">
-
-  <!-- Sidebar: zone list + room search -->
-  <aside id="map-sidebar">
-    <div id="map-sidebar-top">
-      <input id="zone-search" type="text" placeholder="Search zones…" autocomplete="off" aria-label="Search zones">
+<Base title="Dark Pawns World Map" description="Find the way between any two places in Dark Pawns: speedwalks, doors and water crossings worked out from the game's own world files, on a north-up chart." hideFooter>
+<div class="map-shell" id="map-page">
+  <aside class="map-panel" aria-label="Directions">
+    <div class="map-panel-head">
+      <h1>World map</h1>
+      <div class="map-views" role="group" aria-label="Map view">
+        <button type="button" data-view="chart" aria-pressed="true">Chart</button>
+        <button type="button" data-view="atlas" aria-pressed="false">Atlas</button>
+      </div>
     </div>
-    <div id="zone-list" role="list" aria-label="Zone list"></div>
-    <div id="zone-index-link"><a href="/zones/">Zone records</a> · <a href="/database/">Mob &amp; Item Codex</a></div>
-    <div id="room-search-section">
-      <input id="room-search" type="text" placeholder="Search rooms…" autocomplete="off" aria-label="Search rooms">
-      <div id="room-search-results" role="list" aria-label="Room search results"></div>
-    </div>
+
+    <form id="route-form" class="route-form">
+      <datalist id="route-places"></datalist>
+      <label class="field">
+        <span class="field-label">From</span>
+        <input id="route-from" name="from" type="text" list="route-places" autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="route-to-row">
+        <label class="field">
+          <span class="field-label">To</span>
+          <input id="route-to" name="to" type="text" list="route-places" autocomplete="off" spellcheck="false" placeholder="A zone, or a room like #11298" />
+        </label>
+        <button type="button" id="route-swap" class="btn-secondary route-swap" aria-label="Swap from and to">Swap</button>
+      </div>
+
+      <details class="character">
+        <summary>Your character</summary>
+        <div class="character-body">
+          <label class="field field-inline">
+            <span class="field-label">Level</span>
+            <input name="level" type="number" min="1" max="30" value="10" inputmode="numeric" />
+          </label>
+          <label class="check"><input type="checkbox" name="waterwalk" /> Waterwalk, fly, or a boat</label>
+          <label class="check"><input type="checkbox" name="pick" /> Can pick locks</label>
+          <label class="check"><input type="checkbox" name="breathe" /> Water breathing</label>
+          <fieldset class="route-style">
+            <legend>Route</legend>
+            <label class="check"><input type="radio" name="style" value="shortest" checked /> Shortest</label>
+            <label class="check"><input type="radio" name="style" value="safest" /> Avoid what attacks on sight</label>
+          </fieldset>
+        </div>
+      </details>
+
+      <button type="submit" class="btn-primary">Find the way</button>
+    </form>
+
+    <section id="route-result" class="route-result" aria-live="polite">
+      <p class="map-intro">Pick a destination. The way there is worked out from the game's own world files: every door, every stretch of deep water, and what waits on the road.</p>
+      <ul class="quick-list" aria-label="Common destinations">
+        {quick.map((d) => (
+          <li><button type="button" class="btn-secondary" data-destination={d.to}>{d.name}</button></li>
+        ))}
+      </ul>
+      <p class="map-intro"><a href="/docs/play/directions/">All directions</a> start at Market Square (<code>#{MARKET_SQUARE}</code>).</p>
+    </section>
+
+    <section id="room-card" class="room-card" aria-label="Selected room" hidden></section>
+    <section id="place-panel" class="place-panel" aria-label="Where you arrive" hidden></section>
   </aside>
 
-  <!-- Main view -->
-  <div id="map-main">
-    <div id="map-header">
-      <span id="zone-title">Loading…</span>
-      <div id="map-controls">
-        <button class="map-btn" id="btn-sidebar" title="Toggle zone list" aria-label="Toggle zone list">☰ Zones</button>
-        <button class="map-btn" id="btn-zoom-in"  title="Zoom in"  aria-label="Zoom in">+</button>
-        <button class="map-btn" id="btn-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-        <button class="map-btn" id="btn-reset"    title="Reset view" aria-label="Reset view">⌂</button>
-        <button class="map-btn" id="btn-path"     title="Pathfinding mode" aria-label="Toggle pathfinding">Path</button>
-        <div class="map-view-switch" role="group" aria-label="Map view">
-          <button class="map-btn active" id="btn-view-graph" title="Obsidian-style 3D / 2D constellation graph" aria-label="World graph view">✦ Graph</button>
-          <button class="map-btn" id="btn-view-grid" title="Point-connected MUD room grid" aria-label="Point-connected grid view">▦ Grid</button>
-        </div>
-      </div>
+  <section class="map-stage" aria-label="Chart">
+    <canvas id="map-canvas" role="img" aria-label="Chart of the Dark Pawns world, north up. The route and the places on it are listed in the panel beside it."></canvas>
+    <div class="map-compass" aria-hidden="true">
+      <span>N</span>
+      <svg width="14" height="34" viewBox="0 0 16 40"><polygon points="8,0 16,40 8,32 0,40"></polygon></svg>
     </div>
-
-    <!-- View: both canvas and svg live here; JS toggles display -->
-    <div id="map-view-wrap">
-
-      <!-- Floating Graph Mode HUD (switches between 3D World Sphere and 2D Constellation Plane) -->
-      <div id="map-graph-hud">
-        <div class="graph-dim-switch" role="group" aria-label="Graph projection">
-          <button type="button" class="graph-dim-btn active" id="btn-graph-3d" title="3D interactive Obsidian sphere">3D World</button>
-          <button type="button" class="graph-dim-btn" id="btn-graph-2d" title="2D planar Obsidian constellation">2D Plane</button>
-        </div>
-        <span id="graph-hud-hint">Drag to rotate · Scroll to zoom · Shift+drag to pan · Click any room</span>
-      </div>
-
-      <!-- World map: Canvas (all rooms, pan/zoom) -->
-      <div id="map-canvas-wrap">
-        <canvas id="map-canvas" aria-label="World map, all rooms"></canvas>
-      </div>
-
-      <!-- Zone view: SVG with pre-baked positions -->
-      <div id="map-svg-wrap" style="display:none">
-        <svg id="map-svg" role="img" aria-label="Zone map"></svg>
-      </div>
-
-      <!-- Shared overlays -->
-      <div id="map-loading" aria-live="polite">
-        <div id="map-loading-msg">Loading…</div>
-      </div>
-      <div id="map-empty" style="display:none" aria-label="No zone selected">
-        <div>← Select a zone from the list</div>
-      </div>
-      <div id="map-tooltip" role="tooltip" aria-live="polite"></div>
-      <div id="map-legend" aria-label="Sector legend">
-        <div class="legend-item"><span class="legend-dot" style="background:#4a4540"></span>inside</div>
-        <div class="legend-item"><span class="legend-dot" style="background:#a8201a"></span>city</div>
-        <div class="legend-item"><span class="legend-dot" style="background:#8c905c"></span>field</div>
-        <div class="legend-item"><span class="legend-dot" style="background:#3e5c38"></span>forest</div>
-        <div class="legend-item"><span class="legend-dot" style="background:#b08b5c"></span>hills</div>
-        <div class="legend-item"><span class="legend-dot" style="background:#6b5e50"></span>mountain</div>
-        <div class="legend-item"><span class="legend-dot" style="background:#4a7a96"></span>water</div>
-        <div class="legend-item"><span class="legend-dot" style="background:#d0a868"></span>desert</div>
-      </div>
-
+    <div class="map-controls">
+      <button type="button" id="map-zoom-in" aria-label="Zoom in">+</button>
+      <button type="button" id="map-zoom-out" aria-label="Zoom out">−</button>
     </div>
-  </div>
-
-  <!-- Detail panel -->
-  <aside id="map-detail" class="hidden" aria-label="Room detail">
-    <div id="detail-header">
-      <div>
-        <p id="detail-room-name" style="font-size:.9rem;color:var(--accent);font-family:var(--font-display);text-transform:uppercase;font-weight:700;line-height:1.3;margin:0"></p>
-        <div id="detail-vnum"></div>
-      </div>
-      <div style="display:flex;gap:.35rem;align-items:center;flex-shrink:0">
-        <a id="detail-record-link" href="#" title="Room record page" aria-label="Room record page"
-          style="display:none;background:none;border:1px solid var(--ink-muted);border-radius:2px;color:var(--ink-muted);font-family:var(--font-display);font-size:.6rem;font-weight:600;letter-spacing:.06em;padding:.2rem .45rem;text-decoration:none;text-transform:uppercase;white-space:nowrap">Record</a>
-        <button id="detail-copy-link" title="Copy shareable link" aria-label="Copy link to this room"
-          style="background:none;border:1px solid var(--ink-muted);border-radius:2px;color:var(--ink-muted);cursor:pointer;font-family:var(--font-display);font-size:.6rem;font-weight:600;letter-spacing:.06em;padding:.2rem .45rem;text-transform:uppercase;white-space:nowrap">
-          Copy link
-        </button>
-        <button id="detail-close" title="Close detail" aria-label="Close room detail">✕</button>
-      </div>
+    <div class="map-levels" role="group" aria-label="Level">
+      <button type="button" id="map-level-up" aria-label="Show the level above">Up</button>
+      <span id="map-level" aria-live="polite">Ground level</span>
+      <button type="button" id="map-level-down" aria-label="Show the level below">Down</button>
     </div>
-    <div id="detail-body">
-      <div id="detail-desc"></div>
-      <div id="detail-exits"></div>
-      <div id="detail-mobs"></div>
-      <div id="detail-path-section">
-        <h2>Pathfinding</h2>
-        <div id="path-status"></div>
-        <button class="path-btn" id="btn-set-start">Set as path start</button>
-        <button class="path-btn clear" id="btn-clear-path" style="display:none;margin-top:.3rem">Clear path</button>
-      </div>
-      <div id="detail-expand-section" style="margin-top:0.5rem">
-        <button class="path-btn" id="btn-expand-zone" style="border-color:var(--accent);color:var(--accent)">Open 2D Zone Grid Map →</button>
-      </div>
-    </div>
-  </aside>
-
+    <p class="map-key">
+      <span><i class="key-route"></i>Your route</span>
+      <span><i class="key-door"></i>Door</span>
+      <span><i class="key-stairs"></i>Stairs up or down</span>
+      <span class="map-key-note">A gap is an exit that bends the map</span>
+    </p>
+    <p id="map-status" class="visually-hidden" role="status"></p>
+  </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"
-        integrity="sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=" is:inline
-        crossorigin="anonymous"></script>
-<script is:inline src={mapScriptUrl}></script>
+<script>
+  // The map fills the window under the site header; the header's height changes
+  // with its wrapping, so it is measured, not assumed (as on /play).
+  const masthead = document.querySelector('.masthead');
+  const setMastheadHeight = () => {
+    if (masthead) document.documentElement.style.setProperty('--masthead-h', `${masthead.getBoundingClientRect().height}px`);
+  };
+  setMastheadHeight();
+  if (masthead) new ResizeObserver(setMastheadHeight).observe(masthead);
+</script>
+<script src="../scripts/map/app.ts"></script>
 </Base>
+
+<style>
+  .map-shell {
+    display: grid;
+    grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr);
+    height: calc(100dvh - var(--masthead-h, 8rem));
+    min-height: 34rem;
+    border-bottom: var(--rule-hair) solid var(--rule);
+  }
+  .map-panel {
+    overflow-y: auto;
+    padding: var(--space-md-plus) var(--space-md-plus) var(--space-lg);
+    border-right: var(--rule-hair) solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md-plus);
+  }
+  .map-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+  .map-panel h1 { font-size: var(--text-headline); margin: 0; }
+  .map-views { display: flex; border: var(--rule-hair) solid var(--rule); }
+  .map-views button {
+    min-height: 2.75rem;
+    padding: 0 var(--space-sm-plus);
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .map-views button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+
+  .route-form { display: flex; flex-direction: column; gap: var(--space-sm-plus); }
+  .field { display: flex; flex-direction: column; gap: var(--space-xs); flex: 1; }
+  .field-label, .route-style legend, .character summary {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .field input { width: 100%; }
+  .field-inline { flex-direction: row; align-items: center; gap: var(--space-sm-plus); }
+  .field-inline input { width: 5rem; }
+  .route-to-row { display: flex; align-items: flex-end; gap: var(--space-sm); }
+  .route-swap { min-width: 4.5rem; }
+  .character { border-top: var(--rule-hair) solid var(--rule); border-bottom: var(--rule-hair) solid var(--rule); }
+  .character summary { min-height: 2.75rem; display: flex; align-items: center; cursor: pointer; }
+  .character-body { display: flex; flex-direction: column; gap: var(--space-sm); padding-bottom: var(--space-sm-plus); }
+  .check { display: flex; align-items: center; gap: var(--space-sm); min-height: 1.75rem; font-size: var(--text-sm); }
+  .check { min-height: 2.75rem; }
+  .check input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--accent); }
+  .route-style { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2xs); }
+  .route-style legend { padding: 0; margin-bottom: var(--space-xs); }
+
+  .route-result, .place-panel, .room-card { display: flex; flex-direction: column; gap: var(--space-sm-plus); }
+  .place-panel[hidden], .room-card[hidden] { display: none; }
+  .map-intro { margin: 0; color: var(--ink-muted); font-size: var(--text-sm); }
+  .quick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+  .quick-list .btn-secondary { min-height: 2.75rem; padding-inline: var(--space-sm-plus); font-size: var(--text-sm); }
+
+  .route-result :global(.route-heading), .place-panel :global(h2) { font-size: var(--text-xl); margin: 0; }
+  .route-result :global(.route-subheading), .place-panel :global(h3) {
+    margin: var(--space-sm) 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .route-result :global(.route-commands) {
+    margin: 0;
+    padding: var(--space-sm-plus) var(--space-md);
+    background: var(--paper-deep);
+    border: var(--rule-frame) solid var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .route-result :global(.route-commands code) { font-family: var(--font-mono); font-size: var(--text-md); overflow-wrap: anywhere; }
+  .route-result :global(.route-then) { font-size: var(--text-xs); color: var(--ink-muted); font-style: italic; }
+  .route-result :global(.route-summary), .route-result :global(.route-problem) { margin: 0; font-size: var(--text-sm); }
+  .route-result :global(.route-problem) { padding: var(--space-sm-plus) var(--space-md); border: var(--rule-frame) solid var(--accent); }
+  :global(.route-actions) { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+  .route-result :global(.route-warnings) { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-xs); font-size: var(--text-sm); }
+  .route-result :global(.route-warnings li) { padding-left: 1.25rem; position: relative; }
+  .route-result :global(.route-warnings li::before) { content: ''; position: absolute; left: 0; top: 0.45em; width: 0; height: 0; border-left: 0.38rem solid transparent; border-right: 0.38rem solid transparent; border-bottom: 0.62rem solid var(--accent); }
+  :global(.route-legs), :global(.place-list) { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+  :global(.route-legs li), :global(.place-list li) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-sm-plus);
+    align-items: baseline;
+    padding: var(--space-xs) 0;
+    border-top: var(--rule-hair) solid var(--rule);
+  }
+  :global(.route-legs li:last-child), :global(.place-list li:last-child) { border-bottom: var(--rule-hair) solid var(--rule); }
+  :global(.route-legs code), :global(.place-list code) { font-family: var(--font-mono); font-size: var(--text-xs); text-align: right; overflow-wrap: anywhere; max-width: 13rem; }
+  :global(.route-levels) { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
+  :global(.route-hot) { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent); }
+  .place-panel { border-top: var(--rule-frame) solid var(--rule); padding-top: var(--space-md); }
+  :global(.place-meta) { margin: 0; color: var(--ink-muted); font-size: var(--text-sm); }
+  :global(.place-links) { margin: 0; display: flex; gap: var(--space-md); font-size: var(--text-sm); }
+  .room-card { padding: var(--space-sm-plus) var(--space-md); background: var(--paper-deep); border: var(--rule-hair) solid var(--rule); }
+  :global(.room-card-name) { margin: 0; font-family: var(--font-display); font-size: var(--text-lg); }
+
+  .map-stage { position: relative; min-width: 0; min-height: 0; background: var(--paper-deep); }
+  #map-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #map-canvas:active { cursor: grabbing; }
+  .map-compass {
+    position: absolute; left: var(--space-md-plus); top: var(--space-md-plus);
+    display: flex; flex-direction: column; align-items: center; gap: var(--space-2xs);
+    font-family: var(--font-display); font-size: var(--text-sm); pointer-events: none;
+  }
+  .map-compass svg { fill: var(--ink); }
+  :global(html[data-map-view='atlas']) .map-compass { display: none; }
+  .map-controls, .map-levels {
+    position: absolute; right: var(--space-md-plus);
+    display: flex; flex-direction: column; align-items: stretch;
+    background: var(--paper); border: var(--rule-hair) solid var(--rule);
+  }
+  .map-controls { top: var(--space-md-plus); }
+  .map-levels { top: 8.5rem; text-align: center; font-family: var(--font-mono); font-size: var(--text-micro); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+  .map-levels span { padding: var(--space-xs) var(--space-sm); border-block: var(--rule-hair) solid var(--rule); }
+  .map-controls button, .map-levels button {
+    min-width: 2.75rem; min-height: 2.75rem; border: 0; background: transparent; color: var(--ink);
+    font-family: var(--font-mono); font-size: var(--text-md); cursor: pointer;
+  }
+  .map-levels button { font-size: var(--text-xs); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+  .map-controls button + button { border-top: var(--rule-hair) solid var(--rule); }
+  .map-controls button:hover, .map-levels button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+  .map-levels button:disabled { color: var(--ink-muted); cursor: default; }
+  .map-key {
+    position: absolute; left: var(--space-md-plus); bottom: var(--space-md-plus); margin: 0; max-width: calc(100% - 2 * var(--space-md-plus));
+    display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); align-items: center;
+    padding: var(--space-sm) var(--space-sm-plus); background: var(--paper); border: var(--rule-hair) solid var(--rule);
+    font-family: var(--font-mono); font-size: var(--text-micro);
+  }
+  .map-key span { display: inline-flex; align-items: center; gap: var(--space-xs); }
+  .map-key i { display: inline-block; }
+  .key-route { width: 1.5rem; height: 4px; background: var(--accent); }
+  .key-door { width: 0.75rem; height: 0.75rem; border: 2px solid var(--ink); background: var(--paper); box-sizing: border-box; }
+  .key-stairs { width: 0.75rem; height: 0.75rem; border: 1px solid var(--ink); box-sizing: border-box; }
+  .map-key-note { color: var(--ink-muted); }
+  :global(html[data-map-view='atlas']) .map-key-note, :global(html[data-map-view='atlas']) .map-levels { display: none; }
+
+  @media (max-width: 799px) {
+    .map-shell { grid-template-columns: 1fr; grid-template-rows: 60vh auto; height: auto; }
+    .map-panel { border-right: 0; border-bottom: var(--rule-hair) solid var(--rule); overflow: visible; }
+    .map-stage { order: -1; height: 60vh; }
+    .map-levels { top: 7.5rem; }
+  }
+</style>
