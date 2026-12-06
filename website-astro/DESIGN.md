@@ -163,6 +163,7 @@ A warm print palette: two creams, two inks, and one rare oxblood stamp. Green ap
 ### Functional
 - **Online** (`#3A8A3A`): forest green, used *only* for online/success status. It is a signal color, not a palette color — never decorative. At 3.5:1 it is for dots and marks only; when the same signal is words, use **Online-Text** (`#2B662B`, 5.6:1 on Paper, 5.0:1 on Paper-Deep). Status is three tokens: `--online`, `--offline` (Oxblood), `--unknown` (Ink-Muted). There is no warning color; a caution is a heavier rule, not a new hue.
 - **Highlight** (`#E8D39E`): a search match, like a pencil highlighter on the page. Ink on it reads at 12:1. It marks matched text and nothing else.
+- **Vital-Mana** (`#3E5C8A`, `--vital-mana`): the mana meter fill on `/play`, paired with Oxblood (`--accent`) for hit points and Online-Text (`--online-text`) for movement. Used only on the character vitals bar.
 
 ### The CRT canvas
 The one dark surface has its own small palette, in `global.css`, used by `/play`, the log screen and `.mud-log` blocks in posts, and by nothing else: **CRT** (`#0A0908`), **CRT-Ink** (`#C8B896`, default game text, 10.2:1), **CRT-Dim** (`#8D8474`), **CRT-Select** (`#3A2A1A`) and **CRT-Mark** (`#2A1D12`, a cited log line). The cursor is Oxblood-on-Dark. Eight `--ansi-*` colors, tuned for this canvas, are the only ANSI palette: the web client passes them to xterm.js at mount, so the live game, the recorded logs and the snippets in posts all render the same bytes the same way.

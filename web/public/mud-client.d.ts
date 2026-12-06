@@ -11,8 +11,18 @@ export interface MudPlayerState {
   maxMove: number;
   level: number;
   gold: number;
-  /** Present once the player is in a room; drives the minimap. */
+  name: string;
+  race: string;
+  className: string;
+  /** Present once the player is in a room. */
   roomVnum?: number;
+}
+
+export interface MudOutFrame {
+  text?: string;
+  prompt?: boolean;
+  entry?: boolean;
+  secret?: boolean;
 }
 
 export type MudConnectionState = 'connected' | 'disconnected';
@@ -24,9 +34,10 @@ export interface MudClientOptions {
     write(data: string): void;
     writeln(data: string): void;
     onData(handler: (data: string) => void): unknown;
-    /** xterm's column count and resize event. When present, server output is
+    /** xterm's dimensions and resize event. When present, server output is
      *  held while the terminal is narrower than 20 columns (not yet fitted). */
     cols?: number;
+    rows?: number;
     onResize?(handler: (size: { cols: number; rows: number }) => void): unknown;
   };
   /** Defaults to /ws on the current origin. */
@@ -37,11 +48,20 @@ export interface MudClientOptions {
    *  knows who is signed in; the server still asks for the password. Nothing
    *  else should set this. */
   autoLogin?: string;
+  /** Opt-in: wrap over-wide lines in the browser when terminal width is below
+   *  76 columns. Never alters what is sent to the server; leave false for
+   *  oracle/headless drivers. */
+  wrapNarrow?: boolean;
   /** Connection state, for hosts that render their own indicator. */
   onStatus?(state: MudConnectionState): void;
-  /** Player vitals, for hosts whose status bar is not DOM this module can write
-   *  to. Fires on every `state` and `vars` message. */
+  /** Player vitals and identity, for hosts that render their own status bar.
+   *  Fires on `state`, `vars`, `Char.Vitals`, and `Char.Status` messages. */
   onPlayerState?(state: MudPlayerState): void;
+  /** Out-of-band GMCP payloads (`Room.Info`, `Char.Vitals`, `Char.Status`,
+   *  `Comm.Channel.Text`). When set, the host owns channel rendering. */
+  onGMCP?(pkg: string, payload: unknown): void;
+  /** Every rendered `out` frame (text, prompt, entry, secret). */
+  onOut?(out: MudOutFrame): void;
 }
 
 export interface MudClient {
@@ -50,9 +70,16 @@ export interface MudClient {
   /** Close the socket without the reconnect notice. Hosts with a lifecycle —
    *  a React component, say — must call this on teardown or leak the socket. */
   disconnect(): void;
+  /** Send one command line through the client's echo/secret-aware pipeline. */
+  sendLine(line: string): void;
+  /** True when the session is at an in-game command prompt. */
+  isInGame(): boolean;
 }
 
 export function createMudClient(options: MudClientOptions): MudClient;
+
+export function wrapNarrowOutput(text: string, cols: number): string;
+export function compactNarrowGreeting(text: string, cols: number): string;
 
 export function pct(cur: number, max: number): number;
 export function hpColor(p: number): string;

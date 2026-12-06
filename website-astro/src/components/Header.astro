@@ -1,7 +1,7 @@
 ---
 // Masthead + the one persistent section bar.
 // Nav encodes priority by position: player content left, utility right.
-const { mobileNavLabel = 'Menu', showMobileNavLabel = false } = Astro.props;
+const { mobileNavLabel = 'Menu', showMobileNavLabel = false, compact = false } = Astro.props;
 const path = Astro.url.pathname;
 const primary = [
   { name: 'Play', href: '/play/' },
@@ -12,17 +12,75 @@ const primary = [
   { name: 'Logs', href: '/archive/logs/' },
   { name: 'Blog', href: '/blog/' },
 ];
-const secondary = [
-  { name: 'Docs', href: '/docs/' },
-  { name: 'About', href: '/about/' },
-];
+const secondary = compact
+  ? [{ name: 'Docs', href: '/docs/' }]
+  : [
+      { name: 'Docs', href: '/docs/' },
+      { name: 'About', href: '/about/' },
+    ];
 const isActive = (href: string) => {
   if (href === '/') return path === '/';
   if (href === '/archive/') return path.startsWith('/archive/') && !path.startsWith('/archive/logs/');
   return path.startsWith(href);
 };
 ---
-<header class="masthead">
+<header class:list={['masthead', { 'masthead-compact': compact }]}>
+  {compact ? (
+    <div class="compact-bar">
+      <a href="/" class="brand brand-compact" aria-label="Dark Pawns home">
+        <svg class="pawn pawn-compact" viewBox="24 8 52 88" aria-hidden="true" focusable="false">
+          <g fill="currentColor">
+            <circle cx="50" cy="23" r="12" />
+            <rect x="37" y="38" width="26" height="5" />
+            <polygon points="43,46 57,46 62,75 38,75" />
+            <rect x="31" y="77" width="38" height="6" />
+            <rect x="26" y="85" width="48" height="7" />
+          </g>
+        </svg>
+        <span class="wordmark wordmark-compact">DARK<br /><span class="accent">PAWNS</span></span>
+      </a>
+      <nav class="compact-nav" aria-label="Site sections">
+        <details class="nav-disclosure compact-disclosure">
+          <summary class="nav-toggle" aria-label="Site menu">
+            <span class="compact-toggle-inner">
+              <svg class="burger" viewBox="0 0 20 16" width="20" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <line class="bar-top" x1="1" y1="3" x2="19" y2="3" />
+                <line class="bar-mid" x1="1" y1="8" x2="19" y2="8" />
+                <line class="bar-bot" x1="1" y1="13" x2="19" y2="13" />
+              </svg>
+              <span class="visually-hidden">Site menu</span>
+            </span>
+          </summary>
+          <div class="compact-nav-inner">
+            <ul class="nav-primary">
+              {primary.map((s) => (
+                <li>
+                  <a href={s.href} class={isActive(s.href) ? 'active' : ''} aria-current={isActive(s.href) ? 'page' : undefined}>{s.name}</a>
+                </li>
+              ))}
+            </ul>
+            <ul class="nav-secondary">
+              <li>
+                <button type="button" class="nav-search-btn" data-search-trigger aria-label="Search website (Cmd+K)">
+                  <svg class="search-nav-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <span>Search</span>
+                </button>
+              </li>
+              {secondary.map((s) => (
+                <li>
+                  <a href={s.href} class={isActive(s.href) ? 'active' : ''} aria-current={isActive(s.href) ? 'page' : undefined}>{s.name}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      </nav>
+    </div>
+  ) : (
+    <>
   <div class="container masthead-row">
     <a href="/" class="brand" aria-label="Dark Pawns home">
       <svg class="pawn" viewBox="24 8 52 88" aria-hidden="true" focusable="false">
@@ -82,10 +140,84 @@ const isActive = (href: string) => {
       </div>
     </details>
   </nav>
+    </>
+  )}
 </header>
 
 <style>
   .masthead { background: var(--paper); }
+  .masthead-compact { border-bottom: 1px solid var(--rule); position: relative; z-index: 20; }
+  .compact-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-lg);
+    padding-inline: var(--space-lg);
+    min-height: 3.5rem;
+  }
+  .brand-compact { gap: var(--space-xs); flex: none; }
+  .pawn-compact { height: 1.75rem; }
+  .wordmark-compact { font-size: var(--text-sm); line-height: 0.85; }
+  .compact-nav { flex: 1; min-width: 0; }
+  .compact-disclosure > .compact-nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-lg);
+  }
+  .compact-nav a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .compact-nav a:hover { color: var(--accent); }
+  .compact-nav a.active,
+  .compact-nav a[aria-current='page'] {
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.3em;
+  }
+  .compact-toggle-inner {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: var(--ink);
+  }
+  @media (max-width: 800px) {
+    .compact-bar {
+      padding-inline: var(--space-sm);
+      justify-content: space-between;
+      min-height: 3rem;
+    }
+    .compact-nav { flex: none; }
+    .compact-disclosure > summary { display: block; }
+    .compact-disclosure:not([open]) > .compact-nav-inner { display: none; }
+    .compact-disclosure[open] > .compact-nav-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      position: absolute;
+      inset-inline: 0;
+      top: 100%;
+      background: var(--paper);
+      border-bottom: 1px solid var(--rule);
+      padding: var(--space-sm) var(--space-md) var(--space-md);
+      z-index: 30;
+    }
+    .compact-disclosure[open] .nav-primary,
+    .compact-disclosure[open] .nav-secondary {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      padding-block: 0;
+      width: 100%;
+    }
+    .compact-disclosure[open] .nav-primary li,
+    .compact-disclosure[open] .nav-secondary li { width: 100%; }
+    .compact-disclosure[open] a { display: flex; align-items: center; min-height: 44px; width: 100%; }
+    .compact-disclosure[open] .nav-search-btn { min-height: 44px; margin-block: var(--space-xs); }
+  }
   .masthead-row {
     display: flex;
     align-items: flex-end;
