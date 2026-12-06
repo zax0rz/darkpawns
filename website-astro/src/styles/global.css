@@ -20,6 +20,7 @@
 
   /* --- Color: function ------------------------------------------------- */
   --highlight: #E8D39E;       /* a search match, like a pencil highlighter; ink on it is 12:1 */
+  --vital-mana: #3E5C8A;      /* mana meter fill on /play; paired with --accent (HP) and --online-text (movement) */
 
   /* --- Color: the CRT canvas (/play, /archive/logs, .mud-log only) ------- */
   --crt: #0A0908;

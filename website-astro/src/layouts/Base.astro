@@ -8,6 +8,7 @@ interface Props {
   title?: string;
   description?: string;
   hideFooter?: boolean;
+  compactHeader?: boolean;
   noindex?: boolean;
   /** Overrides the self-referencing canonical when another page holds the
    *  canonical copy of this text. An edited page points at the primary source
@@ -22,6 +23,7 @@ const {
   title = 'Dark Pawns',
   description = 'Dark Pawns is a dark-fantasy MUD first opened in 1994, restored as an open-source Go engine. Play in your browser or explore the original world.',
   hideFooter = false,
+  compactHeader = false,
   noindex = false,
   canonicalPath,
   ogType = 'website',
@@ -87,9 +89,9 @@ import Analytics from '../components/Analytics.astro';
     <Analytics />
     <slot name="head" />
   </head>
-  <body>
+  <body class:list={{ 'app-shell': compactHeader }}>
     <a href="#main" class="skip-link">Skip to content</a>
-    <Header />
+    <Header compact={compactHeader} />
     <main id="main">
       <slot />
     </main>
