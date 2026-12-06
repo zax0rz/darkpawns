@@ -33,6 +33,22 @@ const GreetingsLogo = "\r\n\r\n" +
 	"   As of 10-17-2008 there has been a pwipe.  Enjoy your new adventures!\r\n" +
 	"\r\n\r\n"
 
+// CompactGreetingsLogo is the narrow-screen (40-column) login greeting sent
+// only when a browser terminal explicitly reports 0 < cols < 76.
+const CompactGreetingsLogo = "\r\n" +
+	" .***.                            .***.\r\n" +
+	" ~~~~~      D A R K  P A W N S    ~~~~~\r\n\r\n" +
+	"  Based on CircleMUD 3.0 created by J.\r\n" +
+	" Elson and DikuMUD Gamma 0.0 created by\r\n" +
+	" K. Nyboe, T. Madsen, H. Staerfeldt, M.\r\n" +
+	"         Seifert, and S. Hammer\r\n\r\n" +
+	"As of 10-17-2008 there has been a pwipe.\r\n" +
+	"Enjoy your new adventures!\r\n\r\n"
+
+// operatorVersion stores the version passed to SetOperatorGreeting so
+// CompactTerminalGreeting can render the same production banner at narrow width.
+var operatorVersion atomic.Pointer[string]
+
 // operatorGreeting is configured once at startup. Nil retains the C greeting.
 var operatorGreeting atomic.Pointer[string]
 
@@ -46,9 +62,12 @@ const greetingCreditCenter = 36
 func SetOperatorGreeting(version string) {
 	if version == "" {
 		operatorGreeting.Store(nil)
+		operatorVersion.Store(nil)
 		return
 	}
-	text := "Dark Pawns MUD v" + strings.TrimPrefix(version, "v") + " - https://darkpawns.org"
+	trimmed := strings.TrimPrefix(version, "v")
+	operatorVersion.Store(&trimmed)
+	text := "Dark Pawns MUD v" + trimmed + " - https://darkpawns.org"
 	// Center under the CircleMUD/DikuMUD credit lines above it, whose
 	// midpoints sit at column 36 (src/config.c:248-250).
 	pad := (2*greetingCreditCenter - len(text) + 1) / 2
@@ -58,6 +77,22 @@ func SetOperatorGreeting(version string) {
 	line := strings.Repeat(" ", pad) + text
 	greeting := strings.Replace(GreetingsLogo, "   As of 10-17-2008 there has been a pwipe.  Enjoy your new adventures!", line, 1)
 	operatorGreeting.Store(&greeting)
+}
+
+// CompactTerminalGreeting is the narrow-width greeting paired with the same
+// name prompt as TerminalGreeting.
+func CompactTerminalGreeting() string {
+	greeting := CompactGreetingsLogo
+	if ver := operatorVersion.Load(); ver != nil {
+		banner := "Dark Pawns MUD v" + *ver + "\r\nhttps://darkpawns.org"
+		greeting = strings.Replace(
+			greeting,
+			"As of 10-17-2008 there has been a pwipe.\r\nEnjoy your new adventures!",
+			banner,
+			1,
+		)
+	}
+	return "\r\n" + NormalizeCRLF(greeting) + NormalizeCRLF("\r\nBy what name do you wish to be known? ")
 }
 
 // TerminalGreeting is what a terminal client receives on connect: the

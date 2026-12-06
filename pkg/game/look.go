@@ -389,7 +389,7 @@ func (w *World) observeRoom(ch combat.Combatant, room *parser.Room, ignoreBrief,
 	}
 	result.worldText(ch, cyan+roomName+normal+"\r\n")
 	if showDescription && room.Description != "" {
-		writeRoomDescription(&result, ch, room)
+		w.writeRoomDescription(&result, ch, room)
 	}
 	if observationBodyAutoExit(ch) {
 		result.literal(ch, w.autoExitsText(ch, room))
@@ -662,8 +662,9 @@ func (w *World) DoLookTarget(ch combat.Combatant, arg string) ObservationResult 
 	// look_at_target writes the room's extra description with send_to_char and
 	// returns (src/act.informative.c:1033-1037), so its trailing blank lines
 	// and an open last line are C's (20073's painting ends in two).
+	cols := w.viewerTermCols(ch)
 	if desc, ok := findExtraDescription(arg, room.ExtraDescs); ok {
-		result.worldText(ch, desc)
+		result.worldText(ch, WrapProseANSI(desc, cols))
 		return result
 	}
 	for cPosition := 0; cPosition < int(SlotMax); cPosition++ {
@@ -672,7 +673,7 @@ func (w *World) DoLookTarget(ch combat.Combatant, arg string) ObservationResult 
 			continue
 		}
 		if desc, found := findExtraDescription(arg, item.GetExtraDescs()); found {
-			appendObjectExtraDescLook(&result, ch, item, desc)
+			appendObjectExtraDescLook(&result, ch, item, WrapProseANSI(desc, cols))
 			return result
 		}
 	}
@@ -681,7 +682,7 @@ func (w *World) DoLookTarget(ch combat.Combatant, arg string) ObservationResult 
 			continue
 		}
 		if desc, found := findExtraDescription(arg, item.GetExtraDescs()); found {
-			appendObjectExtraDescLook(&result, ch, item, desc)
+			appendObjectExtraDescLook(&result, ch, item, WrapProseANSI(desc, cols))
 			return result
 		}
 	}
@@ -690,7 +691,7 @@ func (w *World) DoLookTarget(ch combat.Combatant, arg string) ObservationResult 
 			continue
 		}
 		if desc, found := findExtraDescription(arg, item.GetExtraDescs()); found {
-			appendObjectExtraDescLook(&result, ch, item, desc)
+			appendObjectExtraDescLook(&result, ch, item, WrapProseANSI(desc, cols))
 			return result
 		}
 	}
@@ -749,7 +750,7 @@ func (w *World) appendCharacterLook(result *ObservationResult, ch combat.Combata
 		}
 		merged := false
 		if description := player.GetDescription(); description != "" {
-			merged = appendLookedDescriptionPlayer(result, ch, description, raceLine)
+			merged = appendLookedDescriptionPlayer(result, ch, WrapProseANSI(description, w.viewerTermCols(ch)), raceLine)
 		} else {
 			result.act(ch, player, nil, "You see nothing special about $M.")
 		}
@@ -776,7 +777,7 @@ func (w *World) appendCharacterLook(result *ObservationResult, ch combat.Combata
 		}
 		merged := false
 		if description != "" {
-			merged = appendLookedDescription(result, ch, description, diagLine)
+			merged = appendLookedDescription(result, ch, WrapProseANSI(description, w.viewerTermCols(ch)), diagLine)
 		} else {
 			result.act(ch, mob, nil, "You see nothing special about $M.")
 		}
@@ -917,7 +918,7 @@ func (w *World) DoLookDirection(ch combat.Combatant, direction int) ObservationR
 	if exit.Description != "" {
 		// look_in_direction writes the exit's description with send_to_char
 		// and returns (src/act.informative.c:856-860).
-		result.worldText(ch, exit.Description)
+		result.worldText(ch, WrapProseANSI(exit.Description, w.viewerTermCols(ch)))
 		return result
 	}
 	secret := strings.Contains(exit.Keywords, "secret")
@@ -1652,8 +1653,21 @@ func colorLevel(ch combat.Combatant) int {
 // description's last word, so the colour reset follows the final CR, the
 // framed line ended at the reset and act() ended it again, a blank line
 // before the exits.
-func writeRoomDescription(result *ObservationResult, ch combat.Combatant, room *parser.Room) {
+func (w *World) viewerTermCols(ch combat.Combatant) int {
+	if w == nil || w.PlayerTermCols == nil {
+		return 0
+	}
+	if p, ok := ch.(*Player); ok && p != nil {
+		return w.PlayerTermCols(p)
+	}
+	return 0
+}
+
+func (w *World) writeRoomDescription(result *ObservationResult, ch combat.Combatant, room *parser.Room) {
 	desc := doDescription(room.Description, room.ExtraDescs, colorLevel(ch) > 0)
+	if cols := w.viewerTermCols(ch); cols > 0 && cols < narrowTermMaxCols {
+		desc = WrapProseANSI(desc, cols)
+	}
 	// A room with extra descriptions gets sprintf("%s ", description)
 	// (src/act.informative.c:2784): the space follows the last line break and
 	// starts whatever look_at_room writes next. The session ends every

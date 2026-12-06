@@ -97,26 +97,24 @@ test('the dock reveals supplied data and clears stale panels on disconnect', asy
   const ids = Object.fromEntries([
     'status-bar', 'character-identity', 'hp-bar', 'hp-text', 'mana-bar', 'mana-text', 'move-bar',
     'move-text', 'level-info', 'gold-info', 'sidebar-connect-panel',
-    'minimap-container', 'target-container', 'room-contents-container',
-    'inventory-equipment-container',
   ].map(id => [id, element()]));
-  const panels = ['minimap-container', 'target-container', 'room-contents-container', 'inventory-equipment-container'].map(id => ids[id]);
   globalThis.WebSocket = FakeWebSocket;
-  globalThis.fetch = async () => ({
-    ok: true,
-    json: async () => ({ rooms: [{ id: 8004, name: 'At the Temple Altar', zone_id: 1, x: 0, y: 0, sector: 0 }], links: [] }),
-  });
   globalThis.location = { search: '', protocol: 'https:', host: 'darkpawns.org' };
   const doc = {
     activeElement: null,
     querySelector: () => null,
-    querySelectorAll: () => panels,
+    querySelectorAll: () => [],
     getElementById: id => ids[id] || null,
   };
   const terminal = { write() {}, writeln() {}, onData() {}, cols: 80 };
+  const gmcpEvents = [];
 
   try {
-    createMudClient({ terminal, doc });
+    const client = createMudClient({
+      terminal,
+      doc,
+      onGMCP: (pkg, payload) => gmcpEvents.push([pkg, payload]),
+    });
     const socket = FakeWebSocket.latest;
     await new Promise(resolve => setImmediate(resolve));
     socket.onmessage({ data: JSON.stringify({ type: 'state', data: {
@@ -131,17 +129,48 @@ test('the dock reveals supplied data and clears stale panels on disconnect', asy
     } }) });
     assert.equal(ids['character-identity'].textContent, 'Tester · Kenderkin · Thief');
     assert.equal(ids['hp-text'].textContent, '23/23');
-    assert.match(ids['minimap-container'].innerHTML, /Current room: At the Temple Altar/);
-    assert.match(ids['minimap-container'].innerHTML, /aria-hidden="true"/);
-    assert.equal(ids['minimap-container'].classList.contains('hidden'), false);
-    assert.equal(ids['inventory-equipment-container'].classList.contains('hidden'), true);
+    assert.deepEqual(gmcpEvents, [['Room.Info', { num: 8004, name: 'At the Temple Altar' }]]);
+    assert.equal(typeof client.sendLine, 'function');
     socket.onclose();
     assert.equal(ids['status-bar'].classList.contains('hidden'), true);
     assert.equal(ids['sidebar-connect-panel'].classList.contains('hidden'), false);
-    assert.ok(panels.every(panel => panel.classList.contains('hidden')));
   } finally {
     globalThis.WebSocket = previous.WebSocket;
     globalThis.fetch = previous.fetch;
+    globalThis.location = previous.location;
+  }
+});
+
+test('reportSize sends cols/rows on terminal handshake and omits them when disabled', () => {
+  const previous = { WebSocket: globalThis.WebSocket, location: globalThis.location };
+  const sent = [];
+  class FakeWebSocket {
+    static OPEN = 1;
+    constructor() { this.readyState = FakeWebSocket.OPEN; FakeWebSocket.latest = this; }
+    send(msg) { sent.push(JSON.parse(msg)); }
+    close() {}
+  }
+  globalThis.WebSocket = FakeWebSocket;
+  globalThis.location = { search: '', protocol: 'https:', host: 'darkpawns.org' };
+  const doc = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+
+  try {
+    createMudClient({
+      terminal: { write() {}, writeln() {}, onData() {}, cols: 46, rows: 30 },
+      doc,
+    });
+    FakeWebSocket.latest.onopen();
+    assert.deepEqual(sent.at(-1), { type: 'terminal' });
+
+    createMudClient({
+      terminal: { write() {}, writeln() {}, onData() {}, cols: 46, rows: 30 },
+      doc,
+      reportSize: true,
+    });
+    FakeWebSocket.latest.onopen();
+    assert.deepEqual(sent.at(-1), { type: 'terminal', data: { cols: 46, rows: 30 } });
+  } finally {
+    globalThis.WebSocket = previous.WebSocket;
     globalThis.location = previous.location;
   }
 });

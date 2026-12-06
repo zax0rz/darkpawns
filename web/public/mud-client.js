@@ -20,9 +20,9 @@
 // must stay plain ESM with no bare-specifier imports. The two bundled hosts
 // import it by relative path.
 //
-// Panels are optional. A host that provides the panel elements gets minimap,
-// room contents, inventory/equipment and target; one that does not gets the
-// terminal and status bar alone. Nothing here requires an element to exist.
+// Panels are optional. A host that provides its own dock (like /play) attaches
+// through callbacks (`onGMCP`, `onOut`, `onPlayerState`, `onStatus`); one that
+// does not (splash, admin) gets the terminal and optional status bar alone.
 
 // Vitals thresholds. Exported because the admin console renders its status bar
 // as React components and so cannot use the DOM writers below — without a
@@ -54,10 +54,11 @@ export function moveColor(p) {
  * Attach a Dark Pawns client to a terminal.
  *
  * @param {object}   options
- * @param {object}   options.terminal  an opened xterm Terminal, owned by the host
- * @param {string}   [options.wsUrl]   defaults to /ws on the current origin
- * @param {Document} [options.doc]     document to query for optional panels
- * @returns {{ connect: () => void, disconnect: () => void }}
+ * @param {object}   options.terminal      an opened xterm Terminal, owned by the host
+ * @param {string}   [options.wsUrl]       defaults to /ws on the current origin
+ * @param {Document} [options.doc]         document to query for optional panels
+ * @param {boolean}  [options.reportSize]  opt-in: send viewport cols/rows for phone wrapping
+ * @returns {{ connect: () => void, disconnect: () => void, sendLine: (line: string) => void, sendSize: (cols: number, rows: number) => void, isInGame: () => boolean }}
  */
 export function createMudClient(options) {
   'use strict';
@@ -66,10 +67,11 @@ export function createMudClient(options) {
   const doc = options.doc || document;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = options.wsUrl || `${proto}//${location.host}/ws`;
+  const reportSize = Boolean(options.reportSize);
 
   // Every one of these is optional. The splash has the connection chrome and
-  // the status bar but none of the sidebar panels; the admin Terminal has
-  // neither. Absent elements simply mean that feature does not render.
+  // the status bar; the admin Terminal has neither; /play drives its own dock
+  // through callbacks. Absent elements simply mean that feature does not render.
   const statusEl = doc.querySelector('.conn-status');
   const reconnectBtn = doc.getElementById('reconnect-btn');
   const statusBar = doc.getElementById('status-bar');
@@ -77,39 +79,13 @@ export function createMudClient(options) {
   const chatEmpty = doc.getElementById('chat-empty');
   let inputBuffer = '';
   let ws;
-  let shownRoom = null;
+  let resizeTimer = null;
+  let lastSentCols = 0;
+  let lastSentRows = 0;
 
   function clearChat() {
     if (chatMessages) chatMessages.replaceChildren();
     if (chatEmpty) chatEmpty.classList.remove('hidden');
-  }
-
-  function handleGMCPMessage(data) {
-    if (data?.package === 'Room.Info') {
-      try {
-        const room = JSON.parse(data.json);
-        if (Number.isInteger(room?.num) && typeof room.name === 'string') {
-          shownRoom = room;
-          if (room.num === playerState.roomVnum) updateMinimap(room.num);
-        }
-      } catch { /* Ignore malformed out-of-band data. */ }
-      return;
-    }
-    if (!chatMessages || data?.package !== 'Comm.Channel.Text') return;
-    let line;
-    try { line = JSON.parse(data.json); } catch { return; }
-    if (!line || typeof line.text !== 'string' || typeof line.channel !== 'string') return;
-    const item = doc.createElement('li');
-    const label = doc.createElement('small');
-    label.textContent = line.channel;
-    item.append(label, doc.createTextNode(' ' + line.text));
-    // Follow new lines only when the reader is already at the bottom; someone
-    // scrolled up to read history keeps their place.
-    const following = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 24;
-    chatMessages.append(item);
-    while (chatMessages.childElementCount > 80) chatMessages.firstElementChild.remove();
-    if (following) chatMessages.scrollTop = chatMessages.scrollHeight;
-    if (chatEmpty) chatEmpty.classList.add('hidden');
   }
 
   // ── Status Bar State ──
@@ -122,25 +98,6 @@ export function createMudClient(options) {
     roomVnum: 0,
   };
 
-  let worldMapData = null;
-  let mapLoadFailed = false;
-  fetch('/map/world-map.json')
-    .then(r => {
-      if (r.ok === false) throw new Error(`Map request failed (${r.status})`);
-      return r.json();
-    })
-    .then(data => {
-      worldMapData = data;
-      if (playerState.roomVnum) {
-        updateMinimap(playerState.roomVnum);
-      }
-    })
-    .catch(err => {
-      mapLoadFailed = true;
-      if (playerState.roomVnum) updateMinimap(playerState.roomVnum);
-      console.warn('Failed to load world map for minimap:', err);
-    });
-
   function updateBar(id, cur, max, colorFn) {
     const bar = doc.getElementById(id);
     if (!bar) return;
@@ -150,9 +107,8 @@ export function createMudClient(options) {
   }
 
   function updateStatusBar() {
-    // Fires before the DOM guard below. The admin console renders its status
-    // bar from React state rather than from elements this module can write to,
-    // so it takes the vitals through this hook and has no #status-bar at all.
+    // Fires before the DOM guard below. Hosts that render their own status
+    // bar (admin console, /play) take vitals through this hook.
     if (typeof options.onPlayerState === 'function') {
       options.onPlayerState(Object.assign({}, playerState));
     }
@@ -177,10 +133,55 @@ export function createMudClient(options) {
     const goldInfo = doc.getElementById('gold-info');
     if (goldInfo) goldInfo.textContent = playerState.gold > 0 ? `Gold ${playerState.gold}` : 'Gold —';
 
-    // Show status bar once we have any real data
     if (playerState.maxHealth > 0) {
       statusBar.classList.remove('hidden');
     }
+  }
+
+  function handleGMCPMessage(data) {
+    if (!data || typeof data.package !== 'string') return;
+    let payload = null;
+    try {
+      payload = JSON.parse(data.json);
+    } catch {
+      return;
+    }
+
+    if (data.package === 'Char.Vitals' && payload) {
+      if (typeof payload.hp === 'number') playerState.health = payload.hp;
+      if (typeof payload.maxhp === 'number') playerState.maxHealth = payload.maxhp;
+      if (typeof payload.mp === 'number') playerState.mana = payload.mp;
+      if (typeof payload.maxmp === 'number') playerState.maxMana = payload.maxmp;
+      if (typeof payload.mv === 'number') playerState.move = payload.mv;
+      if (typeof payload.maxmv === 'number') playerState.maxMove = payload.maxmv;
+      updateStatusBar();
+    } else if (data.package === 'Char.Status' && payload) {
+      if (typeof payload.name === 'string') playerState.name = payload.name;
+      if (typeof payload.level === 'number') playerState.level = payload.level;
+      if (typeof payload.race === 'string') playerState.race = payload.race;
+      if (typeof payload.class === 'string') playerState.className = payload.class;
+      if (typeof payload.gold === 'number') playerState.gold = payload.gold;
+      updateStatusBar();
+    } else if (data.package === 'Room.Info' && payload && Number.isInteger(payload.num)) {
+      playerState.roomVnum = payload.num;
+    }
+
+    if (typeof options.onGMCP === 'function') {
+      options.onGMCP(data.package, payload);
+      return;
+    }
+
+    if (!chatMessages || data.package !== 'Comm.Channel.Text') return;
+    if (!payload || typeof payload.text !== 'string' || typeof payload.channel !== 'string') return;
+    const item = doc.createElement('li');
+    const label = doc.createElement('small');
+    label.textContent = payload.channel;
+    item.append(label, doc.createTextNode(' ' + payload.text));
+    const following = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 24;
+    chatMessages.append(item);
+    while (chatMessages.childElementCount > 80) chatMessages.firstElementChild.remove();
+    if (following) chatMessages.scrollTop = chatMessages.scrollHeight;
+    if (chatEmpty) chatEmpty.classList.add('hidden');
   }
 
   function handleStateMsg(data) {
@@ -197,25 +198,20 @@ export function createMudClient(options) {
     if (p.move !== undefined) playerState.move = p.move;
     if (p.max_move !== undefined) playerState.maxMove = p.max_move;
     if (p.gold !== undefined) playerState.gold = p.gold;
+    if (data.room && data.room.vnum) {
+      playerState.roomVnum = data.room.vnum;
+    }
+    const connectPanel = doc.getElementById('sidebar-connect-panel');
+    if (connectPanel && data.room) connectPanel.classList.add('hidden');
     updateStatusBar();
   }
-
-  // Sector colors map for minimap
-  const SECTOR_COLOR = {
-    0: '#4a4540', 1: '#a8201a', 2: '#8c905c',  3: '#3e5c38',
-    4: '#b08b5c', 5: '#6b5e50', 6: '#4a7a96',  7: '#2c5282',
-    8: '#1a365d', 9: '#63b3ed', 10: '#d0a868', 11: '#e05a47',
-    12: '#8d7a5b', 13: '#cbd5e0', 14: '#2c5282', 15: '#5d705c',
-  };
 
   function handleVarsMsg(data) {
     if (!data) return;
 
-    // Show panels and hide connection panel once logged in and receiving vars
     const connectPanel = doc.getElementById('sidebar-connect-panel');
     if (connectPanel) connectPanel.classList.add('hidden');
 
-    // Update player status state
     if (data.HEALTH !== undefined) playerState.health = data.HEALTH;
     if (data.MAX_HEALTH !== undefined) playerState.maxHealth = data.MAX_HEALTH;
     if (data.MANA !== undefined) playerState.mana = data.MANA;
@@ -224,251 +220,8 @@ export function createMudClient(options) {
     if (data.MAX_MOVE !== undefined) playerState.maxMove = data.MAX_MOVE;
     if (data.LEVEL !== undefined) playerState.level = data.LEVEL;
     if (data.GOLD !== undefined) playerState.gold = data.GOLD;
+    if (data.ROOM_VNUM !== undefined) playerState.roomVnum = data.ROOM_VNUM;
     updateStatusBar();
-
-    // Minimap update
-    if (data.ROOM_VNUM !== undefined) {
-      playerState.roomVnum = data.ROOM_VNUM;
-      doc.getElementById('minimap-container')?.classList.remove('hidden');
-      updateMinimap(data.ROOM_VNUM);
-    }
-
-    // Room contents update (mobs/items)
-    if (data.ROOM_MOBS !== undefined || data.ROOM_ITEMS !== undefined) {
-      doc.getElementById('room-contents-container')?.classList.remove('hidden');
-      updateRoomContents(data.ROOM_MOBS, data.ROOM_ITEMS);
-    }
-
-    // Inventory & Equipment update
-    if (data.INVENTORY !== undefined || data.EQUIPMENT !== undefined) {
-      doc.getElementById('inventory-equipment-container')?.classList.remove('hidden');
-      updateInventoryEquipment(data.INVENTORY, data.EQUIPMENT);
-    }
-
-    // Target / Enemy update
-    if (data.FIGHTING !== undefined) {
-      updateTargetDisplay(data.FIGHTING);
-    }
-  }
-
-  function escHtml(s) {
-    return String(s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function updateMinimap(currentVnum) {
-    const container = doc.getElementById('minimap-container');
-    if (!container) return;
-
-    if (!worldMapData) {
-      container.innerHTML = `
-        <h3 class="sidebar-panel-title">Map</h3>
-        <p class="sidebar-list-empty">${mapLoadFailed ? 'Map unavailable. Game text still describes your room.' : 'Loading map…'}</p>
-      `;
-      return;
-    }
-
-    const currentRoom = worldMapData.rooms.find(r => r.id === currentVnum);
-    if (!currentRoom) {
-      container.innerHTML = `
-        <h3 class="sidebar-panel-title">Map</h3>
-        <p class="sidebar-list-empty">Room #${currentVnum} is not on the map.</p>
-      `;
-      return;
-    }
-
-    const zoneId = currentRoom.zone_id;
-    const zoneRooms = worldMapData.rooms.filter(r => r.zone_id === zoneId);
-
-    // Zoom box centered on current room
-    const size = 150;
-    const minX = currentRoom.x - size / 2;
-    const minY = currentRoom.y - size / 2;
-
-    const links = worldMapData.links.filter(l => {
-      const s = zoneRooms.find(r => r.id === l.s);
-      const t = zoneRooms.find(r => r.id === l.t);
-      return s && t;
-    });
-
-    let svgContent = `<svg width="100%" height="220" viewBox="${minX} ${minY} ${size} ${size}" aria-hidden="true" focusable="false" style="background:#0a0908; border:1px solid var(--rule);">`;
-
-    // Draw links
-    links.forEach(l => {
-      const s = zoneRooms.find(r => r.id === l.s);
-      const t = zoneRooms.find(r => r.id === l.t);
-      if (s && t) {
-        svgContent += `<line x1="${s.x}" y1="${s.y}" x2="${t.x}" y2="${t.y}" stroke="rgba(200, 184, 150, 0.18)" stroke-width="1.5" />`;
-      }
-    });
-
-    // Draw dots
-    zoneRooms.forEach(r => {
-      if (r.x >= minX - 10 && r.x <= minX + size + 10 && r.y >= minY - 10 && r.y <= minY + size + 10) {
-        const isCurrent = r.id === currentVnum;
-        const color = isCurrent ? '#a8201a' : (SECTOR_COLOR[r.sector] || '#4a4540');
-        const radius = isCurrent ? 5.5 : 3.5;
-        const stroke = isCurrent ? '#c8b896' : 'rgba(10, 9, 8, 0.5)';
-        const strokeWidth = isCurrent ? 1.5 : 0.5;
-        svgContent += `<circle cx="${r.x}" cy="${r.y}" r="${radius}" fill="${color}" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
-      }
-    });
-
-    svgContent += `</svg>`;
-
-    container.innerHTML = `
-      <h3 class="sidebar-panel-title">Map</h3>
-      <div style="font-size: 0.85rem; font-family: var(--font-display); text-transform: uppercase; color: var(--ink); margin-bottom: var(--space-xs); display:flex; justify-content:space-between; align-items:center;">
-        <span>Current room: ${escHtml(shownRoom?.num === currentVnum ? shownRoom.name : currentRoom.name || 'Unknown Room')}</span>
-        <span style="font-family:var(--font-mono); color:var(--accent); font-weight:bold;">#${currentVnum}</span>
-      </div>
-      ${svgContent}
-    `;
-  }
-
-  let cachedMobs = [];
-  let cachedItems = [];
-
-  function updateRoomContents(mobs, items) {
-    const container = doc.getElementById('room-contents-container');
-    if (!container) return;
-
-    if (mobs !== undefined) cachedMobs = mobs || [];
-    if (items !== undefined) cachedItems = items || [];
-
-    let mobHtml = '';
-    if (cachedMobs.length > 0) {
-      mobHtml = cachedMobs.map(m => `
-        <div class="sidebar-list-item">
-          <span style="color: var(--accent); font-weight: bold;">${escHtml(m.name)}</span>
-          ${m.fighting ? '<span style="font-size:0.8rem; color:var(--accent); font-family:var(--font-display); text-transform:uppercase;">[Fighting]</span>' : ''}
-        </div>
-      `).join('');
-    }
-
-    let itemHtml = '';
-    if (cachedItems.length > 0) {
-      itemHtml = cachedItems.map(i => `
-        <div class="sidebar-list-item" style="border-left-color: #5d705c;">
-          <span>${escHtml(i.name)}</span>
-        </div>
-      `).join('');
-    }
-
-    if (cachedMobs.length === 0 && cachedItems.length === 0) {
-      container.innerHTML = `
-        <h3 class="sidebar-panel-title">In the Room</h3>
-        <div class="sidebar-list-empty">The room is empty.</div>
-      `;
-      return;
-    }
-
-    container.innerHTML = `
-      <h3 class="sidebar-panel-title">In the Room</h3>
-      <div class="sidebar-list">
-        ${mobHtml}
-        ${itemHtml}
-      </div>
-    `;
-  }
-
-  let cachedInventory = [];
-  let cachedEquipment = [];
-  let activeTab = 'inventory';
-
-  function updateInventoryEquipment(inventory, equipment) {
-    const container = doc.getElementById('inventory-equipment-container');
-    if (!container) return;
-
-    const focusedButton = container.contains(doc.activeElement) ? doc.activeElement?.id : null;
-
-    if (inventory !== undefined) cachedInventory = inventory || [];
-    if (equipment !== undefined) cachedEquipment = equipment || [];
-
-    const tabsHtml = `
-      <div class="sidebar-tabs">
-        <button type="button" class="sidebar-tab-btn ${activeTab === 'inventory' ? 'active' : ''}" id="tab-btn-inv" aria-pressed="${activeTab === 'inventory'}" aria-controls="sidebar-tab-inv-content">Inventory</button>
-        <button type="button" class="sidebar-tab-btn ${activeTab === 'equipment' ? 'active' : ''}" id="tab-btn-eq" aria-pressed="${activeTab === 'equipment'}" aria-controls="sidebar-tab-eq-content">Equipment</button>
-      </div>
-    `;
-
-    let invHtml = '';
-    if (cachedInventory.length > 0) {
-      invHtml = cachedInventory.map(item => `
-        <div class="sidebar-list-item" style="border-left-color: var(--rule);">
-          <span>${escHtml(item.name || item)}</span>
-        </div>
-      `).join('');
-    } else {
-      invHtml = `<div class="sidebar-list-empty">Your inventory is empty.</div>`;
-    }
-
-    let eqHtml = '';
-    if (cachedEquipment.length > 0) {
-      eqHtml = cachedEquipment.map(item => `
-        <div class="sidebar-list-item">
-          <span style="font-weight: bold; font-family: var(--font-display); text-transform: uppercase; font-size: 0.8rem; color: var(--accent); margin-right: 8px;">
-            ${escHtml(item.slot || 'worn')}
-          </span>
-          <span>${escHtml(item.name || item)}</span>
-        </div>
-      `).join('');
-    } else {
-      eqHtml = `<div class="sidebar-list-empty">You are wearing nothing.</div>`;
-    }
-
-    container.innerHTML = `
-      ${tabsHtml}
-      <div id="sidebar-tab-inv-content" class="sidebar-tab-content ${activeTab === 'inventory' ? 'active' : ''}" ${activeTab === 'inventory' ? '' : 'hidden'}>
-        <div class="sidebar-list">${invHtml}</div>
-      </div>
-      <div id="sidebar-tab-eq-content" class="sidebar-tab-content ${activeTab === 'equipment' ? 'active' : ''}" ${activeTab === 'equipment' ? '' : 'hidden'}>
-        <div class="sidebar-list">${eqHtml}</div>
-      </div>
-    `;
-
-    doc.getElementById('tab-btn-inv')?.addEventListener('click', () => {
-      activeTab = 'inventory';
-      updateInventoryEquipment();
-    });
-    doc.getElementById('tab-btn-eq')?.addEventListener('click', () => {
-      activeTab = 'equipment';
-      updateInventoryEquipment();
-    });
-    if (focusedButton) doc.getElementById(focusedButton)?.focus();
-  }
-
-  function updateTargetDisplay(fightingData) {
-    const container = doc.getElementById('target-container');
-    if (!container) return;
-
-    if (!fightingData || !fightingData.fighting || !fightingData.target) {
-      container.classList.add('hidden');
-      return;
-    }
-
-    container.classList.remove('hidden');
-
-    const name = fightingData.target;
-    const curHp = fightingData.hp || 0;
-    const maxHp = fightingData.max_hp || 0;
-    const pctHp = maxHp > 0 ? Math.round((curHp / maxHp) * 100) : 0;
-
-    let barColor = '#4a8a4a';
-    if (pctHp <= 25) barColor = '#8b0000';
-    else if (pctHp <= 75) barColor = '#b8960a';
-
-    container.innerHTML = `
-      <h3 class="sidebar-panel-title">Target <span class="badge">Combat</span></h3>
-      <div class="target-name">${escHtml(name)}</div>
-      <div class="target-hp-bar-container">
-        <div class="bar-track" aria-hidden="true" style="flex:1; height: 10px;">
-          <div class="bar-fill" style="width: ${pctHp}%; background-color: ${barColor}; height: 100%;"></div>
-        </div>
-        <span style="font-size:0.85rem; font-family:var(--font-mono); color:var(--ink-muted);">${curHp}/${maxHp}</span>
-      </div>
-    `;
   }
 
   // The server drives the terminal (DP-1320): it sends the greeting, every
@@ -503,35 +256,31 @@ export function createMudClient(options) {
     }
     term.write(text);
   }
+
+  function sendSize(cols, rows) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (typeof cols !== 'number' || cols < MIN_COLS) return;
+    const r = typeof rows === 'number' && rows > 0 ? rows : 24;
+    if (cols === lastSentCols && r === lastSentRows) return;
+    lastSentCols = cols;
+    lastSentRows = r;
+    ws.send(JSON.stringify({ type: 'size', data: { cols, rows: r } }));
+  }
+
   if (typeof term.onResize === 'function') {
-    term.onResize(function () {
+    term.onResize(function (size) {
       if (heldOutput && term.cols >= MIN_COLS) writeOutput('');
+      if (reportSize && size && typeof size.cols === 'number' && size.cols >= MIN_COLS) {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          resizeTimer = null;
+          sendSize(size.cols, size.rows);
+        }, 180);
+      }
     });
   }
 
-  // handleStateRoom updates the sidebar from a state push. The terminal must
-  // NOT render the room here: the server already delivers room text through
-  // the canonical act()/text stream, and state arrives on every look, room
-  // entry, and state refresh — printing it here duplicated output 2-3x.
-  function handleStateRoom(data) {
-    const r = data.room;
-    if (!r) return;
-    const connectPanel = doc.getElementById('sidebar-connect-panel');
-    if (connectPanel) connectPanel.classList.add('hidden');
-    if (r.vnum) {
-      playerState.roomVnum = r.vnum;
-      doc.getElementById('minimap-container')?.classList.remove('hidden');
-      updateMinimap(r.vnum);
-    }
-    if (r.mobs !== undefined || r.items !== undefined) {
-      doc.getElementById('room-contents-container')?.classList.remove('hidden');
-      updateRoomContents(r.mobs, r.items);
-    }
-  }
-
   function setStatus(state) {
-    // The admin console's Terminal has no connection chrome at all, so every
-    // element here is optional.
     if (statusEl) {
       statusEl.className = 'conn-status ' + state;
       const label = state === 'connected' ? 'Connected' : 'Disconnected';
@@ -557,7 +306,16 @@ export function createMudClient(options) {
     ws.onopen = function () {
       setStatus('connected');
       term.writeln('\x1b[32mConnected.\x1b[0m\r\n');
-      ws.send(JSON.stringify({ type: 'terminal' }));
+      lastSentCols = 0;
+      lastSentRows = 0;
+      if (reportSize && typeof term.cols === 'number' && term.cols >= MIN_COLS) {
+        const rows = typeof term.rows === 'number' && term.rows > 0 ? term.rows : 24;
+        lastSentCols = term.cols;
+        lastSentRows = rows;
+        ws.send(JSON.stringify({ type: 'terminal', data: { cols: term.cols, rows } }));
+      } else {
+        ws.send(JSON.stringify({ type: 'terminal' }));
+      }
       // The admin console already knows who is signed in, so it answers the
       // name prompt for them. The server still asks for the password.
       if (options.autoLogin) {
@@ -571,9 +329,6 @@ export function createMudClient(options) {
       try {
         msg = JSON.parse(evt.data);
       } catch {
-        // Not JSON at all. The server frames everything it sends, so this is
-        // either a proxy injecting something or a protocol change; the raw
-        // text is the most useful thing to show and cannot be an envelope.
         term.write(evt.data);
         return;
       }
@@ -588,9 +343,9 @@ export function createMudClient(options) {
             inGame = true;
             charInputSecret = false;
           }
-          // Only a prompt identifies the next input state. The greeting or
-          // unrelated output can arrive after a pasted name but before the
-          // password prompt; releasing typeahead there would echo the secret.
+          if (typeof options.onOut === 'function') {
+            options.onOut(out);
+          }
           if (out.entry || out.prompt) {
             awaitingEntryReply = false;
             drainInput();
@@ -600,16 +355,11 @@ export function createMudClient(options) {
         } else if (msg.type === 'state') {
           if (msg.data) {
             handleStateMsg(msg.data);
-            handleStateRoom(msg.data);
           }
         } else if (msg.type === 'gmcp') {
           handleGMCPMessage(msg.data);
         }
-        // Nothing else is ever written to the terminal: an unrecognised
-        // frame is protocol, not game text.
       } catch (err) {
-        // A failing dock or sidebar handler must never put protocol in front
-        // of the player: the envelope is not game text.
         if (typeof console !== 'undefined' && console.error) {
           console.error('mud-client: message handler failed', msg && msg.type, err);
         }
@@ -617,6 +367,10 @@ export function createMudClient(options) {
     };
 
     ws.onclose = function () {
+      if (resizeTimer) {
+        clearTimeout(resizeTimer);
+        resizeTimer = null;
+      }
       setStatus('disconnected');
       term.writeln('\x1b[31m\r\n--- Connection lost ---\x1b[0m');
       inGame = false;
@@ -625,14 +379,12 @@ export function createMudClient(options) {
       queuedInput = '';
       inputBuffer = '';
       heldOutput = '';
-      shownRoom = null;
+      lastSentCols = 0;
+      lastSentRows = 0;
       clearChat();
       if (statusBar) statusBar.classList.add('hidden');
       const connectPanel = doc.getElementById('sidebar-connect-panel');
       if (connectPanel) connectPanel.classList.remove('hidden');
-      doc.querySelectorAll('.sidebar-panel').forEach(p => {
-        if (p.id !== 'chat-container') p.classList.add('hidden');
-      });
     };
 
     ws.onerror = function () {
@@ -640,12 +392,8 @@ export function createMudClient(options) {
     };
   }
 
-  // Typeahead waits for each server-owned entry state before echoing. A paste
-  // containing a name and password must not echo the password as part of the name.
   // Tab and Shift+Tab move focus out of the terminal instead of reaching the
-  // game. xterm otherwise swallows Tab, which traps a keyboard-only player
-  // inside the terminal (WCAG 2.1.2); the game's input is line mode and has
-  // no use for a tab character.
+  // game (WCAG 2.1.2); the game's input is line mode and has no use for Tab.
   if (typeof term.attachCustomKeyEventHandler === 'function') {
     term.attachCustomKeyEventHandler(function (event) {
       return !(event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey);
@@ -667,15 +415,11 @@ export function createMudClient(options) {
   }
 
   function handleInputCharacter(data) {
-
     if (data === '\r' || data === '\n') {
       if (!charInputSecret) term.writeln('');
       const input = inputBuffer;
       inputBuffer = '';
-      // Outside the game, wait for the server's reply before sending more.
       if (!inGame) awaitingEntryReply = true;
-      // The line goes as typed, spacing and all: the server tokenizes it the
-      // way C does.
       ws.send(JSON.stringify({ type: 'line', data: { line: input } }));
     } else if (data === '\x7f' || data === '\b') {
       if (inputBuffer.length > 0) {
@@ -692,12 +436,31 @@ export function createMudClient(options) {
     }
   }
 
+  function sendLine(line) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const text = String(line ?? '').replace(/[\r\n]/g, '');
+    if (!charInputSecret) {
+      // Clear any partially typed buffer cleanly before echoing the submitted line.
+      if (inputBuffer.length > 0) {
+        term.write('\b \b'.repeat(inputBuffer.length));
+        inputBuffer = '';
+      }
+      term.writeln(text);
+    } else {
+      inputBuffer = '';
+    }
+    if (!inGame) awaitingEntryReply = true;
+    ws.send(JSON.stringify({ type: 'line', data: { line: text } }));
+  }
+
   function resetSession() {
     inGame = false;
     charInputSecret = false;
     awaitingEntryReply = false;
     inputBuffer = '';
     queuedInput = '';
+    lastSentCols = 0;
+    lastSentRows = 0;
   }
 
   if (reconnectBtn) {
@@ -709,23 +472,28 @@ export function createMudClient(options) {
 
   connect();
 
-  // The host owns the lifetime: a React component unmounts, a page does not.
-  // Without disconnect() the admin console's Terminal would leak a socket on
-  // every navigation away from it.
   return {
     connect: function () {
       resetSession();
       connect();
     },
     disconnect: function () {
+      if (resizeTimer) {
+        clearTimeout(resizeTimer);
+        resizeTimer = null;
+      }
       if (ws) {
         ws.onclose = null;
         ws.close();
         ws = null;
       }
       resetSession();
-      shownRoom = null;
       clearChat();
+    },
+    sendLine: sendLine,
+    sendSize: sendSize,
+    isInGame: function () {
+      return inGame;
     },
   };
 }
