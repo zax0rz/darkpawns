@@ -255,7 +255,6 @@ export function initPlayApp() {
 
   const directionsPanel = new DirectionsPanel({
     root: document.getElementById('directions-root')!,
-    sendLine: (line) => client.sendLine(line),
   });
 
   function updateVitalsUI(state: MudPlayerState) {
@@ -333,7 +332,6 @@ export function initPlayApp() {
       roomPanelEl?.classList.add('hidden');
       roomPanel.setRoom(null);
       chatPanel.clear();
-      directionsPanel.onDisconnect();
       if (phoneInput) {
         phoneInput.type = 'text';
         phoneInput.placeholder = 'Character name, or guest';
@@ -436,7 +434,6 @@ export function initPlayApp() {
           if (phoneInputLabel) phoneInputLabel.textContent = 'Game command';
         }
       }
-      directionsPanel.onOut(out);
     },
     onGMCP: (pkg: string, payload: unknown) => {
       if (pkg === 'Room.Info' && payload && typeof payload === 'object') {

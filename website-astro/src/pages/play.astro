@@ -889,35 +889,6 @@ import '@xterm/xterm/css/xterm.css';
     color: var(--ink-muted);
   }
 
-  .directions-body :global(.dir-notice) {
-    padding: var(--space-xs) var(--space-sm);
-    border: 1px solid var(--accent);
-    background: var(--paper-deep);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-    font-size: var(--text-sm);
-  }
-
-  .directions-body :global(.dir-notice p) {
-    margin: 0;
-  }
-
-  .directions-body :global(.dir-replan-btn) {
-    align-self: flex-start;
-    min-height: 2rem;
-    padding: 0 var(--space-sm);
-    border: 1px solid var(--rule);
-    border-radius: 2px;
-    background: var(--paper);
-    color: var(--ink);
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    letter-spacing: var(--tracking-caps);
-    text-transform: uppercase;
-    cursor: pointer;
-  }
-
   .directions-body :global(.dir-summary) {
     display: flex;
     align-items: baseline;
@@ -940,14 +911,8 @@ import '@xterm/xterm/css/xterm.css';
     color: var(--ink-muted);
   }
 
-  .directions-body :global(.dir-action-row) {
-    display: flex;
-    align-items: stretch;
-    gap: var(--space-xs);
-  }
-
   .directions-body :global(.dir-speedwalk) {
-    flex: 1;
+    display: block;
     padding: var(--space-xs) var(--space-sm);
     background: var(--crt);
     color: var(--crt-ink);
@@ -955,36 +920,6 @@ import '@xterm/xterm/css/xterm.css';
     font-size: var(--text-sm);
     overflow-x: auto;
     white-space: nowrap;
-  }
-
-  .directions-body :global(.btn-primary),
-  .directions-body :global(.btn-stop) {
-    min-height: 2.5rem;
-    padding: 0 var(--space-md);
-    border-radius: 2px;
-    font-family: var(--font-display);
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-caps);
-    text-transform: uppercase;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .directions-body :global(.btn-primary) {
-    border: 1px solid var(--accent);
-    background: var(--accent);
-    color: var(--paper);
-  }
-
-  .directions-body :global(.btn-primary:hover) {
-    background: var(--accent-deep);
-    border-color: var(--accent-deep);
-  }
-
-  .directions-body :global(.btn-stop) {
-    border: 1px solid var(--rule);
-    background: var(--ink);
-    color: var(--paper);
   }
 
   .directions-body :global(.dir-warn) {
@@ -1179,9 +1114,7 @@ import '@xterm/xterm/css/xterm.css';
 
     .room-panel :global(.exit-btn),
     .chat-chips :global(.channel-chip),
-    .directions-body :global(.dir-switch),
-    .directions-body :global(.btn-primary),
-    .directions-body :global(.btn-stop) {
+    .directions-body :global(.dir-switch) {
       min-height: 2.75rem;
     }
 

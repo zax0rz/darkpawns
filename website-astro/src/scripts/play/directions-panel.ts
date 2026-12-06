@@ -1,19 +1,4 @@
-import { Planner, type Abilities, type Dir, type Route, type RoutesData } from '../../lib/routes/planner';
-
-const WORD: Record<Dir, string> = {
-  n: 'north',
-  e: 'east',
-  s: 'south',
-  w: 'west',
-  u: 'up',
-  d: 'down',
-};
-
-interface WalkStep {
-  kind: 'door' | 'move';
-  cmd: string;
-  expectedRoom?: number;
-}
+import { Planner, type Abilities, type RoutesData } from '../../lib/routes/planner';
 
 export interface DirectionsContext {
   roomVnum: number;
@@ -26,7 +11,6 @@ export interface DirectionsContext {
 
 export interface DirectionsPanelOptions {
   root: HTMLElement;
-  sendLine: (line: string) => void;
 }
 
 function normalizePlannerClass(className: string): string | undefined {
@@ -54,56 +38,8 @@ function saveWaterwalkPref(charName: string, on: boolean) {
   }
 }
 
-function buildWalkQueue(route: Route, who: Abilities): WalkStep[] {
-  const queue: WalkStep[] = [];
-  for (const step of route.steps) {
-    if (step.door && step.door.state > 0) {
-      const target = `${step.door.kw} ${WORD[step.dir]}`;
-      if (step.door.state === 2) {
-        queue.push({
-          kind: 'door',
-          cmd: who.keys?.includes(step.door.key) ? `unlock ${target}` : `pick ${target}`,
-        });
-      }
-      queue.push({ kind: 'door', cmd: `open ${target}` });
-    }
-    queue.push({ kind: 'move', cmd: step.dir, expectedRoom: step.to });
-  }
-  return queue;
-}
-
-function explainStopReason(recentText: string, step: WalkStep): string {
-  const lower = recentText.toLowerCase();
-  if (lower.includes('seems to be closed') || lower.includes('is closed')) {
-    return 'Stopped at a closed door.';
-  }
-  if (lower.includes('locked')) {
-    return 'Stopped at a locked door.';
-  }
-  if (lower.includes('too exhausted') || lower.includes('exhausted')) {
-    return 'Stopped: you are out of movement.';
-  }
-  if (lower.includes('no way! you\'re fighting') || lower.includes('fighting for your life')) {
-    return 'Stopped: you are in combat.';
-  }
-  if (lower.includes('humiliates you') || lower.includes('blocks your way') || lower.includes('guard')) {
-    return 'Stopped: a guard blocked the way.';
-  }
-  if (lower.includes('pitch black') || lower.includes('too dark') || lower.includes('blind')) {
-    return 'Stopped: could not confirm the room (it may be dark or you may be blind).';
-  }
-  if (lower.includes('need a boat') || lower.includes('fly') || lower.includes('waterwalk')) {
-    return 'Stopped: deep water ahead (needs waterwalk, fly, or a boat).';
-  }
-  if (step.kind === 'door') {
-    return `Stopped: "${step.cmd}" did not open the way.`;
-  }
-  return 'Stopped: you did not reach the expected room.';
-}
-
 export class DirectionsPanel {
   private root: HTMLElement;
-  private sendLine: (line: string) => void;
   private planner: Planner | null = null;
   private zones: Array<{ id: number; name: string; levels: [number, number] | null }> = [];
   private ctx: DirectionsContext = {
@@ -121,15 +57,6 @@ export class DirectionsPanel {
   private safest = false;
   private loadedPrefForChar = '';
 
-  // Walker state
-  private walking = false;
-  private walkQueue: WalkStep[] = [];
-  private currentStep: WalkStep | null = null;
-  private turnOutput = '';
-  private turnRoomVnum: number | null = null;
-  private walkNotice = '';
-  private walkStopped = false;
-
   // DOM refs
   private inputEl!: HTMLInputElement;
   private suggestEl!: HTMLUListElement;
@@ -140,7 +67,6 @@ export class DirectionsPanel {
 
   constructor(opts: DirectionsPanelOptions) {
     this.root = opts.root;
-    this.sendLine = opts.sendLine;
     this.buildShell();
   }
 
@@ -155,7 +81,6 @@ export class DirectionsPanel {
   }
 
   updateContext(partial: Partial<DirectionsContext>) {
-    const prevRoom = this.ctx.roomVnum;
     Object.assign(this.ctx, partial);
 
     if (this.ctx.charName && this.ctx.charName !== this.loadedPrefForChar) {
@@ -164,73 +89,12 @@ export class DirectionsPanel {
       this.syncSwitches();
     }
 
-    if (this.walking && partial.roomVnum && partial.roomVnum !== prevRoom) {
-      this.turnRoomVnum = partial.roomVnum;
-    }
-
     this.renderFromLine();
-    if (!this.walking) {
-      this.renderRoute();
-    }
+    this.renderRoute();
   }
 
   onRoomInfo(vnum: number, name: string) {
-    if (this.walking) {
-      this.turnRoomVnum = vnum;
-    }
     this.updateContext({ roomVnum: vnum, roomName: name });
-  }
-
-  onOut(out: { text?: string; prompt?: boolean; entry?: boolean }) {
-    if (!this.walking) return;
-    if (out.text) this.turnOutput += out.text;
-    if (out.entry) {
-      this.stopWalking('Stopped: left the game.', true);
-      return;
-    }
-    if (!out.prompt || !this.currentStep) return;
-
-    const step = this.currentStep;
-    const output = this.turnOutput;
-    const arrivedRoom = this.turnRoomVnum;
-    this.turnOutput = '';
-    this.turnRoomVnum = null;
-
-    if (step.kind === 'door') {
-      const lower = output.toLowerCase();
-      if (
-        lower.includes('locked') ||
-        lower.includes("don't see") ||
-        lower.includes('no way') ||
-        lower.includes('fighting') ||
-        lower.includes('exhausted')
-      ) {
-        this.stopWalking(explainStopReason(output, step), true);
-        return;
-      }
-      this.advanceWalk();
-      return;
-    }
-
-    // Move step: verify Room.Info matched expectedRoom.
-    if (arrivedRoom === step.expectedRoom) {
-      this.advanceWalk();
-      return;
-    }
-
-    if (arrivedRoom !== null && arrivedRoom !== step.expectedRoom) {
-      const actualName = this.planner?.room(arrivedRoom)?.n || `room #${arrivedRoom}`;
-      this.stopWalking(`Stopped: arrived in ${actualName} instead of the planned room.`, true);
-      return;
-    }
-
-    this.stopWalking(explainStopReason(output, step), true);
-  }
-
-  onDisconnect() {
-    if (this.walking) {
-      this.stopWalking('Stopped: connection lost.', false);
-    }
   }
 
   private buildShell() {
@@ -387,8 +251,6 @@ export class DirectionsPanel {
     this.query = name;
     this.inputEl.value = name;
     this.hideSuggestions();
-    this.walkNotice = '';
-    this.walkStopped = false;
     this.renderFromLine();
     this.renderRoute();
   }
@@ -417,27 +279,6 @@ export class DirectionsPanel {
 
   private renderRoute() {
     this.outputEl.replaceChildren();
-
-    if (this.walkNotice) {
-      const notice = document.createElement('div');
-      notice.className = 'dir-notice';
-      const p = document.createElement('p');
-      p.textContent = this.walkNotice;
-      notice.append(p);
-      if (this.walkStopped && this.targetZoneId !== null) {
-        const replan = document.createElement('button');
-        replan.type = 'button';
-        replan.className = 'dir-replan-btn';
-        replan.textContent = 'Replan from here';
-        replan.addEventListener('click', () => {
-          this.walkNotice = '';
-          this.walkStopped = false;
-          this.renderRoute();
-        });
-        notice.append(replan);
-      }
-      this.outputEl.append(notice);
-    }
 
     if (!this.planner) {
       const p = document.createElement('p');
@@ -489,27 +330,11 @@ export class DirectionsPanel {
     summary.append(stepsH, mvSpan);
     this.outputEl.append(summary);
 
-    // Speedwalk + Walk it / Stop button
-    const actionRow = document.createElement('div');
-    actionRow.className = 'dir-action-row';
+    // Route commands (speedwalk, or speedwalk runs with plain-text door notes like "open door north")
     const code = document.createElement('code');
     code.className = 'dir-speedwalk';
-    code.textContent = route.speedwalk ?? route.commands.join('; ');
-
-    const walkBtn = document.createElement('button');
-    walkBtn.type = 'button';
-    walkBtn.className = this.walking ? 'btn-stop' : 'btn-primary';
-    walkBtn.textContent = this.walking ? 'Stop' : 'Walk it';
-    walkBtn.addEventListener('click', () => {
-      if (this.walking) {
-        this.stopWalking('Stopped walking.', false);
-      } else {
-        this.startWalking(route, who);
-      }
-    });
-
-    actionRow.append(code, walkBtn);
-    this.outputEl.append(actionRow);
+    code.textContent = route.speedwalk ?? route.commands.join(' · ');
+    this.outputEl.append(code);
 
     // Warnings in plain words
     const waterRooms = route.steps.filter((s) => {
@@ -588,41 +413,5 @@ export class DirectionsPanel {
       altP.append(showAlt);
       this.outputEl.append(altP);
     }
-  }
-
-  private startWalking(route: Route, who: Abilities) {
-    this.walkQueue = buildWalkQueue(route, who);
-    if (this.walkQueue.length === 0) return;
-    this.walking = true;
-    this.walkNotice = '';
-    this.walkStopped = false;
-    this.turnOutput = '';
-    this.turnRoomVnum = null;
-    this.renderRoute();
-    this.advanceWalk();
-  }
-
-  private advanceWalk() {
-    if (!this.walking) return;
-    const next = this.walkQueue.shift();
-    if (!next) {
-      this.stopWalking('Arrived.', false);
-      return;
-    }
-    this.currentStep = next;
-    this.turnOutput = '';
-    this.turnRoomVnum = null;
-    this.sendLine(next.cmd);
-  }
-
-  private stopWalking(reason: string, offerReplan: boolean) {
-    this.walking = false;
-    this.walkQueue = [];
-    this.currentStep = null;
-    this.turnOutput = '';
-    this.turnRoomVnum = null;
-    this.walkNotice = reason;
-    this.walkStopped = offerReplan;
-    this.renderRoute();
   }
 }
