@@ -2,6 +2,8 @@
 
 *Approved by Zach 2026-10-31. Every agent working on the study reads this file first. When it and an agent's own notes disagree, this file wins until Zach changes it. Claude keeps it current.*
 
+*Draft method, data collection, validity and reporting plan (Runeson and Höst's case-study guidelines): [`PROTOCOL.md`](PROTOCOL.md), 2026-12-06, awaiting Zach's approval.*
+
 ## What we're studying
 
 **The frame (the paper's story).** Dark Pawns was ported from C to Go with AI agents. At each stage, the current way of checking said the port was done, and the next way of checking proved it wasn't:
