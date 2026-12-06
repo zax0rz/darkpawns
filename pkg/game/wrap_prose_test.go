@@ -56,6 +56,41 @@ func TestWrapProseANSIPreservesParagraphBreaks(t *testing.T) {
 	}
 }
 
+func TestWrapProseANSIPreservesZone183Map(t *testing.T) {
+	// Real 40-column ASCII map from lib/world/wld/183.wld (#18300 extra desc "map").
+	// Wrapping must never join lines or scramble ASCII maps/signs.
+	zone183Map := "\r\n" +
+		"    F----F----F----F----F----F----F----F\r\n" +
+		"    |    |    |    |    |    |    |    |\r\n" +
+		"    |    |    |    |    |    |    |    |\r\n" +
+		"    F----F----F----F----F----F----F----F\r\n" +
+		"    |    |    |    |    |    |    |    |\r\n" +
+		"    |    |    |    |    |    |    |    |\r\n" +
+		"    F----F----F----F----F----F----F----F---F\r\n" +
+		"    |    |    |    |    |    |    |    |\r\n" +
+		"    |    |    |    |    |    |    |    |\r\n" +
+		"    F----F----F----F----F----F----F----F\r\n\r\n" +
+		"Map brought to you by Orodreth.\r\n"
+
+	// At 46 columns (phone width), every line fits and must be byte-for-byte identical.
+	if got := WrapProseANSI(zone183Map, 46); got != zone183Map {
+		t.Fatalf("zone 183 map was modified at 46 cols:\ngot:\n%s\nwant:\n%s", got, zone183Map)
+	}
+
+	// At 40 columns, the 40-column grid rows stay intact and lines are never joined.
+	got40 := WrapProseANSI(zone183Map, 40)
+	gotLines := strings.Split(strings.TrimSuffix(got40, "\r\n"), "\r\n")
+	wantLines := strings.Split(strings.TrimSuffix(zone183Map, "\r\n"), "\r\n")
+	if len(gotLines) != len(wantLines) {
+		t.Fatalf("zone 183 map line count changed at 40 cols: got %d, want %d\n%s", len(gotLines), len(wantLines), got40)
+	}
+	for i := range wantLines {
+		if gotLines[i] != wantLines[i] {
+			t.Errorf("zone 183 map line %d changed at 40 cols:\ngot:  %q\nwant: %q", i, gotLines[i], wantLines[i])
+		}
+	}
+}
+
 func TestLookRoomDescriptionOptInWidthParity(t *testing.T) {
 	room := &parser.Room{
 		VNum: 8046,

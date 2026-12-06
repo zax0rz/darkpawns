@@ -7,12 +7,13 @@ import (
 
 // narrowTermMaxCols is the upper bound (exclusive) for opt-in prose wrapping.
 // World descriptions are hard-wrapped at ~72 columns; only clients that
-// explicitly report 0 < cols < narrowTermMaxCols get word-boundary re-wrapping.
+// explicitly report 0 < cols < narrowTermMaxCols get word-boundary wrapping.
 const narrowTermMaxCols = 76
 
-// WrapProseANSI re-wraps hard-wrapped world prose to cols visible columns at
-// word boundaries while preserving ANSI CSI escape sequences, paragraph breaks
-// (blank lines), and leading indentation on the first line of each paragraph.
+// WrapProseANSI wraps individual lines whose visible width exceeds cols at
+// word boundaries while preserving ANSI CSI escape sequences and never joining
+// lines. Lines that already fit within cols (including ASCII maps, signs, and
+// blank lines) are kept byte-for-byte unchanged.
 //
 // When cols <= 0 or cols >= narrowTermMaxCols, text is returned unchanged.
 func WrapProseANSI(text string, cols int) string {
@@ -44,26 +45,14 @@ func WrapProseANSI(text string, cols int) string {
 		rawLines = rawLines[:len(rawLines)-1]
 	}
 
-	// Group into paragraphs separated by blank lines (lines containing only spaces/tabs).
-	var outLines []string
-	var paraLines []string
-	flushPara := func() {
-		if len(paraLines) == 0 {
-			return
-		}
-		outLines = append(outLines, wrapParagraphANSI(paraLines, cols)...)
-		paraLines = paraLines[:0]
-	}
-
+	outLines := make([]string, 0, len(rawLines))
 	for _, line := range rawLines {
-		if strings.TrimSpace(stripANSI(line)) == "" {
-			flushPara()
-			outLines = append(outLines, "")
+		if visibleWidthANSI(line) <= cols {
+			outLines = append(outLines, line)
 			continue
 		}
-		paraLines = append(paraLines, line)
+		outLines = append(outLines, wrapLineANSI(line, cols)...)
 	}
-	flushPara()
 
 	result := strings.Join(outLines, lineEnding)
 	if hadTrailingNewline {
@@ -75,46 +64,26 @@ func WrapProseANSI(text string, cols int) string {
 	return result
 }
 
-// wrapParagraphANSI joins hard-wrapped lines of one paragraph and wraps them to
-// cols visible columns at whitespace boundaries, preserving leading indentation
-// on the first line and keeping ANSI escape sequences attached to their words.
-func wrapParagraphANSI(lines []string, cols int) []string {
-	// Capture leading spaces on the first line (e.g., CircleMUD's 3-space room indent).
-	first := lines[0]
+// wrapLineANSI wraps a single over-wide line to cols visible columns at
+// whitespace boundaries, preserving leading indentation on its first output
+// segment and keeping ANSI CSI escape sequences attached to their words.
+func wrapLineANSI(line string, cols int) []string {
 	indentLen := 0
-	for indentLen < len(first) && first[indentLen] == ' ' {
+	for indentLen < len(line) && line[indentLen] == ' ' {
 		indentLen++
 	}
-	indent := first[:indentLen]
-	// Never let leading indent consume the whole line width.
+	indent := line[:indentLen]
 	if indentLen >= cols-4 {
 		indent = ""
 		indentLen = 0
 	}
 
-	// Join lines with a single space, trimming trailing spaces from wrapped lines
-	// and leading spaces from continuation lines.
-	var joined strings.Builder
-	joined.WriteString(strings.TrimRight(first[indentLen:], " \t"))
-	for _, l := range lines[1:] {
-		trimmed := strings.Trim(l, " \t")
-		if trimmed == "" {
-			continue
-		}
-		if joined.Len() > 0 {
-			joined.WriteByte(' ')
-		}
-		joined.WriteString(trimmed)
-	}
-
-	// Tokenize into alternating runs of whitespace and non-whitespace, treating
-	// ANSI CSI sequences as zero-width parts of the adjacent token.
 	type token struct {
 		text    string
 		isSpace bool
 		width   int
 	}
-	src := joined.String()
+	src := strings.TrimRight(line[indentLen:], " \t")
 	var tokens []token
 	i := 0
 	for i < len(src) {
@@ -123,8 +92,7 @@ func wrapParagraphANSI(lines []string, cols int) []string {
 			for i < len(src) && (src[i] == ' ' || src[i] == '\t') {
 				i++
 			}
-			w := i - start
-			tokens = append(tokens, token{text: src[start:i], isSpace: true, width: w})
+			tokens = append(tokens, token{text: src[start:i], isSpace: true, width: i - start})
 			continue
 		}
 		start := i
@@ -164,7 +132,6 @@ func wrapParagraphANSI(lines []string, cols int) []string {
 			}
 			continue
 		}
-		// Zero-width token (pure ANSI escape): attach to current line without wrapping.
 		if tok.width == 0 {
 			if hasPendingSpace {
 				cur.WriteString(pendingSpace.text)
@@ -198,6 +165,25 @@ func wrapParagraphANSI(lines []string, cols int) []string {
 		result = append(result, cur.String())
 	}
 	return result
+}
+
+func visibleWidthANSI(s string) int {
+	width := 0
+	for i := 0; i < len(s); {
+		if s[i] == '\x1b' {
+			if end := skipANSICSI(s, i); end > i {
+				i = end
+				continue
+			}
+		}
+		_, sz := utf8.DecodeRuneInString(s[i:])
+		if sz <= 0 {
+			sz = 1
+		}
+		i += sz
+		width++
+	}
+	return width
 }
 
 func skipANSICSI(s string, start int) int {

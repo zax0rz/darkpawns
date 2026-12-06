@@ -389,7 +389,7 @@ func (w *World) observeRoom(ch combat.Combatant, room *parser.Room, ignoreBrief,
 	}
 	result.worldText(ch, cyan+roomName+normal+"\r\n")
 	if showDescription && room.Description != "" {
-		w.writeRoomDescription(&result, ch, room)
+		writeRoomDescription(&result, ch, room, w.viewerTermCols(ch))
 	}
 	if observationBodyAutoExit(ch) {
 		result.literal(ch, w.autoExitsText(ch, room))
@@ -1644,15 +1644,6 @@ func colorLevel(ch combat.Combatant) int {
 	return screen.LevelFromFlags(observationBodyFlags(ch), uint(PrfColor1), uint(PrfColor2))
 }
 
-// writeRoomDescription sends do_description's buffer the way C's one
-// send_to_char does (src/act.informative.c:2802): framed only where the framed
-// line is C's bytes (framedWorldText), verbatim everywhere else. Framing is
-// act(): it capitalizes the first rune, trims trailing line breaks and ends the
-// line once. On a buffer that does not fit that shape it prints bytes C never
-// printed. Lockstep play found one: in room 8061 the keyword "guild" is the
-// description's last word, so the colour reset follows the final CR, the
-// framed line ended at the reset and act() ended it again, a blank line
-// before the exits.
 func (w *World) viewerTermCols(ch combat.Combatant) int {
 	if w == nil || w.PlayerTermCols == nil {
 		return 0
@@ -1663,9 +1654,18 @@ func (w *World) viewerTermCols(ch combat.Combatant) int {
 	return 0
 }
 
-func (w *World) writeRoomDescription(result *ObservationResult, ch combat.Combatant, room *parser.Room) {
+// writeRoomDescription sends do_description's buffer the way C's one
+// send_to_char does (src/act.informative.c:2802): framed only where the framed
+// line is C's bytes (framedWorldText), verbatim everywhere else. Framing is
+// act(): it capitalizes the first rune, trims trailing line breaks and ends the
+// line once. On a buffer that does not fit that shape it prints bytes C never
+// printed. Lockstep play found one: in room 8061 the keyword "guild" is the
+// description's last word, so the colour reset follows the final CR, the
+// framed line ended at the reset and act() ended it again, a blank line
+// before the exits.
+func writeRoomDescription(result *ObservationResult, ch combat.Combatant, room *parser.Room, cols int) {
 	desc := doDescription(room.Description, room.ExtraDescs, colorLevel(ch) > 0)
-	if cols := w.viewerTermCols(ch); cols > 0 && cols < narrowTermMaxCols {
+	if cols > 0 && cols < narrowTermMaxCols {
 		desc = WrapProseANSI(desc, cols)
 	}
 	// A room with extra descriptions gets sprintf("%s ", description)
