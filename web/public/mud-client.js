@@ -50,6 +50,195 @@ export function moveColor(p) {
   return '#5a4a1a';
 }
 
+// ── Narrow-screen client-side display wrapping ──
+// The server always emits canonical C-faithful bytes. Only when a host opts in
+// (`wrapNarrow: true`) and the terminal is narrower than 76 columns, we break
+// individual lines that exceed `cols` at spaces (or at the edge for spaceless
+// tokens), never joining lines and never counting ANSI CSI escapes toward width.
+const NARROW_MAX_COLS = 76;
+
+function skipANSICSI(s, start) {
+  if (start + 1 >= s.length || s.charCodeAt(start) !== 0x1b || s.charCodeAt(start + 1) !== 0x5b) {
+    return start;
+  }
+  let i = start + 2;
+  while (i < s.length) {
+    const code = s.charCodeAt(i);
+    i += 1;
+    if (code >= 0x40 && code <= 0x7e) return i;
+  }
+  return start;
+}
+
+function visibleWidthANSI(s) {
+  let width = 0;
+  for (let i = 0; i < s.length;) {
+    if (s.charCodeAt(i) === 0x1b) {
+      const end = skipANSICSI(s, i);
+      if (end > i) {
+        i = end;
+        continue;
+      }
+    }
+    i += 1;
+    width += 1;
+  }
+  return width;
+}
+
+function splitLongTokenANSI(tok, cols) {
+  const pieces = [];
+  let cur = '';
+  let vis = 0;
+  for (let i = 0; i < tok.length;) {
+    if (tok.charCodeAt(i) === 0x1b) {
+      const end = skipANSICSI(tok, i);
+      if (end > i) {
+        cur += tok.slice(i, end);
+        i = end;
+        continue;
+      }
+    }
+    if (vis >= cols) {
+      pieces.push(cur);
+      cur = '';
+      vis = 0;
+    }
+    cur += tok[i];
+    i += 1;
+    vis += 1;
+  }
+  if (cur.length > 0) pieces.push(cur);
+  return pieces;
+}
+
+function wrapSingleLineANSI(line, cols) {
+  let indentLen = 0;
+  while (indentLen < line.length && line[indentLen] === ' ') indentLen += 1;
+  const indent = indentLen < cols - 4 ? line.slice(0, indentLen) : '';
+  const body = indent ? line.slice(indentLen) : line;
+
+  const tokens = [];
+  for (let i = 0; i < body.length;) {
+    if (body[i] === ' ' || body[i] === '\t') {
+      const start = i;
+      while (i < body.length && (body[i] === ' ' || body[i] === '\t')) i += 1;
+      tokens.push({ text: body.slice(start, i), isSpace: true, width: i - start });
+      continue;
+    }
+    const start = i;
+    let vis = 0;
+    while (i < body.length && body[i] !== ' ' && body[i] !== '\t') {
+      if (body.charCodeAt(i) === 0x1b) {
+        const end = skipANSICSI(body, i);
+        if (end > i) {
+          i = end;
+          continue;
+        }
+      }
+      i += 1;
+      vis += 1;
+    }
+    tokens.push({ text: body.slice(start, i), isSpace: false, width: vis });
+  }
+
+  const out = [];
+  let cur = indent;
+  let curWidth = indent.length;
+  let pendingSpace = null;
+
+  for (const tok of tokens) {
+    if (tok.isSpace) {
+      if (curWidth > 0 && (out.length > 0 || curWidth > indent.length)) {
+        pendingSpace = tok;
+      }
+      continue;
+    }
+    if (tok.width === 0) {
+      if (pendingSpace) {
+        cur += pendingSpace.text;
+        curWidth += pendingSpace.width;
+        pendingSpace = null;
+      }
+      cur += tok.text;
+      continue;
+    }
+    const lineHasContent = curWidth > 0 && (out.length > 0 || curWidth > indent.length);
+    const needed = tok.width + (pendingSpace ? pendingSpace.width : 0);
+    if (lineHasContent && curWidth + needed > cols) {
+      out.push(cur);
+      cur = '';
+      curWidth = 0;
+      pendingSpace = null;
+    }
+    if (tok.width > cols && curWidth === 0) {
+      const pieces = splitLongTokenANSI(tok.text, cols);
+      for (let p = 0; p < pieces.length - 1; p += 1) {
+        out.push(pieces[p]);
+      }
+      cur = pieces[pieces.length - 1] || '';
+      curWidth = visibleWidthANSI(cur);
+      continue;
+    }
+    if (pendingSpace) {
+      cur += pendingSpace.text;
+      curWidth += pendingSpace.width;
+      pendingSpace = null;
+    }
+    cur += tok.text;
+    curWidth += tok.width;
+  }
+
+  if (cur.length > 0 || out.length === 0) out.push(cur);
+  return out;
+}
+
+const WIDE_GREETING_RE =
+  /[ ]{9}\(_____\)[ ]{11}\(_\)[ ]{4}\(_____\)\r?\n[\s\S]*?H\. Staerfeldt, M\. Seifert, and S\. Hammer/;
+
+const COMPACT_GREETING_BLOCK =
+  ' .***.                            .***.\r\n' +
+  ' ~~~~~      D A R K  P A W N S    ~~~~~\r\n\r\n' +
+  '  Based on CircleMUD 3.0 created by J.\r\n' +
+  ' Elson and DikuMUD Gamma 0.0 created by\r\n' +
+  ' K. Nyboe, T. Madsen, H. Staerfeldt, M.\r\n' +
+  '         Seifert, and S. Hammer';
+
+/**
+ * Swap the 75-column ASCII art login banner for a 40-column version on narrow
+ * screens while preserving the server's pwipe/operator line and name prompt.
+ */
+export function compactNarrowGreeting(text, cols) {
+  if (!text || !cols || cols < 1 || cols >= NARROW_MAX_COLS) return text;
+  if (!WIDE_GREETING_RE.test(text)) return text;
+  return text.replace(WIDE_GREETING_RE, COMPACT_GREETING_BLOCK);
+}
+
+/**
+ * Wrap only lines wider than `cols` at spaces (or at the edge for spaceless
+ * tokens), never joining lines and never counting ANSI CSI codes toward width.
+ * Latin-1 characters are preserved byte-for-byte.
+ */
+export function wrapNarrowOutput(text, cols) {
+  if (!text || !cols || cols < 1 || cols >= NARROW_MAX_COLS) return text;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const parts = text.split(/(\r\n|\n)/);
+  let out = '';
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (i % 2 === 1) {
+      out += part;
+      continue;
+    }
+    if (visibleWidthANSI(part) <= cols) {
+      out += part;
+    } else {
+      out += wrapSingleLineANSI(part, cols).join(eol);
+    }
+  }
+  return out;
+}
+
 /**
  * Attach a Dark Pawns client to a terminal.
  *
@@ -57,8 +246,8 @@ export function moveColor(p) {
  * @param {object}   options.terminal      an opened xterm Terminal, owned by the host
  * @param {string}   [options.wsUrl]       defaults to /ws on the current origin
  * @param {Document} [options.doc]         document to query for optional panels
- * @param {boolean}  [options.reportSize]  opt-in: send viewport cols/rows for phone wrapping
- * @returns {{ connect: () => void, disconnect: () => void, sendLine: (line: string) => void, sendSize: (cols: number, rows: number) => void, isInGame: () => boolean }}
+ * @param {boolean}  [options.wrapNarrow]  opt-in: wrap over-wide lines in the browser below 76 cols
+ * @returns {{ connect: () => void, disconnect: () => void, sendLine: (line: string) => void, isInGame: () => boolean }}
  */
 export function createMudClient(options) {
   'use strict';
@@ -67,7 +256,7 @@ export function createMudClient(options) {
   const doc = options.doc || document;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = options.wsUrl || `${proto}//${location.host}/ws`;
-  const reportSize = Boolean(options.reportSize);
+  const wrapNarrow = Boolean(options.wrapNarrow);
 
   // Every one of these is optional. The splash has the connection chrome and
   // the status bar; the admin Terminal has neither; /play drives its own dock
@@ -79,9 +268,6 @@ export function createMudClient(options) {
   const chatEmpty = doc.getElementById('chat-empty');
   let inputBuffer = '';
   let ws;
-  let resizeTimer = null;
-  let lastSentCols = 0;
-  let lastSentRows = 0;
 
   function clearChat() {
     if (chatMessages) chatMessages.replaceChildren();
@@ -245,38 +431,32 @@ export function createMudClient(options) {
   // and the held text is written at the real width.
   const MIN_COLS = 20;
   let heldOutput = '';
+  function formatForTerminal(text) {
+    if (!wrapNarrow || typeof term.cols !== 'number' || term.cols < MIN_COLS || term.cols >= NARROW_MAX_COLS) {
+      return text;
+    }
+    let formatted = !inGame ? compactNarrowGreeting(text, term.cols) : text;
+    formatted = wrapNarrowOutput(formatted, term.cols);
+    return formatted;
+  }
+
   function writeOutput(text) {
     if (typeof term.cols === 'number' && term.cols < MIN_COLS) {
       heldOutput += text;
       return;
     }
     if (heldOutput) {
-      term.write(heldOutput);
+      term.write(formatForTerminal(heldOutput));
       heldOutput = '';
     }
-    term.write(text);
-  }
-
-  function sendSize(cols, rows) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    if (typeof cols !== 'number' || cols < MIN_COLS) return;
-    const r = typeof rows === 'number' && rows > 0 ? rows : 24;
-    if (cols === lastSentCols && r === lastSentRows) return;
-    lastSentCols = cols;
-    lastSentRows = r;
-    ws.send(JSON.stringify({ type: 'size', data: { cols, rows: r } }));
+    if (text) {
+      term.write(formatForTerminal(text));
+    }
   }
 
   if (typeof term.onResize === 'function') {
-    term.onResize(function (size) {
+    term.onResize(function () {
       if (heldOutput && term.cols >= MIN_COLS) writeOutput('');
-      if (reportSize && size && typeof size.cols === 'number' && size.cols >= MIN_COLS) {
-        if (resizeTimer) clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(function () {
-          resizeTimer = null;
-          sendSize(size.cols, size.rows);
-        }, 180);
-      }
     });
   }
 
@@ -306,16 +486,7 @@ export function createMudClient(options) {
     ws.onopen = function () {
       setStatus('connected');
       term.writeln('\x1b[32mConnected.\x1b[0m\r\n');
-      lastSentCols = 0;
-      lastSentRows = 0;
-      if (reportSize && typeof term.cols === 'number' && term.cols >= MIN_COLS) {
-        const rows = typeof term.rows === 'number' && term.rows > 0 ? term.rows : 24;
-        lastSentCols = term.cols;
-        lastSentRows = rows;
-        ws.send(JSON.stringify({ type: 'terminal', data: { cols: term.cols, rows } }));
-      } else {
-        ws.send(JSON.stringify({ type: 'terminal' }));
-      }
+      ws.send(JSON.stringify({ type: 'terminal' }));
       // The admin console already knows who is signed in, so it answers the
       // name prompt for them. The server still asks for the password.
       if (options.autoLogin) {
@@ -367,10 +538,6 @@ export function createMudClient(options) {
     };
 
     ws.onclose = function () {
-      if (resizeTimer) {
-        clearTimeout(resizeTimer);
-        resizeTimer = null;
-      }
       setStatus('disconnected');
       term.writeln('\x1b[31m\r\n--- Connection lost ---\x1b[0m');
       inGame = false;
@@ -379,8 +546,6 @@ export function createMudClient(options) {
       queuedInput = '';
       inputBuffer = '';
       heldOutput = '';
-      lastSentCols = 0;
-      lastSentRows = 0;
       clearChat();
       if (statusBar) statusBar.classList.add('hidden');
       const connectPanel = doc.getElementById('sidebar-connect-panel');
@@ -440,7 +605,6 @@ export function createMudClient(options) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const text = String(line ?? '').replace(/[\r\n]/g, '');
     if (!charInputSecret) {
-      // Clear any partially typed buffer cleanly before echoing the submitted line.
       if (inputBuffer.length > 0) {
         term.write('\b \b'.repeat(inputBuffer.length));
         inputBuffer = '';
@@ -459,8 +623,6 @@ export function createMudClient(options) {
     awaitingEntryReply = false;
     inputBuffer = '';
     queuedInput = '';
-    lastSentCols = 0;
-    lastSentRows = 0;
   }
 
   if (reconnectBtn) {
@@ -478,10 +640,6 @@ export function createMudClient(options) {
       connect();
     },
     disconnect: function () {
-      if (resizeTimer) {
-        clearTimeout(resizeTimer);
-        resizeTimer = null;
-      }
       if (ws) {
         ws.onclose = null;
         ws.close();
@@ -491,7 +649,6 @@ export function createMudClient(options) {
       clearChat();
     },
     sendLine: sendLine,
-    sendSize: sendSize,
     isInGame: function () {
       return inGame;
     },

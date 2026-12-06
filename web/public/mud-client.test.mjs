@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createMudClient } from './mud-client.js';
+import { createMudClient, wrapNarrowOutput, compactNarrowGreeting } from './mud-client.js';
 
 test('a greeting cannot release a pasted password before the secret prompt', async () => {
   const previous = {
@@ -141,7 +141,7 @@ test('the dock reveals supplied data and clears stale panels on disconnect', asy
   }
 });
 
-test('reportSize sends cols/rows on terminal handshake and omits them when disabled', () => {
+test('client always sends bare terminal handshake and never sends size messages', () => {
   const previous = { WebSocket: globalThis.WebSocket, location: globalThis.location };
   const sent = [];
   class FakeWebSocket {
@@ -153,25 +153,132 @@ test('reportSize sends cols/rows on terminal handshake and omits them when disab
   globalThis.WebSocket = FakeWebSocket;
   globalThis.location = { search: '', protocol: 'https:', host: 'darkpawns.org' };
   const doc = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+  let onResizeHandler = null;
 
   try {
     createMudClient({
-      terminal: { write() {}, writeln() {}, onData() {}, cols: 46, rows: 30 },
+      terminal: {
+        write() {},
+        writeln() {},
+        onData() {},
+        cols: 46,
+        rows: 30,
+        onResize(cb) { onResizeHandler = cb; },
+      },
       doc,
+      wrapNarrow: true,
     });
     FakeWebSocket.latest.onopen();
-    assert.deepEqual(sent.at(-1), { type: 'terminal' });
-
-    createMudClient({
-      terminal: { write() {}, writeln() {}, onData() {}, cols: 46, rows: 30 },
-      doc,
-      reportSize: true,
-    });
-    FakeWebSocket.latest.onopen();
-    assert.deepEqual(sent.at(-1), { type: 'terminal', data: { cols: 46, rows: 30 } });
+    if (onResizeHandler) onResizeHandler({ cols: 40, rows: 24 });
+    assert.deepEqual(sent, [{ type: 'terminal' }]);
   } finally {
     globalThis.WebSocket = previous.WebSocket;
     globalThis.location = previous.location;
+  }
+});
+
+test('wrapNarrowOutput preserves zone 183 ASCII map without joining lines', () => {
+  // Real 40-column Checker Board map from lib/world/wld/183.wld (#18300 extra desc "map").
+  const zone183Map =
+    '\r\n' +
+    '    F----F----F----F----F----F----F----F\r\n' +
+    '    |    |    |    |    |    |    |    |\r\n' +
+    '    |    |    |    |    |    |    |    |\r\n' +
+    '    F----F----F----F----F----F----F----F\r\n' +
+    '    |    |    |    |    |    |    |    |\r\n' +
+    '    |    |    |    |    |    |    |    |\r\n' +
+    '    F----F----F----F----F----F----F----F---F\r\n' +
+    '    |    |    |    |    |    |    |    |\r\n' +
+    '    |    |    |    |    |    |    |    |\r\n' +
+    '    F----F----F----F----F----F----F----F\r\n\r\n' +
+    'Map brought to you by Orodreth.\r\n';
+
+  // At 46 cols (phone width), every line fits and is returned byte-for-byte unchanged.
+  assert.equal(wrapNarrowOutput(zone183Map, 46), zone183Map);
+
+  // At 40 cols, all 40-column rows stay intact and lines are never joined; only the 44-col row wraps at the edge.
+  const at40 = wrapNarrowOutput(zone183Map, 40);
+  const lines40 = at40.split('\r\n');
+  assert.equal(lines40[1], '    F----F----F----F----F----F----F----F');
+  assert.equal(lines40[2], '    |    |    |    |    |    |    |    |');
+  assert.equal(lines40[4], '    F----F----F----F----F----F----F----F');
+  assert.ok(lines40.includes('Map brought to you by Orodreth.'));
+});
+
+test('wrapNarrowOutput wraps over-long prose at spaces and never joins lines', () => {
+  const prose =
+    '   This busy square lies in the heart of the city.  Travelers come from\r\n' +
+    'miles around to drink from the magical fountain here and explore the\r\n' +
+    'splendors of the surrounding streets.\r\n';
+  const wrapped = wrapNarrowOutput(prose, 46);
+  const lines = wrapped.trimEnd().split('\r\n');
+  assert.ok(lines.length >= 5, `expected each over-long line wrapped without joining, got ${lines.length}`);
+  assert.ok(lines[0].startsWith('   This busy'), `expected 3-space indent preserved: ${lines[0]}`);
+  for (const line of lines) {
+    assert.ok(line.length <= 46, `line exceeds 46 cols (${line.length}): ${line}`);
+  }
+  // Wide terminal (>= 76) or unset (0) is byte-for-byte unchanged.
+  assert.equal(wrapNarrowOutput(prose, 76), prose);
+  assert.equal(wrapNarrowOutput(prose, 80), prose);
+  assert.equal(wrapNarrowOutput(prose, 0), prose);
+});
+
+test('wrapNarrowOutput ignores ANSI colour codes when measuring width and keeps them intact', () => {
+  const colored =
+    '\x1b[0;36mA tall marble \x1b[0;1mfountain\x1b[0;36m spills sparkling water across the wide stone plaza.\x1b[0m\r\n';
+  const wrapped = wrapNarrowOutput(colored, 40);
+  assert.ok(wrapped.includes('\x1b[0;1mfountain\x1b[0;36m'), 'ANSI sequence should stay intact');
+  for (const line of wrapped.trimEnd().split('\r\n')) {
+    const plain = line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+    assert.ok(plain.length <= 40, `visible width exceeds 40 (${plain.length}): ${plain}`);
+  }
+});
+
+test('wrapNarrowOutput breaks a spaceless line at the edge and preserves Latin-1 characters', () => {
+  const noSpaces = '============================================================\r\n';
+  const wrapped = wrapNarrowOutput(noSpaces, 20);
+  assert.deepEqual(wrapped.trimEnd().split('\r\n'), [
+    '====================',
+    '====================',
+    '====================',
+  ]);
+
+  const latin1 = 'Caf\u00e9 na\u00efve \u00fcber stra\u00dfe \u00a350 for travellers in the old tavern square.\r\n';
+  const wrappedLatin1 = wrapNarrowOutput(latin1, 35);
+  assert.ok(wrappedLatin1.includes('Caf\u00e9'));
+  assert.ok(wrappedLatin1.includes('na\u00efve'));
+  assert.ok(wrappedLatin1.includes('\u00fcber'));
+  assert.ok(wrappedLatin1.includes('stra\u00dfe'));
+  assert.ok(wrappedLatin1.includes('\u00a350'));
+  for (const line of wrappedLatin1.trimEnd().split('\r\n')) {
+    assert.ok(line.length <= 35, `latin1 line exceeds 35 (${line.length}): ${line}`);
+  }
+});
+
+test('compactNarrowGreeting swaps 75-col banner on narrow screens and preserves prompt', () => {
+  const wide =
+    '\r\n\r\n' +
+    '         (_____)           (_)    (_____)\r\n' +
+    '   _     /  __ \\           | |    |  __ \\                            _\r\n' +
+    '  ;*;   /| |  | | __ _ _ __| | __ | |__) |_ _(_      _)_ __ (___)   ;*;\r\n' +
+    '   =    /| |  | |/ _` | \'__| |/ / |  ___/ _` \\ \\ /\\ / / \'_ \\/ __|    =\r\n' +
+    ' .***.  /| |__| | (_| | |  |   <  | |  | (_| |\\ V  V /| | | \\__ \\  .***.\r\n' +
+    ' ~~~~~  /|_____/ \\__,_|_|  |_|\\_\\ |||   \\__,_| \\_/\\_/ |_| |_|___/  ~~~~~\r\n' +
+    '                                  |||\r\n' +
+    '                                  |||\r\n' +
+    '                                  `.\'\r\n\r\n' +
+    '             Based on CircleMUD 3.0 created by J. Elson and\r\n' +
+    '            DikuMUD Gamma 0.0 created by K. Nyboe, T. Madsen,\r\n' +
+    '                H. Staerfeldt, M. Seifert, and S. Hammer\r\n\r\n' +
+    '   As of 10-17-2008 there has been a pwipe.  Enjoy your new adventures!\r\n\r\n\r\n' +
+    'By what name do you wish to be known? ';
+
+  assert.equal(compactNarrowGreeting(wide, 80), wide);
+  const narrow = wrapNarrowOutput(compactNarrowGreeting(wide, 46), 46);
+  assert.ok(narrow.includes('D A R K  P A W N S'));
+  assert.ok(narrow.includes('By what name do you wish to be known? '));
+  for (const line of narrow.split('\r\n')) {
+    assert.ok(line.length <= 46, `compact greeting line exceeds 46 (${line.length}): ${line}`);
   }
 });
 

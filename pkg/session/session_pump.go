@@ -319,10 +319,8 @@ func (s *Session) handleMessage(data []byte) error {
 func (s *Session) dispatchClientMessage(msg ClientMessage, alreadyFramed bool) error {
 	switch msg.Type {
 	case MsgTerminal:
-		s.startBrowserTerminal(msg.Data)
+		s.startBrowserTerminal()
 		return nil
-	case MsgSize:
-		return s.handleTerminalSize(msg.Data)
 	case MsgLine:
 		return s.handleTerminalLine(msg.Data)
 	case MsgLogin:

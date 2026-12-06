@@ -229,10 +229,6 @@ type World struct {
 	// before the character is freed (src/handler.c:1158-1159).
 	SwitchedMobReturn func(*MobInstance)
 
-	// PlayerTermCols returns the opt-in terminal column width reported by a
-	// browser client (0 when unreported, e.g. telnet or oracle runs).
-	PlayerTermCols func(*Player) int
-
 	// MovementLook is owned by the session layer because room rendering is a
 	// transport concern, but movement owns its ordering relative to arrivals,
 	// followers, and entry triggers.

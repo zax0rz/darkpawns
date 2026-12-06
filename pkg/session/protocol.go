@@ -10,7 +10,6 @@ const (
 	MsgPagerInput = "pager_input" // client → server: pager navigation while paging
 	MsgTerminal   = "terminal"    // client → server: drive this session as a terminal (browser client)
 	MsgLine       = "line"        // client → server: one input line, in terminal mode
-	MsgSize       = "size"        // client → server: report terminal cols/rows for opt-in narrow wrapping
 )
 
 // Server to Client message types
@@ -43,12 +42,6 @@ type ServerMessage struct {
 	Type string `json:"type"`
 	Seq  uint64 `json:"seq,omitempty"`
 	Data any    `json:"data"`
-}
-
-// SizeData carries a browser terminal's viewport dimensions in character cells.
-type SizeData struct {
-	Cols int `json:"cols"`
-	Rows int `json:"rows"`
 }
 
 // LoginData is sent to authenticate.

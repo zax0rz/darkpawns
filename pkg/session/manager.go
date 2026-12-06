@@ -465,22 +465,6 @@ func NewManager(world *game.World, database db.GameStore) *Manager {
 	// extract_char returns a switched rider to the original body when the
 	// borrowed NPC is freed (src/handler.c:1158-1159).
 	world.SwitchedMobReturn = m.returnSwitchedMob
-	world.PlayerTermCols = func(player *game.Player) int {
-		if player == nil {
-			return 0
-		}
-		s, ok := m.bodySessionByName(player.Name)
-		if !ok || s == nil {
-			return 0
-		}
-		m.mu.RLock()
-		matches := s.player == player
-		m.mu.RUnlock()
-		if !matches {
-			return 0
-		}
-		return s.TermCols()
-	}
 
 	// C's do_simple_move calls look_at_room before follower recursion. Keep the
 	// renderer in session while letting the game transaction own that ordering.
@@ -2613,9 +2597,6 @@ type Session struct {
 	// queued frames are rendered to telnet's bytes before they are sent.
 	// Written by readPump, read by writePump.
 	browserTerminal atomic.Bool
-	// termCols is the opt-in column width reported by a browser terminal
-	// (0 when unreported, leaving all output byte-for-byte unchanged).
-	termCols atomic.Int32
 	// Both WebSocket pumps can discover a disconnect. Only one may decide
 	// whether to retain the playing character or unregister the session.
 	transportCleanupOnce sync.Once

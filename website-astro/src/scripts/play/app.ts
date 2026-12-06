@@ -418,10 +418,10 @@ export function initPlayApp() {
     }
   });
 
-  // Connect the shared MUD client with opt-in size reporting.
+  // Connect the shared MUD client with client-side narrow-screen display wrapping.
   client = createMudClient({
     terminal: term,
-    reportSize: true,
+    wrapNarrow: true,
     onStatus: updateConnectionUI,
     onPlayerState: updateVitalsUI,
     onOut: (out: MudOutFrame) => {

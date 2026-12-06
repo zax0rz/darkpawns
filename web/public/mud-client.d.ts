@@ -48,9 +48,10 @@ export interface MudClientOptions {
    *  knows who is signed in; the server still asks for the password. Nothing
    *  else should set this. */
   autoLogin?: string;
-  /** Opt-in: report terminal cols/rows on connect and resize for narrow-screen
-   *  prose wrapping on the server. Leave false for oracle/headless drivers. */
-  reportSize?: boolean;
+  /** Opt-in: wrap over-wide lines in the browser when terminal width is below
+   *  76 columns. Never alters what is sent to the server; leave false for
+   *  oracle/headless drivers. */
+  wrapNarrow?: boolean;
   /** Connection state, for hosts that render their own indicator. */
   onStatus?(state: MudConnectionState): void;
   /** Player vitals and identity, for hosts that render their own status bar.
@@ -71,13 +72,14 @@ export interface MudClient {
   disconnect(): void;
   /** Send one command line through the client's echo/secret-aware pipeline. */
   sendLine(line: string): void;
-  /** Report an updated viewport size to the server. */
-  sendSize(cols: number, rows: number): void;
   /** True when the session is at an in-game command prompt. */
   isInGame(): boolean;
 }
 
 export function createMudClient(options: MudClientOptions): MudClient;
+
+export function wrapNarrowOutput(text: string, cols: number): string;
+export function compactNarrowGreeting(text: string, cols: number): string;
 
 export function pct(cur: number, max: number): number;
 export function hpColor(p: number): string;
