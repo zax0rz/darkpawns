@@ -1,9 +1,9 @@
 # Completion report: Dark Pawns v1.0.0
 
-**Status: draft.** Assembled 2026-11-30 at `origin/main` `1c6b992fd`;
-refreshed 2026-12-03 at `a4ad2d8e4` after the first v1.0 gate window. Every
-value marked `TODO(release-day)` is measured on the tagged commit, and the
-report is final only when none remain. This is the Phase 4 deliverable of
+**Status: final for v1.0.0.** Assembled 2026-11-30 at `origin/main`
+`1c6b992fd`; refreshed 2026-12-03 at `a4ad2d8e4` after the first v1.0 gate
+window; completed 2026-12-06 with the measurements taken on the tagged
+commit. This is the Phase 4 deliverable of
 [`docs/plans/ROADMAP-2026-11-10-port-completion.md`](../plans/ROADMAP-2026-11-10-port-completion.md).
 
 ## 1. What this report claims
@@ -39,11 +39,11 @@ stopping rule was set the same day (roadmap §6) and has not changed since.
 | Item | Value |
 |---|---|
 | Tag | `v1.0.0` |
-| Commit | `TODO(release-day)` |
-| Reference oracle | `~/darkpawns-c-oracle/bin/circle`, built `-g -O0 -fcommon -ffile-prefix-map=$PWD=.` from `dp-oracle-seam`; SHA-256 `TODO(release-day)`. A candidate with two test-only seam patches (`tools/oracle-seam/dp-pulse-state.patch`, `dp-fixed-age.patch`) is due for promotion before the pin; old and new SHA-256 and the promotion census `TODO(release-day)` |
-| Release census run | `TODO(release-day: ~/Archives/darkpawns/oracle-runs/<date>/<run>)` |
-| 24-hour play window | `TODO(release-day: ~/Archives/darkpawns/play-windows/<dir>)` |
-| Evidence freeze | `TODO(release-day: archive location and DOI, roadmap §7 step 1)` |
+| Commit | `96c58d1bb` (the #3261 merge). The play window ran on `b478be6ca`. The two commits have the same game code: nothing under `pkg/`, `cmd/`, `lib/`, `src/` or `go.mod` differs. The tag adds a macOS test-fixture fix (#3261), which the release job's macOS tests needed, and three dependency lockfile bumps (#3256, #3257, #3259) |
+| Reference oracle | `~/darkpawns-c-oracle/bin/circle`, built `-g -O0 -fcommon -ffile-prefix-map=$PWD=.` from `dp-oracle-seam`; SHA-256 `0baea541d3c9728733313c28988ba2659d111216982d0960dfc592792cfd3af6`. Promoted 2026-12-03 (#3252) from `bd6c548c6fbc41d35eede384e4ce2c5a858ff2ce0f568a379d7fb366a9051b07` to add two test-only seam patches (`tools/oracle-seam/dp-pulse-state.patch`, `dp-fixed-age.patch`). The candidate's full combined census on `8a46bf4d3` was CLEAN with draw parity 0 across 28 seeds (`2026-12-03/v1-candidate-oracle-3251`, which keeps the old binary) |
+| Release census run | `~/Archives/darkpawns/oracle-runs/2026-12-06/release-v1.0.0` (`--combined --release --draw-parity` on `96c58d1bb`); reach recount in `release-v1.0.0-coverage/` beside it |
+| 24-hour play window | `~/Archives/darkpawns/play-windows/claude-v1-gate-2026-12-05.b478be6/` (`final-report.txt`) |
+| Evidence freeze | The two directories above are retained as they are. A public archive with a DOI is not made yet; it comes with the paper (roadmap §7) |
 
 ## 3. The stopping rule, condition by condition
 
@@ -51,22 +51,22 @@ Each condition is quoted from roadmap §6.
 
 | # | Condition | Target | Result | Evidence |
 |---|---|---|---|---|
-| 1 | Bytes: FAIL rows on the tagged commit | 0 | `TODO(release-day)` | release census `summary.txt` |
-| 2 | Behavior: draw-divergent runs on the tagged commit | 0, with the draw log present | `TODO(release-day)` | release census, with `draw-results.tsv` present (an empty file means no divergent rows; `scripts/combined_census.py` writes it only under `--draw-parity`) |
-| 3 | L1: player-facing sites that are reachable and unwitnessed | 0 | **0** as of 2026-11-22; recount `TODO(release-day)` | strict recount, PF-166, [`l1-strict-recount-2026-11-22.md`](l1-strict-recount-2026-11-22.md) |
-| 4 | L2: open known divergences without an approval | 0 | `TODO(release-day)`: every gate-window divergence so far is fixed, approved (DP-1624) or a harness fault (§7) | roadmap "Where we are"; Linear; §7 |
+| 1 | Bytes: FAIL rows on the tagged commit | 0 | **met**: 0 FAIL. Full: 2,591 of 2,596 pass, 4 expected, 1 expected-unstable. Claims: 6,985 of 6,987 pass, 1 expected, 1 expected-unstable. Verdict CLEAN on the first attempt, with no recheck | release census `summary.txt`, `full-summary.txt`, `claims-summary.txt` |
+| 2 | Behavior: draw-divergent runs on the tagged commit | 0, with the draw log present | **met**: 0 of 2,596 full and 0 of 6,987 claims pairs over 28 seeds; `draw-results.tsv` present and empty | release census, with `draw-results.tsv` present (an empty file means no divergent rows; `scripts/combined_census.py` writes it only under `--draw-parity`) |
+| 3 | L1: player-facing sites that are reachable and unwitnessed | 0 | **met**: 0. The release census leaves 569 segments uncovered, and all 569 are among the 574 the 11-22 strict recount classified with 0 cited-but-unwitnessed and 0 open | strict recount, PF-166, [`l1-strict-recount-2026-11-22.md`](l1-strict-recount-2026-11-22.md) |
+| 4 | L2: open known divergences without an approval | 0 | **met**: 0. Every gate-window divergence is fixed, approved (DP-1624) or a harness fault (§7) | roadmap "Where we are"; Linear; §7 |
 | 5 | L3: blocked units without a ruling | 0 | **0 unruled**: 1 blocked case, covered by the 11-18 DP-1496 ruling | `scripts/gen_fidelity_depth.py` at `a4ad2d8e4` |
 | 6 | Fresh mutation sample, every printing package | lower end of the 95% interval at or above 80%, and every catchable miss repaired | **met**: 88 of 93 (94.6%), corrected lower bound 85.5%; all 5 misses settled | PF-186, [`mutation-loop/round-4/RESULT.md`](mutation-loop/round-4/RESULT.md), #3085, #3086 |
-| 7 | Random play: no new divergence in the last N hours | N = 24 | `TODO(release-day)` | play-window report |
+| 7 | Random play: no new divergence in the last N hours | N = 24 | **met**: 24h21m44s with 0 divergences on `b478be6ca`, 109 sessions, 53,861 commands compared (§7) | play-window report |
 | 8 | Test audit of `pkg/game`, `pkg/session` and `pkg/command`, with the rest listed as not audited | complete | **met**: 1,991 of 1,991; 1,537 of 1,537; 173 of 173 | PF-168, PF-165; roadmap §9 |
 
 ## 4. The four numbers, with their limits
 
 | # | Number | Value | Interval or limit | Measured on |
 |---|---|---|---|---|
-| 1 | **Bytes:** FAIL rows in a full combined census | `TODO(release-day)`. Latest nightly: 0 FAIL across 2,592 scenarios and 6,983 claims pairs. Its one red row was a 26-minute replay scenario timing out at 240 s, since removed (#3248) | Covers only what the corpus reaches (number 3) | `2026-12-03/nightly-20261203` at `fe95983fb` |
-| 2 | **Behavior:** runs where the engines drew different random numbers | `TODO(release-day)`. Latest nightly: 0 of 2,592 full and 6,983 claims pairs over 27 seeds | **Draw reach** is 288 of C's 361 random-draw sites (79.8%). The 73 unreached sites are listed but not classified (PF-189, [`draw-reach-2026-11-26.md`](draw-reach-2026-11-26.md)) | same nightly |
-| 3 | **Reach:** C output that C itself printed during a census | 88.4% of segments (4,332 of 4,902); 66.5% of sites (3,626 of 5,454); recount `TODO(release-day)` | Every uncovered segment is classified (§5.2) | PF-188, `2026-11-26/nightly-20261126` at `0b54a2143` |
+| 1 | **Bytes:** FAIL rows in a full combined census | **0** across 2,596 scenarios and 6,987 claims pairs (7,216 runs after removing duplicates) | Covers only what the corpus reaches (number 3) | `2026-12-06/release-v1.0.0` at `96c58d1bb` |
+| 2 | **Behavior:** runs where the engines drew different random numbers | **0** of 2,596 full and 6,987 claims pairs over 28 seeds | **Draw reach** is 288 of C's 361 random-draw sites (79.8%). The 73 unreached sites are listed but not classified (PF-189, [`draw-reach-2026-11-26.md`](draw-reach-2026-11-26.md)) | same release census |
+| 3 | **Reach:** C output that C itself printed during a census | 88.4% of segments (4,333 of 4,902); 66.5% of sites (3,627 of 5,454) | Every uncovered segment is classified (§5.2) | `make census-coverage` on the release census dump; `coverage.tsv` SHA-256 `c09d6fb35df9cb61d7320bc1030d8499e231037630c92d99dd82d8638d757671` |
 | 4 | **Sensitivity:** pre-registered random output mutations the census catches | 94.6% (88 of 93) | Four-look corrected one-sided lower bound 85.5%; uncorrected two-sided Wilson 88.0–97.7% | PF-186 |
 
 How the numbers moved:
@@ -77,7 +77,7 @@ How the numbers moved:
 
   Look 4 re-measured a repaired pool, so it is not pooled with looks 1 to 3.
 - **Reach:** 54.3% of sites and 73.5% of segments on 11-10, to 66.5% and
-  88.4% on 11-26.
+  88.4% on 11-26, unchanged at release (one more segment).
 
 ## 5. What is excluded, unreachable or approved
 
@@ -110,7 +110,8 @@ The strict recount (PF-166) classified all 574 uncovered segments of the
 | **Cited but not witnessed** | **0** |
 | **Open** | **0** |
 
-The 570 still uncovered on 11-26 are a subset of these (PF-188). The
+The 570 still uncovered on 11-26 are a subset of these (PF-188), and so
+are the 569 the release census leaves uncovered. The
 row-level list is
 [`l1-strict-recount-2026-11-22.md`](l1-strict-recount-2026-11-22.md) and its
 TSVs.
@@ -241,8 +242,43 @@ draw divergence in the release census always blocks.
   One divergence class was felt before it was found. A returning player
   with three level-8 characters said the game felt "off" without being able
   to say why; the stacking corpses in s83 were one candidate (PF-201).
-- The v1.0.0 window runs on the tagged commit (condition 7):
-  `TODO(release-day)`.
+- **Lockstep play, the second gate window.** Pinned at `0f4c4b25d`,
+  started 2026-12-04 00:24Z
+  (`~/Archives/darkpawns/play-windows/claude-v1-gate-2026-12-03.0f4c4b2/`).
+  It ran clean for 12 hours 57 minutes, then s00064 (seed 65) diverged. A
+  dead character's typed menu choices were answered at once in Go; C answers
+  them only when the character's wait runs out (`src/comm.c:597`), 2 to 5
+  pulses later. The harness fix in #3244 had covered only the replay side
+  of this class. **Fixed** in #3253; confirmed by
+  `2026-12-04/v1w-div-s00064-seed65` and `v1w-s00064b-delay-probe`.
+- **Lockstep play, the third gate window.** Pinned at `8078acdbd`, started
+  2026-12-04 15:16Z
+  (`~/Archives/darkpawns/play-windows/claude-v1-gate-2026-12-04.8078acd/`).
+  It passed s00064 and ran clean for 22 hours 46 minutes, then s00099
+  (seed 100) diverged at its last step. A character who died of wounds sat
+  at the menu until C's idle check timed it out (`src/comm.c:2170-2186`).
+  Both engines disconnected it, but Go's `Timed out... goodbye.` never
+  arrived: the socket's write deadline was armed when the line was staged
+  and expired during the long pulse burst before the line was sent. This
+  was a Go byte loss, not a harness fault, and the same class covered every
+  close that follows staged heartbeat output. **Fixed** in #3260; the replay
+  is `2026-12-05/v1w3-div-s00099-seed100`.
+- **Lockstep play, the fourth gate window (condition 7).** Pinned at
+  `b478be6ca`, started 2026-12-05 18:05Z
+  (`~/Archives/darkpawns/play-windows/claude-v1-gate-2026-12-05.b478be6/`).
+  - **24 hours 21 minutes 44 seconds** in one clean streak, with **0
+    divergences**.
+  - 109 sessions: 102 clean and 7 errors. 53,861 commands and 2,415,162
+    pulses compared, 47 levels gained, 3 deaths, all 36 race and class
+    pairs.
+  - Three errors are C closing the connection after a death or a timeout,
+    so the next command had no socket to reach: s00004 (seed 5, after
+    `Losing player`), s00064 (seed 65) and s00099 (seed 100). s00099 matched
+    on all 477 steps with draw parity, including the menu timeout that broke
+    the third window. The other four errors are the sessions still running
+    when the window was stopped (signal 15).
+  - The tag is `96c58d1bb`, not the window's pin. The game code is the same
+    (§2).
 - **Event timing (2026-11-30).**
   - Extracting a character now cancels its pending ambush, as C's
     `extract_char_final` does (#3205).
