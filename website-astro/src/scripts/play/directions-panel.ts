@@ -288,12 +288,14 @@ export class DirectionsPanel {
       return;
     }
 
-    if (!this.ctx.roomVnum || this.targetZoneId === null) {
+    if (!this.ctx.roomVnum) {
+      return;
+    }
+
+    if (this.targetZoneId === null) {
       const p = document.createElement('p');
       p.className = 'dir-empty';
-      p.textContent = this.ctx.roomVnum
-        ? 'Pick a destination zone to see steps, movement cost, and warnings.'
-        : 'Once you enter the world, routes start from your current room.';
+      p.textContent = 'Pick a destination zone to see steps, movement cost, and warnings.';
       this.outputEl.append(p);
       return;
     }

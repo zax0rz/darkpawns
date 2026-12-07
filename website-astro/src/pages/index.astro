@@ -49,13 +49,13 @@ const facts = [
   { label: 'rooms', figure: count(rooms), detail: 'Every room and connection on the map' },
   { label: 'mobs', figure: count(mobs), detail: 'City guards, guildmasters, and dungeon bosses' },
   { label: 'objects', figure: count(objects), detail: 'Quit in your temple to save your gear without paying rent' },
-  { label: 'help topics', figure: count(helpCount), detail: 'In-game help a player can read, from the server' },
+  { label: 'help topics', figure: count(helpCount), detail: 'In-game help files for commands, spells, and skills' },
 ];
 
 const fieldGuides = [
   { href: '/world/', title: 'The world', meta: `${handbooks.length} handbooks`, text: 'Six starting classes, six remort classes, seven races, vampirism, and the rules of life and death.' },
   { href: '/map/', title: 'Map', meta: `${count(rooms)} rooms`, text: 'Every room and every connection, drawn from the world files.' },
-  { href: '/database/', title: 'Database', meta: `${count(mobs + objects)} records`, text: 'Every mob and object loaded by the current server, indexed by its in-game ID.' },
+  { href: '/database/', title: 'Database', meta: `${count(mobs + objects)} records`, text: 'Every mob and item in the world, searchable by name, zone, or level.' },
   { href: '/docs/reference/commands/', title: 'Help files', meta: `${count(helpCount)} topics`, text: 'The commands, spells, and reference files used in the game, preserved word for word.' },
 ];
 ---
@@ -111,7 +111,7 @@ const fieldGuides = [
           <header class="dispatch-head">
             <div>
               <h2 id="dispatch-heading">Latest from the restoration</h2>
-              <p class="dispatch-sub">Field notes from the Go port, the C oracle, and the Wayback Machine.</p>
+              <p class="dispatch-sub">Field notes from the Go port, the original C source, and the Wayback Machine.</p>
             </div>
             <a href="/blog/">All posts <span aria-hidden="true">→</span></a>
           </header>
@@ -190,7 +190,7 @@ const fieldGuides = [
       <div class="container">
         <header class="voices-head">
           <h2 id="voices-heading">The world in its own words.</h2>
-          <p class="voices-sub">Excerpts from the original website and the world files the server loads today, with every original spelling left intact.</p>
+          <p class="voices-sub">Excerpts from the original website and in-game help files, original spelling intact.</p>
         </header>
 
         <div class="voices-grid">
@@ -240,7 +240,7 @@ const fieldGuides = [
       <div class="container world-grid">
         <div class="world-intro">
           <h2 id="guides-heading">Field guides to the original world</h2>
-          <p>The map, database, and help index are generated at build time from the same files the server loads. They are useful before you enter and after you get lost.</p>
+          <p>Drawn straight from the game&rsquo;s world files. Useful before you enter, and after you get lost.</p>
         </div>
         <ol class="guide-list">
           {fieldGuides.map((guide) => (
