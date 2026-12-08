@@ -56,7 +56,7 @@ const quick = [
     </form>
 
     <section id="route-result" class="route-result" aria-live="polite">
-      <p class="map-intro">Pick a destination. The way there is worked out from the game's own world files: every door, every stretch of deep water, and what waits on the road.</p>
+      <p class="map-intro">Pick a destination to see every door, stretch of deep water, and hazard on the road.</p>
       <ul class="quick-list" aria-label="Common destinations">
         {quick.map((d) => (
           <li><button type="button" class="btn-secondary" data-destination={d.to}>{d.name}</button></li>
