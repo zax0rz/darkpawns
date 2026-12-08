@@ -108,7 +108,7 @@ brews:
       libexec.install Dir["*"]
       bin.install_symlink "#{libexec}/darkpawns"
     test: |
-      system "#{bin}/darkpawns", "version"
+      system "#{bin}/darkpawns", "--version"
 scoops:
   - name: darkpawns
     repository:
