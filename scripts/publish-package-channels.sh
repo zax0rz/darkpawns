@@ -4,8 +4,8 @@
 # 404s. GoReleaser generates every file into dist/ (skip_upload: true); this
 # script is the only thing that pushes them:
 #
-#   Homebrew  darkpawns/homebrew-tap      Formula/darkpawns.rb     (default branch)
-#   Scoop     darkpawns/scoop-bucket      darkpawns.json           (default branch)
+#   Homebrew  darkpawns/homebrew-packages      Formula/darkpawns.rb     (default branch)
+#   Scoop     darkpawns/scoop-packages      darkpawns.json           (default branch)
 #   winget    darkpawns/winget-pkgs       manifests/**             (branch = the tag)
 #             and then the pull request to microsoft/winget-pkgs.
 #
@@ -29,22 +29,28 @@ put_file() {
   local content
   content=$(base64 -w0 "$file")
   local payload
+  # Match the release role in .goreleaser.yaml for the two feeds we own.
   payload=$(jq -n --arg message "$message" --arg content "$content" \
-    --arg branch "$branch" --arg sha "$sha" \
+    --arg branch "$branch" --arg sha "$sha" --arg target "$owner/$repo" \
+    --arg name "darkpawns-release" --arg email "release@darkpawns.org" \
     '{message: $message, content: $content}
      | if $branch != "" then . + {branch: $branch} else . end
-     | if $sha != "" then . + {sha: $sha} else . end')
+     | if $sha != "" then . + {sha: $sha} else . end
+     | if $target == "darkpawns/homebrew-packages" or $target == "darkpawns/scoop-packages"
+       then {name: $name, email: $email} as $identity
+         | . + {author: $identity, committer: $identity}
+       else . end')
   gh api -X PUT "repos/$owner/$repo/contents/$path" --input - <<<"$payload" >/dev/null
   echo "channels: pushed $owner/$repo/$path${branch:+ @ $branch}"
 }
 
 # --- Homebrew -------------------------------------------------------------
-put_file darkpawns homebrew-tap "Formula/darkpawns.rb" "" \
+put_file darkpawns homebrew-packages "Formula/darkpawns.rb" "" \
   "dist/homebrew/Formula/darkpawns.rb" \
   "darkpawns $version"
 
 # --- Scoop ----------------------------------------------------------------
-put_file darkpawns scoop-bucket "darkpawns.json" "" \
+put_file darkpawns scoop-packages "darkpawns.json" "" \
   "dist/scoop/darkpawns.json" \
   "darkpawns $version"
 

@@ -63,7 +63,7 @@ flowchart LR
 
 Before a release ships, `cmd/dp-oracle-diff` drives both engines through more than six thousand scenario and seed runs, verifying every output byte and every RNG draw.
 
-## Host your own world in 60 seconds
+## Host your own world
 
 One command verifies the release signature and SHA-256 checksum, installs under your user account (no `sudo`, compiler, or runtime needed), and starts the interactive setup wizard.
 
@@ -79,21 +79,7 @@ curl -fsSL https://darkpawns.org/install.sh | bash
 irm https://darkpawns.org/install.ps1 | iex
 ```
 
-**Package managers and containers:**
-
-```sh
-# Homebrew (macOS and Linux)
-brew install darkpawns/tap/darkpawns && darkpawns setup
-
-# Scoop (Windows)
-scoop bucket add darkpawns https://github.com/darkpawns/scoop-bucket && scoop install darkpawns && darkpawns setup
-
-# Docker (Linux, or Docker Desktop 4.34+ with host networking enabled; see Install guide)
-docker run -d --name darkpawns \
-  --network host \
-  -v darkpawns-data:/data \
-  ghcr.io/darkpawns/darkpawns:v0.1.9
-```
+**Other install methods:** The [Install guide](https://darkpawns.org/docs/host/install/#choose-another-install-method) has Homebrew for macOS and Linux, Scoop for Windows, Docker Compose, and signed archives. WinGet is still awaiting package review.
 
 ![Terminal recording of darkpawns setup creating a local world and starting the server.](docs/images/generated/install-and-setup.gif)
 
