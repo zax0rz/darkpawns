@@ -1,26 +1,14 @@
 ---
 title: "Install Dark Pawns"
-description: "Install the signed portable release with the bootstrap command, then create your first server instance and open the setup wizard."
+description: "Run the signed Dark Pawns installer on Linux, macOS, or Windows, or install with Homebrew, Scoop, Docker Compose, or a signed archive."
 type: guide
 audience: operators
-verified: v0.1.8
+verified: v1.0.0
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Install Dark Pawns, then run `darkpawns setup` to create an instance and open the setup wizard. On Linux or macOS, start with the command from the [Dark Pawns home page](/):
-
-```sh
-curl -fsSL https://darkpawns.org/install.sh | bash
-```
-
-**On Windows (PowerShell 5.1 or newer):**
-
-```powershell
-irm https://darkpawns.org/install.ps1 | iex
-```
-
-The bootstrap stub pins the publisher key, downloads `install.ps1` and `install.ps1.sig` from the latest release, and verifies the publisher signature before running anything. For manual verification steps, see the [portable release guide](https://github.com/zax0rz/darkpawns/blob/main/docs/portable-release.md#bootstrap-installation).
+Use the signed Dark Pawns installer to start your first world on Linux, macOS, or Windows. If you already use a package manager or Docker, see the other install methods below.
 
 ![Portable bundle setup starts an isolated local world.](/media/docs/install-and-setup.gif)
 
@@ -28,11 +16,27 @@ The bootstrap stub pins the publisher key, downloads `install.ps1` and `install.
 
 - A Linux, macOS, or Windows machine for the server.
 - Network access to download a release.
-- A folder for the instance data.
+- A folder for the world data.
+
+## Run the signed installer
+
+**Linux and macOS:** Run this in a terminal.
+
+```sh
+curl -fsSL https://darkpawns.org/install.sh | bash
+```
+
+**Windows:** Run this in PowerShell 5.1 or newer.
+
+```powershell
+irm https://darkpawns.org/install.ps1 | iex
+```
+
+The bootstrap checks the publisher signature before running the installer. To inspect and verify the download yourself, follow the [manual bootstrap verification steps](https://github.com/zax0rz/darkpawns/blob/main/docs/portable-release.md#bootstrap-installation).
 
 ## Finish setup
 
-The installer verifies the publisher signature, installs the launcher under your user account, and opens `darkpawns setup`. The wizard asks where the instance belongs and which local ports to use. Review its settings before it creates the instance.
+The installer puts the Dark Pawns launcher under your user account and opens the setup wizard. Review the world folder and local ports before creating the world. If the wizard doesn't open, run `darkpawns setup` in a new terminal.
 
 ## Choose another install method
 
@@ -42,11 +46,11 @@ The installer verifies the publisher signature, installs the launcher under your
     On macOS or Linux, install the launcher from the Dark Pawns tap:
 
     ```sh
-    brew install darkpawns/tap/darkpawns
+    brew install darkpawns/packages/darkpawns
     darkpawns setup
     ```
 
-    Update it with `brew upgrade`.
+    Update the launcher with `brew upgrade darkpawns/packages/darkpawns`.
 
   </TabItem>
   <TabItem label="Scoop">
@@ -54,7 +58,7 @@ The installer verifies the publisher signature, installs the launcher under your
     On Windows, add the Dark Pawns bucket and install the launcher:
 
     ```powershell
-    scoop bucket add darkpawns https://github.com/darkpawns/scoop-bucket
+    scoop bucket add darkpawns https://github.com/darkpawns/scoop-packages
     scoop install darkpawns
     darkpawns setup
     ```
@@ -62,30 +66,48 @@ The installer verifies the publisher signature, installs the launcher under your
   </TabItem>
   <TabItem label="Docker">
 
-    Docker runs the launcher and keeps the instance in a named volume. This command uses host networking, which the current web listener needs. It works with Docker Engine on Linux. With Docker Desktop 4.34 or newer, first enable host networking under **Settings → Resources → Network**; Windows containers aren't supported by Docker's host network mode. See [Docker's host-networking documentation](https://docs.docker.com/engine/network/drivers/host/) for platform support and limitations.
+    Host networking lets the web client reach the server's loopback listener. It works with Docker Engine on Linux. With Docker Desktop 4.34 or newer, first enable host networking under **Settings → Resources → Network**. Use Linux containers. See [Docker's host-networking documentation](https://docs.docker.com/engine/network/drivers/host/) for limitations.
 
-    ```sh
-    docker run -d --name darkpawns \
-      --network host \
-      -v darkpawns-data:/data \
-      ghcr.io/darkpawns/darkpawns:v0.1.8
+    To run a world with Docker Compose, save this as `compose.yaml`:
+
+    ```yaml
+    services:
+      darkpawns:
+        image: ghcr.io/darkpawns/darkpawns:v1.0.0
+        network_mode: host
+        restart: unless-stopped
+        volumes:
+          - darkpawns-data:/data
+
+    volumes:
+      darkpawns-data:
     ```
 
-    Pin a version tag for a world players depend on. The `latest` tag follows the newest release.
+    From that directory, start the world:
+
+    ```sh
+    docker compose up -d
+    docker compose logs -f darkpawns
+    ```
+
+    The world needs two free ports on the Docker host: web on `127.0.0.1:4350` and telnet on `127.0.0.1:7777`. Open [the local web client](http://127.0.0.1:4350/) on that host and [create your first character](/docs/host/first-login/). To reach the web client on a headless Linux host, forward port 4350 over SSH rather than exposing the unclaimed world to your network.
+
+    `docker compose down` stops the world and keeps the named volume. Do not add `-v` unless you mean to delete the world, including its players and settings. Back up that volume and pin a version tag for a world people play on.
 
   </TabItem>
-  <TabItem label="Manual archive">
+  <TabItem label="Signed archive">
 
     Download the archive for your operating system and CPU from the [Dark Pawns releases](https://github.com/zax0rz/darkpawns/releases). Follow the archive verification and setup steps in the [portable release guide](https://github.com/zax0rz/darkpawns/blob/main/docs/portable-release.md).
 
   </TabItem>
 </Tabs>
 
-Winget is awaiting Microsoft's package review, so it isn't available as an install path yet. The latest release notes list its current status.
+WinGet isn't available for Dark Pawns yet. Microsoft's package review is still pending.
 
 ## Did it work?
 
-Open a new terminal and run `darkpawns status`. The launcher should report the instance state and release. Then open the local web client address printed by setup.
+- **Docker Compose:** Run `docker compose ps`, then open the [local web client](http://127.0.0.1:4350/).
+- **Other install methods:** Open a new terminal and run `darkpawns status`. The launcher should report the world state and release. Open the web client address printed by setup.
 
 ## If it didn't work
 

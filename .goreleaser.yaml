@@ -87,7 +87,7 @@ brews:
   - name: darkpawns
     repository:
       owner: darkpawns
-      name: homebrew-tap
+      name: homebrew-packages
       token: "{{ .Env.PACKAGES_GITHUB_TOKEN }}"
     directory: Formula
     commit_author:
@@ -108,12 +108,12 @@ brews:
       libexec.install Dir["*"]
       bin.install_symlink "#{libexec}/darkpawns"
     test: |
-      system "#{bin}/darkpawns", "version"
+      system "#{bin}/darkpawns", "--version"
 scoops:
   - name: darkpawns
     repository:
       owner: darkpawns
-      name: scoop-bucket
+      name: scoop-packages
       token: "{{ .Env.PACKAGES_GITHUB_TOKEN }}"
     commit_author:
       name: darkpawns-release

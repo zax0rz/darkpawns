@@ -83,8 +83,8 @@ publication runs. This workflow does not create tags or migrate/deploy productio
 The same protected publication job feeds four package channels, using
 GoReleaser's built-in publishers against the signed archives:
 
-- **Homebrew tap** `darkpawns/homebrew-tap` (formula, macOS and Linux),
-- **Scoop bucket** `darkpawns/scoop-bucket` (Windows manifest),
+- **Homebrew tap** `darkpawns/homebrew-packages` (formula, macOS and Linux),
+- **Scoop bucket** `darkpawns/scoop-packages` (Windows manifest),
 - **winget**: manifests committed to a versioned branch of
   `darkpawns/winget-pkgs` (a fork of `microsoft/winget-pkgs`); the job then
   opens the pull request (`scripts/winget-pull-request.sh`). The first
