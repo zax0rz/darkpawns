@@ -42,3 +42,11 @@ Total: 1,914,066,134 tokens. The per-model totals add up to the same figure: GLM
 - The record is account-wide, not Dark Pawns only. It's an upper bound for these days, as PF-155's method says.
 - The window rolls. 11-09 drops off next. Anything before 11-09 is gone from this view, so the April to early-November history still needs z.ai's own export.
 - Line counts include generated TSVs and audit tables, so they're a rough size measure, not a productivity one.
+
+## The dashboard total checks out (added the same day)
+
+Zach read z.ai's dashboard on 2026-12-09: **14.51 billion** cumulative tokens since 2026-04-08, the account's start. On 2026-11-21 it read 13.9 billion (PF-155). The difference is about 0.61 billion.
+
+The daily record above, counting the days after 11-21 (11-22, 11-28 and 11-29), adds up to 598.7 million. That falls inside the rounding of the two dashboard readings (0.555 to 0.665 billion). So the 11-21 reading was taken after that day's usage, and the dashboard total and the daily record agree.
+
+Not all of it is Dark Pawns. For a while a GLM model was also Zach's main OpenClaw agent for other work. He says the large majority went to Dark Pawns. The total stays an upper bound.
