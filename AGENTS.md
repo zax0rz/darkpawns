@@ -224,7 +224,7 @@ it. Taught 2026-10-26, when an agent read "Claude reviews" as a command to run.
 
 ### Markdown-only changes go straight to main
 
-A commit that changes only standard Markdown documentation under `docs/` (research and field notes, plans, briefs, roadmap status), plus the `EVIDENCE_LEDGER.tsv` row that goes with a research note, may be pushed directly to `main` without a PR.
+A commit that changes only `README.md` or standard Markdown documentation under `docs/` (research and field notes, plans, briefs, roadmap status), plus the `EVIDENCE_LEDGER.tsv` row that goes with a research note, may be pushed directly to `main` without a PR.
 
 - Markdown only. A commit that also touches Go, scripts, scenarios, manifests or other TSV/JSON files needs a PR.
 - Not the governing documents (`AGENTS.md`, `docs/fidelity/RULEBOOK.md`, `docs/fidelity/north-star-1to1.md`). Those stay Zach's.
@@ -232,7 +232,7 @@ A commit that changes only standard Markdown documentation under `docs/` (resear
 - Fetch and rebase on `origin/main` first. Never force-push `main`, and never skip the pre-push hook with `--no-verify`.
 - Report that you pushed directly, with the commit SHA.
 
-Taught 2026-11-22: a single research note doesn't need the PR ritual (Zach, 2026-10-03), but the rule lived only in one agent's memory.
+Taught 2026-11-22: a single research note doesn't need the PR ritual (Zach, 2026-10-03), but the rule lived only in one agent's memory. Widened 2026-12-08 after PR #3271 waited 7m15s for the full Go test suite on a 4-line `README.md` update.
 
 ## Project Overview
 
