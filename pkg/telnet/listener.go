@@ -1048,12 +1048,19 @@ func (tc *telnetConn) sendMSSP() {
 	// CREATED: website/data/history.toml is the source of truth
 	// (founded_year = 1994).
 	writeField("CREATED", "1994")
-	writeField("WEBSITE", "darkpawns.org")
+	writeField("WEBSITE", "https://darkpawns.org")
+	writeField("CONTACT", "zdgreene@gmail.com")
+	writeField("DISCORD", "https://discord.gg/supVzU9yN")
+	writeField("ICON", "https://darkpawns.org/icon-512.png")
+	writeField("DESCRIPTION", "Dark Pawns is a dark-fantasy MUD first opened in September 1994, faithfully restored in Go from the surviving CircleMUD 3.0 C source and world files.")
 	writeField("PORT", "7777")
-	// TLS (with the certificate's HOSTNAME) is what Mudlet reads to offer a
-	// plaintext player the encrypted port; nothing is printed to the player.
+	// SSL is the standard MSSP variable for crawlers; TLS (with the
+	// certificate's HOSTNAME) is what Mudlet reads to offer a plaintext
+	// player the encrypted port. Neither prints anything to the player.
 	if advert := tlsAdvert.Load(); advert != nil {
-		writeField("TLS", strconv.Itoa(advert.port))
+		portStr := strconv.Itoa(advert.port)
+		writeField("SSL", portStr)
+		writeField("TLS", portStr)
 		if advert.hostname != "" {
 			writeField("HOSTNAME", advert.hostname)
 		}
@@ -1062,10 +1069,12 @@ func (tc *telnetConn) sendMSSP() {
 	writeField("GMCP", "1")
 	writeField("MCCP", "1")
 	writeField("LANGUAGE", "English")
-	writeField("LOCATION", "US")
+	writeField("LOCATION", "United States")
 	writeField("GENRE", "Fantasy")
 	writeField("GAMEPLAY", "Hack and Slash")
 	writeField("STATUS", "Live")
+	writeField("CRAWL DELAY", "-1")
+	writeField("CHARSET", "ISO-8859-1")
 	// World-shape counts are computed from the loaded world, never
 	// hard-coded: zones/rooms/prototypes from the parser output held by
 	// game.World, help entries from World.HelpTable.
