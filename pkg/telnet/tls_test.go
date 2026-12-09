@@ -214,6 +214,9 @@ func TestMSSPAdvertisesTLSPort(t *testing.T) {
 	if _, ok := fields["TLS"]; ok {
 		t.Fatalf("MSSP advertised TLS with no TLS listener: %v", fields)
 	}
+	if _, ok := fields["SSL"]; ok {
+		t.Fatalf("MSSP advertised SSL with no TLS listener: %v", fields)
+	}
 	if fields["GMCP"] != "1" || fields["NAME"] != "Dark Pawns" {
 		t.Fatalf("MSSP fields = %v", fields)
 	}
@@ -227,8 +230,8 @@ func TestMSSPAdvertisesTLSPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	fields = msspFields(t, plainPort)
-	if fields["TLS"] != port || fields["HOSTNAME"] != "darkpawns.test" {
-		t.Fatalf("MSSP TLS=%q HOSTNAME=%q, want %s and the first non-wildcard name", fields["TLS"], fields["HOSTNAME"], port)
+	if fields["SSL"] != port || fields["TLS"] != port || fields["HOSTNAME"] != "darkpawns.test" {
+		t.Fatalf("MSSP SSL=%q TLS=%q HOSTNAME=%q, want %s and the first non-wildcard name", fields["SSL"], fields["TLS"], fields["HOSTNAME"], port)
 	}
 }
 
