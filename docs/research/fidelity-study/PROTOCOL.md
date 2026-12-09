@@ -95,7 +95,7 @@ They warn that third-degree data was recorded for another purpose, so its qualit
 
 **The snapshot.** At the `v1.0.0` tag, freeze the evidence: the repository at the tag, the ledger, the screening register, the timeline, the slop track, and the census and play-window summaries the results cite. Archive it with a DOI (Zenodo or similar), so the paper cites a fixed snapshot rather than a moving `main` (roadmap section 7).
 
-**Done:** archived on Zenodo as [doi:10.5281/zenodo.25027287](https://doi.org/10.5281/zenodo.25027287), assembled 2026-12-08 from tag `v1.0.0` (`96c58d1bb`). It holds the source at the tag, the release census, its coverage, the three gate windows (including the two that broke) and the summaries of every census run the ledger cites. The snapshot's README lists what was left out and why. Three cited runs (2026-10-17, DP-1371) no longer existed on the workstation; they're listed in its `cited-runs/MISSING.txt`.
+**Done (PF-203):** archived on Zenodo as [doi:10.5281/zenodo.25027287](https://doi.org/10.5281/zenodo.25027287), assembled 2026-12-08 from tag `v1.0.0` (`96c58d1bb`). It holds the source at the tag, the release census, its coverage, the three gate windows (including the two that broke) and the summaries of every census run the ledger cites. The snapshot's README lists what was left out and why. Three cited runs (2026-10-17, DP-1371) no longer existed on the workstation; they're listed in its `cited-runs/MISSING.txt`.
 
 ## 6. Analysis
 
