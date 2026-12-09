@@ -17,6 +17,7 @@ Nothing here blocks v1.0. Order within a section is rough priority.
 - **C-ERRATA rulings.** Rows in `docs/fidelity/C-ERRATA.md` waiting on Zach.
 - **AGENTS.md handoff sentence.** The exception for Claude starting short Codex jobs, approved in direction 2026-11-30. Zach approves the exact text.
 - **Shared oracle checkout.** Optionally fast-forward `~/darkpawns-c-oracle` source to the merged `dp-oracle-seam`. The promoted binary (sha256 `0baea541…`) is already built from it.
+- **Oracle clock seam (DP-1496).** Zach ruled on 2026-11-18 (Linear comment) that the seam waits until after v1.0. Until it lands, the rows that depend on `time(0)` stay unit-green only, without an oracle comparison.
 
 ## Engineering projects
 
@@ -27,18 +28,21 @@ Nothing here blocks v1.0. Order within a section is rough priority.
 - **Guest scope.** Guest login is an approved divergence (DP-1379, C has none). Map what guests can and can't do (some channels blocked, newbie open), decide a policy, then make code and tests match. Start from `pkg/session/session_login.go`.
 - **Per-diff catching scenarios.** Adapt Meta's just-in-time catching tests: for each merged game diff, a one-shot agent writes scenarios aimed at the changed branches, and the census grades them. The C oracle removes JiT's false-positive problem; generated greens still need the probe-setup gate. Metric: catches per diff and per token.
 - **Codex plugin pilot.** Let Claude start short Codex jobs directly; long runs stay in the Codex app.
+- **/play on mobile.** #3266 shipped without "Walk it" (auto-walking with unlock and pick). Test the client for a while, then decide whether to iterate on mobile. The goal is a fuller desktop client and a mobile client that works. Display features stay in the browser; server output never changes for them (Zach, 2026-12-06).
 
 ## Bigger tracks
 
 - **Dark Pawns 3.0 museum.** Run the 2000-2005 redesign as-is on the existing VPS, isolated from the real game. The plan and an implementation brief live in the private ops repo. Public only with Frontline's blessing.
 - **Pawn.** The small decision model, trained on play-window data. See `PLAN-2026-11-28-play-window-and-decision-data.md`. Second research track.
 - **Port paper.** First research track. Candidate addition: an instruction-ablation eval (full vs minimal agent instructions) graded by census verdict and revert proof instead of a judge model.
+- **Log excavation.** Token accounting per lab as a range (provider account total as the upper bound, project-scoped log sums as the lower), and per-commit model attribution. Sources: Claude Code logs on the workstation, OpenClaw logs (NUC archive, mac-mini `~/.openclaw`, possibly the unplugged NUC for the May-June and July-August gaps), the mac-mini's Codex sessions, and provider dashboards. OpenClaw sessions need sorting into Dark Pawns work and homelab crons by job name, working directory and paths touched. z.ai's dashboard reads 14.51B since 2026-04-08 (PF-155, PF-202).
+- **Slop study.** Second research study: what did the AI invent when nothing checked it (yank, the couch, the foreign level scale)? Work backwards from fidelity fixes that removed invented behavior, recording when each was introduced, how long it lived and what caught it, labeled with Pan et al.'s "Lost in Translation" taxonomy. Authorship by branch prefix and Co-Authored-By trailer, reported descriptively only. Approved 2026-11-01 to start after Sol's incident screening (`docs/research/fidelity-study/STUDY.md`) settles.
 - **Desktop app.** Client, immortal terminal and agent-play viewer in one Wails app.
 - **mudforge.org browser client.** Consider for `/connect`.
 
 ## Writing
 
-- **v1.0 post**, "How Do You Know What Done Is?", ships with the release. Then HN, r/golang, r/programming, and later r/mud.
+- **v1.0 post**, "How Do You Know What Done Is?", ships with the release. Posted to r/MUD on 2026-12-08. Still to do: HN, r/golang, r/programming.
 - **Blog ideas:** kept bugs, pop-culture references in the world files, the Whirlpool case study (#1312), human on the loop.
 - **Content restorations.** Text frozen at the 2010 shutdown state that could be restored post-launch as a recorded difference.
 
