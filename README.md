@@ -19,7 +19,7 @@
 
 **A 1994 CircleMUD 3.0 world, ported 1:1 to a single Go binary and verified byte-for-byte against the original C server.** Dark Pawns is a multiplayer text RPG in the DikuMUD lineage: 67 zones, 8,218 rooms, six base classes, six remort classes, clans, Death Traps, and a world outside the city walls that does not care you are level 1.
 
-This repository replaces the 1990s C server with a self-contained Go binary (~165K lines of Go, ~196K lines of tests) that emits the exact same player-facing bytes and advances the RNG in lockstep with the C oracle across 6,200+ scenario/seed runs, while adding embedded SQLite, a browser client, a web admin console, Lua scripting, and a browser-based world editor (webOLC). Play on the public server at [darkpawns.org](https://darkpawns.org), or spin up your own world on Linux, macOS, or Windows in under a minute.
+This repository replaces the 1990s C server with a self-contained Go binary (~183K lines of Go, ~220K lines of tests) that emits the exact same player-facing bytes and advances the RNG in lockstep with the C oracle across 7,216 scenario/seed runs (28 seeds) and 24 hours of continuous lockstep bot play, while adding embedded SQLite, a browser client, a web admin console, Lua scripting, and a browser-based world editor (webOLC). Play on the public server at [darkpawns.org](https://darkpawns.org), or spin up your own world on Linux, macOS, or Windows in under a minute.
 
 [**Play in your browser**](https://darkpawns.org/play/) · [**Blog & Field Notes**](https://darkpawns.org/blog/) · [**Documentation**](https://darkpawns.org/docs/) · [**World Map**](https://darkpawns.org/map/) · [**Mob & Item Database**](https://darkpawns.org/database/) · [**Restoration Activity**](https://darkpawns.org/about/project/) · [**Discord**](https://discord.gg/supVzU9yN)
 
@@ -55,13 +55,13 @@ The original C source in [`src/`](src/) is our read-only oracle. Under the [Fide
 
 ```mermaid
 flowchart LR
-  S["Scenario Corpus\n(6,200+ scenario/seed runs)"] --> C["Original C Binary\n(src/ reference oracle)"]
+  S["Scenario Corpus\n(7,216 scenario/seed runs)"] --> C["Original C Binary\n(src/ reference oracle)"]
   S --> G["Go Server\n(cmd/server)"]
   C --> D{"dp-oracle-diff\nByte & RNG Draw Parity"}
   G --> D
 ```
 
-Before a release ships, `cmd/dp-oracle-diff` drives both engines through more than six thousand scenario and seed runs, verifying every output byte and every RNG draw.
+Before `v1.0.0` shipped, `cmd/dp-oracle-diff` drove both engines through 7,216 scenario and seed runs across 28 random seeds (0 failures, 0 draw divergences), plus 24 hours and 21 minutes of bots playing both servers in lockstep (53,861 commands, 0 divergences). Even 35 documented 1994 C bugs stay intact in Classic mode ([`docs/fidelity/C-ERRATA.md`](docs/fidelity/C-ERRATA.md)). For the full verification story, read [How Do You Know What Done Is?](https://darkpawns.org/blog/how-do-you-know-what-done-is/).
 
 ## Host your own world
 
@@ -105,7 +105,7 @@ flowchart LR
   end
   subgraph Storage["Instance Data"]
     D[("Embedded SQLite\n(Players, Clans, Settings)")]
-    Z[("Diku World Files\n(91 Zones, Help, MOTD)")]
+    Z[("Diku World Files\n(67 Zones, Help, MOTD)")]
   end
   T -->|"Telnet (7777) / Optional TLS"| G
   W -->|"HTTP / WS (Port 4350)"| H
