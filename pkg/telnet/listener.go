@@ -1050,7 +1050,7 @@ func (tc *telnetConn) sendMSSP() {
 	writeField("CREATED", "1994")
 	writeField("WEBSITE", "https://darkpawns.org")
 	writeField("CONTACT", "zdgreene@gmail.com")
-	writeField("DISCORD", "https://discord.gg/supVzU9yN")
+	writeField("DISCORD", "https://discord.gg/cGt8cjRQ3E")
 	writeField("ICON", "https://darkpawns.org/icon-512.png")
 	writeField("DESCRIPTION", "Dark Pawns is a dark-fantasy MUD first opened in September 1994, faithfully restored in Go from the surviving CircleMUD 3.0 C source and world files.")
 	writeField("PORT", "7777")

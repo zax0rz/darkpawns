@@ -136,7 +136,7 @@ func TestSendMSSP(t *testing.T) {
 		"CREATED":       "1994",
 		"WEBSITE":       "https://darkpawns.org",
 		"CONTACT":       "zdgreene@gmail.com",
-		"DISCORD":       "https://discord.gg/supVzU9yN",
+		"DISCORD":       "https://discord.gg/cGt8cjRQ3E",
 		"ICON":          "https://darkpawns.org/icon-512.png",
 		"DESCRIPTION":   "Dark Pawns is a dark-fantasy MUD first opened in September 1994, faithfully restored in Go from the surviving CircleMUD 3.0 C source and world files.",
 		"LOCATION":      "United States",
