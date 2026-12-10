@@ -240,6 +240,6 @@ For Dark Pawns itself, v1.0 means the 1994 game is back on its feet with its dic
     </div>
     <div><strong>Host your own server.</strong> Run one command on Linux or macOS (<a href="/docs/host/install/">install guide</a>):<br/><code style="display: inline-block; margin-top: 0.35rem; padding: 0.25rem 0.5rem; background: var(--paper, #EFE7D6); border: 1px solid var(--ink-muted, #56504A); font-size: 0.82rem;">curl -fsSL https://darkpawns.org/install.sh | bash</code></div>
     <div><strong>Read the receipts.</strong> The Go port, the 1994 C reference, the <a href="https://github.com/zax0rz/darkpawns/blob/v1.0.0/docs/plans/ROADMAP-2026-11-10-port-completion.md">completion roadmap</a>, and the full <a href="https://github.com/zax0rz/darkpawns/blob/v1.0.0/docs/research/EVIDENCE_LEDGER.tsv">evidence ledger</a> are all open on <a href="https://github.com/zax0rz/darkpawns">GitHub</a>.</div>
-    <div><strong>Say hi (or report a bug the bots missed).</strong> Drop into the <a href="https://discord.gg/supVzU9yN">Dark Pawns Discord</a>.</div>
+    <div><strong>Say hi (or report a bug the bots missed).</strong> Drop into the <a href="https://darkpawns.org/discord/">Dark Pawns Discord</a>.</div>
   </div>
 </aside>

@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import ChapterHeader from '../components/ChapterHeader.astro';
+
+const discordInvite = 'https://discord.gg/cGt8cjRQ3E';
+---
+
+<Base title="Dark Pawns Discord" description="Join the Dark Pawns Discord to meet other players, ask for help, or talk about the restoration.">
+  <article class="container">
+    <ChapterHeader
+      title="Dark Pawns Discord"
+      lede="Meet other players, ask for help, or talk about the restoration."
+    />
+    <p><a class="btn-primary" href={discordInvite}>Join on Discord</a></p>
+    <p>If Discord says the invite has expired, <a href="/contact/">let us know</a>.</p>
+  </article>
+</Base>

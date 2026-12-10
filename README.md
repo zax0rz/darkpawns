@@ -21,7 +21,7 @@
 
 This repository replaces the 1990s C server with a self-contained Go binary (~183K lines of Go, ~220K lines of tests) that emits the exact same player-facing bytes and advances the RNG in lockstep with the C oracle across 7,216 scenario/seed runs (28 seeds) and 24 hours of continuous lockstep bot play, while adding embedded SQLite, a browser client, a web admin console, Lua scripting, and a browser-based world editor (webOLC). Play on the public server at [darkpawns.org](https://darkpawns.org), or spin up your own world on Linux, macOS, or Windows in under a minute.
 
-[**Play in your browser**](https://darkpawns.org/play/) · [**Blog & Field Notes**](https://darkpawns.org/blog/) · [**Documentation**](https://darkpawns.org/docs/) · [**World Map**](https://darkpawns.org/map/) · [**Mob & Item Database**](https://darkpawns.org/database/) · [**Restoration Activity**](https://darkpawns.org/about/project/) · [**Discord**](https://discord.gg/supVzU9yN)
+[**Play in your browser**](https://darkpawns.org/play/) · [**Blog & Field Notes**](https://darkpawns.org/blog/) · [**Documentation**](https://darkpawns.org/docs/) · [**World Map**](https://darkpawns.org/map/) · [**Mob & Item Database**](https://darkpawns.org/database/) · [**Restoration Activity**](https://darkpawns.org/about/project/) · [**Discord**](https://darkpawns.org/discord/)
 
 > *Like a great game of chess, the world has become a board filled with bishops and kings, stately queens, white knights and dark pawns striving to rise through the ranks into godhood.*
 >
