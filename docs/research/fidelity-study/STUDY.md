@@ -2,7 +2,7 @@
 
 *Approved by Zach 2026-10-31. Every agent working on the study reads this file first. When it and an agent's own notes disagree, this file wins until Zach changes it. Claude keeps it current.*
 
-*Draft method, data collection, validity and reporting plan (Runeson and Höst's case-study guidelines): [`PROTOCOL.md`](PROTOCOL.md), 2026-12-06, awaiting Zach's approval.*
+*This file says **what** we're studying: the questions and the coding definitions. [`PROTOCOL.md`](PROTOCOL.md) (approved by Zach 2026-12-09, after Runeson and Höst's case-study guidelines) says **how**: the case's boundaries, data collection, analysis, validity, ethics and the paper's layout. Read both. The evidence is frozen at the `v1.0.0` tag as [doi:10.5281/zenodo.25027287](https://doi.org/10.5281/zenodo.25027287) (PF-203).*
 
 ## What we're studying
 
@@ -85,6 +85,7 @@ Code against this definition; a case it leaves ambiguous stays boundary, with th
 - **Sol (OpenResearch):** the protocol, the incident inventory and screening, reproductions.
 - **DeepSeek:** reconstruction from the record (timelines, archive sweeps), from a written brief.
 - **Gemini and Kimi:** literature searches. Every reference is checked before it enters Zotero.
+- **Interviewer and second coder** (PROTOCOL.md sections 5 and 6): an outside person if Zach finds one; otherwise a model from another lab, in a fresh session with no project memory. Neon is the suggested interviewer.
 
 Agents don't invoke each other. Results come back to Zach, and Claude reviews them in Zach's session.
 
@@ -100,17 +101,22 @@ Agents don't invoke each other. Results come back to Zach, and Claude reviews th
 ## Done so far
 
 - **Sol:** the five pilot reproductions, the incident inventory, screening (v2 frozen and reviewed, PF-094), and the witness and normalization audits (PF-095, PF-096).
-- **DeepSeek:** the dated timeline (PF-093).
-- **Zach:** the definitions of the check, reliance, A and uncovered; the draft research questions.
+- **DeepSeek:** the dated timeline (PF-093); the slop track v2, 178 coded mistakes ([`slop-track/`](slop-track/README.md), PF-097); transcript attribution v2 for early mistakes ([`attribution/`](attribution/README.md), PF-098).
+- **The L5 cohort:** invented Go code the oracle can't see by construction, with predictions frozen before results ([`slop-track/l5-cohort-2026-11-16.md`](slop-track/l5-cohort-2026-11-16.md), PF-125).
+- **v1.0.0 (2026-12-07):** the case's end. The completion report ([`../completion-report-v1.0.0.md`](../completion-report-v1.0.0.md)) and the evidence snapshot on Zenodo (PF-203).
+- **Claude:** the case-study protocol ([`PROTOCOL.md`](PROTOCOL.md)) and the interview guide ([`INTERVIEW-GUIDE.md`](INTERVIEW-GUIDE.md)).
+- **Zach:** the definitions of the check, reliance, A and uncovered; the draft research questions; the protocol's six decisions and its approval (2026-12-09).
 
 ## Next steps, in order
 
-1. **DeepSeek: the slop track** ([`BRIEF-2026-11-01-slop-track.md`](BRIEF-2026-11-01-slop-track.md)). Claude reviews the result.
-2. **Zach:** read Pan et al. (the taxonomy section), McKeeman, and the Anthropic migration post.
-3. **One-page research brief** for outreach, once the slop track has first numbers, so it shows both studies.
-4. **Later:** after DP-1456 lands, check whether its class fix stops refused-setup passes (research question 4).
+1. **The interview.** Zach looks for an outside software engineer to ask the questions; failing that, a model from another lab runs [`INTERVIEW-GUIDE.md`](INTERVIEW-GUIDE.md). The transcript goes back to Zach to correct before analysis.
+2. **The second coder.** A model from another lab, in a fresh session with only this file's definitions and the records, re-codes a blind sample of the screening register and the slop track; the paper reports agreement (Cohen's kappa). The same model reads PROTOCOL.md and its comments are logged there. Claude writes the brief.
+3. **Player accounts.** Ask Egon, Lucci and any other returning players for a short written account, with consent and by handle only (PROTOCOL.md sections 5 and 8). Zach makes the contact.
+4. **Reading.** Pan et al. (the taxonomy section), McKeeman, and the Anthropic migration post, if Zach hasn't read them yet; related work is the paper's one unwritten section.
+5. **One-page research brief** for outreach, showing both studies. It is also what to send a prospective interviewer, coder or co-author.
+6. **Later:** check whether DP-1456's class fix stopped refused-setup passes (research question 4).
 
 ## Decisions waiting on Zach
 
-- Whether to ask Egon and Lucci for permission to mention them by handle (Sai is Zach).
-- When to start outreach, and to whom.
+- When to start outreach (a co-author, the interviewer), and to whom.
+- When to start drafting: before or after the second coder's agreement numbers.

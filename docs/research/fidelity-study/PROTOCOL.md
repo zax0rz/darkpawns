@@ -1,6 +1,6 @@
 # The port-fidelity study: case study protocol
 
-*Draft, Claude, 2026-12-06, for Zach. Zach ruled on section 10's decisions on 2026-12-09; the protocol as a whole is not yet approved. Until it is, [`STUDY.md`](STUDY.md) governs and this file is a proposal.*
+*Written by Claude, 2026-12-06. **Approved by Zach 2026-12-09.** [`STUDY.md`](STUDY.md) and this file now govern the study together: STUDY.md for the questions and coding definitions, this file for method. Changes to either go to Zach and are logged here.*
 
 [`STUDY.md`](STUDY.md) says **what** we're studying: the research questions and the coding definitions. This file says **how**: what the case is, where the data comes from, how it's analyzed, what could make the conclusions wrong, and how the paper will be laid out.
 
@@ -203,7 +203,7 @@ Ruled by Zach on 2026-12-09. The original questions are kept in git history.
 3. **The second coder.** A model from another lab now, in a fresh session; a person spot-checks a sample later if one joins (section 6).
 4. **The outside protocol reviewer.** Follows decision 3: the person, if found, also reviews this protocol; until then the second-coder model reads it, reported as a model's review (section 7).
 5. **Player accounts.** Approved, with each player's explicit consent, handles only (sections 5 and 8).
-6. **STUDY.md upkeep.** Claude brings STUDY.md current once Zach approves the protocol as a whole.
+6. **STUDY.md upkeep.** Done 2026-12-09, when Zach approved the protocol: STUDY.md points here and its status sections are current.
 
 ## 11. Reader's checklist (R&H Appendix B, items 39–50)
 
@@ -215,7 +215,7 @@ The paper's reviewers will likely ask these twelve questions. Where this protoco
 | 40 | Case and units well defined? | 3 | |
 | 41 | Case suitable for the questions, and motivated? | 3 | |
 | 42 | Based on theory or existing literature? | 2, 9 | related work not yet written |
-| 43 | Data collection sufficient? | 5 | interview and player accounts approved, not yet done |
+| 43 | Data collection sufficient? | 5 | interview guide written ([`INTERVIEW-GUIDE.md`](INTERVIEW-GUIDE.md)); interview and player accounts not yet done |
 | 44 | Enough raw data presented? | 9 | depends on the draft |
 | 45 | Analysis repeatable and transparent? | 6, the DOI snapshot | |
 | 46 | Clear chain of evidence? | 7 | |
@@ -241,3 +241,4 @@ The paper's reviewers will likely ask these twelve questions. Where this protoco
   - the reader's checklist map.
 - 2026-12-09: recorded the v1.0.0 evidence snapshot's DOI (section 5).
 - 2026-12-09: recorded Zach's rulings on section 10 and carried them into sections 5–8 and the checklist map.
+- 2026-12-09: approved by Zach. STUDY.md brought current; interview guide added ([`INTERVIEW-GUIDE.md`](INTERVIEW-GUIDE.md)).
