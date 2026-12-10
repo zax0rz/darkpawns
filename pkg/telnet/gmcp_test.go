@@ -480,8 +480,18 @@ func TestGMCPPlainClientSeesIdenticalText(t *testing.T) {
 	if !strings.Contains(visibleText(plain), "Help screen line 1\r\n") || strings.Contains(visibleText(plain), "Help screen line 40\r\n") {
 		t.Fatalf("help screen was not paged; the pager comparison below would prove nothing: %q", visibleText(plain))
 	}
-	if got, want := visibleText(plain), visibleText(rich); got != want {
-		t.Fatalf("plain client text differs from GMCP client text:\nplain: %q\n gmcp: %q", got, want)
+	// The script helper requires both clients to see the quit menu and then
+	// exit. Its independent extraction ticker can place the last playing
+	// prompt on either side of that menu. Compare the complete gameplay
+	// transcript up to the quit transition, not the teardown interleaving.
+	const quitNotice = "Goodbye, friend.. Come back soon!"
+	got, _, gotQuit := strings.Cut(visibleText(plain), quitNotice)
+	want, _, wantQuit := strings.Cut(visibleText(rich), quitNotice)
+	if !gotQuit || !wantQuit {
+		t.Fatal("both sessions must reach the quit transition")
+	}
+	if got != want {
+		t.Fatalf("plain client gameplay text differs from GMCP client text:\nplain: %q\n gmcp: %q", got, want)
 	}
 }
 
