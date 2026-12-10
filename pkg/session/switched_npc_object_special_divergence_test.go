@@ -2,42 +2,66 @@ package session
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/zax0rz/darkpawns/pkg/combat"
+	"github.com/zax0rz/darkpawns/pkg/command"
 	"github.com/zax0rz/darkpawns/pkg/game"
 	"github.com/zax0rz/darkpawns/pkg/parser"
 )
 
-// DP-1624, approved divergence for v1.0; fix after v1.0 (Zach, 2026-11-30).
-// C invokes the bank object special for switched NPCs (src/spec_procs.c:2345-2399;
-// src/spec_assign.c:535,558), while the current Go object lane refuses its
-// named commands until it has an actor-aware callback.
-func TestSwitchedNPCBankCommandsKeepApprovedRefusal(t *testing.T) {
+// DP-1624: the switched command uses the mobile instance, not the descriptor owner.
+func TestSwitchedNPCBankUsesBodyBalance(t *testing.T) {
 	for _, objectVNum := range []int{8034, 18224} {
-		for _, tc := range []struct {
-			command string
-			args    string
-		}{
-			{command: "balance"},
-			{command: "deposit", args: "1"},
-			{command: "withdraw", args: "1"},
-		} {
-			t.Run(strconv.Itoa(objectVNum)+"/"+tc.command, func(t *testing.T) {
-				assertSwitchedNPCObjectSpecialRefusal(t, objectVNum, tc.command, tc.args, false)
-			})
-		}
+		t.Run(strconv.Itoa(objectVNum), func(t *testing.T) {
+			ctx, body, owner := switchedNPCWithObjectSpecial(t, objectVNum, false)
+			body.SetGold(100)
+			owner.SetGold(900)
+			owner.SetBankGold(700)
+			var seen strings.Builder
+			ctx.PrivateOutput = func(text string) { seen.WriteString(text) }
+			for _, tc := range []struct {
+				line, reply string
+				gold, bank  int
+			}{
+				{"balance", "You currently have no money deposited.\r\n", 100, 0},
+				{"deposit 50", "You deposit 50 coins.\r\n", 50, 50},
+				{"balance", "Your current balance is 50 coins.\r\n", 50, 50},
+				{"withdraw 100", "You don't have that many coins deposited!\r\n", 50, 50},
+				{"withdraw 25", "You withdraw 25 coins.\r\n", 75, 25},
+			} {
+				seen.Reset()
+				got := dispatchCharacterCommand(ctx, tc.line, func(min, _ int) int { return min })
+				if got != game.CharacterCommandHandled || seen.String() != tc.reply {
+					t.Fatalf("%q = %v, output %q; want handled with %q", tc.line, got, seen.String(), tc.reply)
+				}
+				if body.GetGold() != tc.gold || body.GetBankGold() != tc.bank {
+					t.Fatalf("%q left NPC gold=%d bank=%d, want %d/%d", tc.line, body.GetGold(), body.GetBankGold(), tc.gold, tc.bank)
+				}
+				if owner.GetGold() != 900 || owner.GetBankGold() != 700 {
+					t.Fatalf("%q changed the controller's coins", tc.line)
+				}
+			}
+		})
 	}
 }
 
-// DP-1624, approved divergence for v1.0; fix after v1.0 (Zach, 2026-11-30).
-// C's assigned horn special intercepts `use` on the held object for a switched
-// NPC (src/spec_procs.c:2401-2419; src/spec_assign.c:561).
-func TestSwitchedNPCHornUseKeepsApprovedRefusal(t *testing.T) {
-	assertSwitchedNPCObjectSpecialRefusal(t, 14415, "use", "silver", true)
+func TestSwitchedNPCHornUsesHeldObject(t *testing.T) {
+	ctx, _, _ := switchedNPCWithObjectSpecial(t, 14415, true)
+	var seen strings.Builder
+	ctx.PrivateOutput = func(text string) { seen.WriteString(text) }
+	if got := runCharacterSpecials(ctx, "use", "wrongkeyword"); got != game.SpecialDeclined || seen.Len() != 0 {
+		t.Fatalf("wrong horn keyword = %v, output %q", got, seen.String())
+	}
+	got := dispatchCharacterCommand(ctx, "use silver", func(min, _ int) int { return min })
+	const want = "You inhale deeply then blow hard!\r\nA blaring note resounds through the air.\r\n"
+	if got != game.CharacterCommandHandled || seen.String() != want {
+		t.Fatalf("use silver = %v, output %q; want handled with %q", got, seen.String(), want)
+	}
 }
 
-func assertSwitchedNPCObjectSpecialRefusal(t *testing.T, objectVNum int, commandName, args string, equip bool) {
+func switchedNPCWithObjectSpecial(t *testing.T, objectVNum int, equip bool) (command.ExecutionContext, *game.MobInstance, *game.Player) {
 	t.Helper()
 	world, err := game.NewWorld(&parser.World{
 		Rooms: []parser.Room{{VNum: 1001, Name: "Special Room", Zone: 1}},
@@ -87,14 +111,5 @@ func assertSwitchedNPCObjectSpecialRefusal(t *testing.T, objectVNum int, command
 		t.Fatalf("carry object %d: %v", objectVNum, err)
 	}
 
-	if got := runCharacterSpecials(ctx, commandName, args); got != game.SpecialUnsupported {
-		t.Fatalf("switched NPC object special %d %s = %v, want approved unsupported refusal", objectVNum, commandName, got)
-	}
-	line := commandName
-	if args != "" {
-		line += " " + args
-	}
-	if got := dispatchCharacterCommand(ctx, line, func(min, _ int) int { return min }); got != game.CharacterCommandUnsupported {
-		t.Fatalf("switched NPC command %q = %v, want unsupported", line, got)
-	}
+	return ctx, body, owner
 }

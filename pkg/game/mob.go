@@ -120,6 +120,7 @@ type MobInstance struct {
 
 	// Gold — instance-level with +/-20% variance from prototype (db.c:1766-1775)
 	Gold           int
+	bankGold       int // C GET_BANK_GOLD on this runtime body, not its controller
 	BirthTime      time.Time
 	Weight, Height int
 	SavingThrows   [5]int
@@ -1350,6 +1351,35 @@ func (m *MobInstance) GetGold() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.Gold
+}
+
+// GetBankGold reads the balance of this live mobile body.
+func (m *MobInstance) GetBankGold() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.bankGold
+}
+
+func (m *MobInstance) DepositGold(amount int) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if amount <= 0 || m.Gold < amount {
+		return 0
+	}
+	m.Gold -= amount
+	m.bankGold += amount
+	return amount
+}
+
+func (m *MobInstance) WithdrawBankGold(amount int) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if amount <= 0 || m.bankGold < amount {
+		return 0
+	}
+	m.Gold += amount
+	m.bankGold -= amount
+	return amount
 }
 
 // SetGold updates the mob's instance gold.

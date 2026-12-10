@@ -1,0 +1,89 @@
+# depth-case: obj.switched-npc-bank-withdraw
+# depth-case: obj.switched-npc-bank-deposit
+# depth-case: obj.switched-npc-bank-balance
+# DP-1624 bank object 18224: NPC's pockets and balance, not descriptor owner's.
+# C: src/spec_procs.c:2345-2399.
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 69 1 8056 80
+spawn-obj 18224 99 8056 182
+force-load 18224
+
+[setup:oracle]
+Spellswitch
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Spellswitch
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:peer]
+Specialpeer
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:peer]
+Specialpeer
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8056
+set mob clone level 1
+set mob clone gold 100
+teleport Specialpeer 8056
+goto 8105
+
+[probe]
+switch clone
+balance
+deposit 0
+deposit 50
+balance
+withdraw 25
+withdraw 100
+deposit 100
+withdraw 0
+balance
+gold
+return
+gold

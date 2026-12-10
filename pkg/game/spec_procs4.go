@@ -43,8 +43,10 @@ func init() {
 	RegisterSpec("oro_quarters_room", specOroQuartersRoom)
 	RegisterSpec("oro_study_room", specOroStudyRoom)
 	RegisterSpec("bank", specBank)
+	RegisterActorObjectSpec("bank", specActorBankObject)
 	RegisterSpec("horn", specHorn)
 	RegisterObjSpec("horn", specHornObject)
+	RegisterActorObjectSpec("horn", specActorHornObject)
 }
 
 // specConductor ports SPECIAL(conductor) (src/spec_procs.c:1612).
@@ -719,16 +721,41 @@ func specOroStudyRoom(w *World, ch *Player, me *MobInstance, cmd string, arg str
 	return false
 }
 
-func specBank(w *World, ch *Player, me *MobInstance, cmd string, arg string) bool {
-	// Banking moves coins between carried gold and the bank account. Ported from
-	// src/spec_procs.c SPECIAL(bank). The object receiver is intentionally not
-	// used: the command path calls object specials with no MobInstance receiver,
-	// while C's act(TO_ROOM) audience is rooted at ch's room.
+func specBank(w *World, ch *Player, _ *MobInstance, cmd, arg string) bool {
+	return runBankSpecial(w, ch, cmd, arg, ch.SendMessage)
+}
+
+type bankSpecialActor interface {
+	Actor
+	GetBankGold() int
+	DepositGold(int) int
+	WithdrawBankGold(int) int
+}
+
+func specActorBankObject(w *World, ctx CharacterSpecialContext, _ *ObjectInstance, cmd, arg string) SpecialResult {
+	mob, ok := ctx.Actor.(*MobInstance)
+	if !ok {
+		return SpecialUnsupported
+	}
+	if runBankSpecial(w, mob, cmd, arg, ctx.PrivateOutput) {
+		return SpecialHandled
+	}
+	return SpecialDeclined
+}
+
+// C's native bank (src/spec_procs.c:2345-2399) operates on the actual
+// command actor. Its private output is routed through the actor's descriptor.
+func runBankSpecial(w *World, ch bankSpecialActor, cmd, arg string, private func(string)) bool {
+	reply := func(text string) {
+		if private != nil {
+			private(text + "\r\n")
+		}
+	}
 	if cmd == "balance" {
-		if ch.GetBankGold() > 0 {
-			sendToChar(ch, fmt.Sprintf("Your current balance is %d coins.", ch.GetBankGold()))
+		if balance := ch.GetBankGold(); balance > 0 {
+			reply(fmt.Sprintf("Your current balance is %d coins.", balance))
 		} else {
-			sendToChar(ch, "You currently have no money deposited.")
+			reply("You currently have no money deposited.")
 		}
 		return true
 	}
@@ -736,7 +763,7 @@ func specBank(w *World, ch *Player, me *MobInstance, cmd string, arg string) boo
 	if cmd == "deposit" {
 		amount := common.AtoiC(arg)
 		if amount <= 0 {
-			sendToChar(ch, "How much do you want to deposit?")
+			reply("How much do you want to deposit?")
 			return true
 		}
 		// Atomic check-and-move: a separate GetGold check followed by
@@ -744,10 +771,10 @@ func specBank(w *World, ch *Player, me *MobInstance, cmd string, arg string) boo
 		// (heartbeat drain lane vs readPump fast lane) both pass the check and
 		// both credit the bank (CWE-367).
 		if ch.DepositGold(amount) == 0 {
-			sendToChar(ch, "You don't have that many coins!")
+			reply("You don't have that many coins!")
 			return true
 		}
-		sendToChar(ch, fmt.Sprintf("You deposit %d coins.", amount))
+		reply(fmt.Sprintf("You deposit %d coins.", amount))
 		Act(w, true, ch, nil, nil, nil, "$n makes a bank transaction.", "", ToRoom)
 		return true
 	}
@@ -755,16 +782,16 @@ func specBank(w *World, ch *Player, me *MobInstance, cmd string, arg string) boo
 	if cmd == "withdraw" {
 		amount := common.AtoiC(arg)
 		if amount <= 0 {
-			sendToChar(ch, "How much do you want to withdraw?")
+			reply("How much do you want to withdraw?")
 			return true
 		}
 		// Mirror of the deposit arm: one p.mu hold covers the check and both
 		// writes, so two concurrent withdrawals cannot both pay out (CWE-367).
 		if ch.WithdrawBankGold(amount) == 0 {
-			sendToChar(ch, "You don't have that many coins deposited!")
+			reply("You don't have that many coins deposited!")
 			return true
 		}
-		sendToChar(ch, fmt.Sprintf("You withdraw %d coins.", amount))
+		reply(fmt.Sprintf("You withdraw %d coins.", amount))
 		Act(w, true, ch, nil, nil, nil, "$n makes a bank transaction.", "", ToRoom)
 		return true
 	}
@@ -801,21 +828,41 @@ func (w *World) sendToZoneExceptRoom(roomVNum int, msg string) {
 	}
 }
 
-func specHornObject(w *World, ch *Player, obj *ObjectInstance, cmd string, arg string) bool {
+func specHornObject(w *World, ch *Player, obj *ObjectInstance, cmd, arg string) bool {
 	if cmd != "use" || ch == nil || obj == nil || ch.Equipment == nil {
 		return false
 	}
+	held, _ := ch.Equipment.GetItemInSlot(SlotHold)
+	return runHornSpecial(w, ch, ch.GetRoomVNum(), held, obj, arg, ch.SendMessage)
+}
 
-	held, ok := ch.Equipment.GetItemInSlot(SlotHold)
-	// C: skip_spaces then isname — a trailing space fails isname
+func specActorHornObject(w *World, ctx CharacterSpecialContext, obj *ObjectInstance, cmd, arg string) SpecialResult {
+	if cmd != "use" || obj == nil {
+		return SpecialDeclined
+	}
+	mob, ok := ctx.Actor.(*MobInstance)
+	if !ok {
+		return SpecialUnsupported
+	}
+	const cWearHold = 17 // src/structs.h:407; mobile slots use C indices
+	if runHornSpecial(w, mob, mob.GetRoomVNum(), mob.Equipped(cWearHold), obj, arg, ctx.PrivateOutput) {
+		return SpecialHandled
+	}
+	return SpecialDeclined
+}
+
+func runHornSpecial(w *World, ch Actor, room int, held, obj *ObjectInstance, arg string, private func(string)) bool {
+	// C: skip_spaces then isname. A trailing space fails isname
 	// (src/spec_procs.c:2406-2409).
-	if !ok || held != obj || !cIsName(skipSpaces(arg), obj.GetKeywords()) {
+	if held != obj || !cIsName(skipSpaces(arg), obj.GetKeywords()) {
 		return false
 	}
 
-	w.sendToZoneExceptRoom(ch.GetRoomVNum(), "You hear the blaring of a loud horn.\r\n")
-	sendToChar(ch, "You inhale deeply then blow hard!")
-	sendToChar(ch, "A blaring note resounds through the air.")
+	w.sendToZoneExceptRoom(room, "You hear the blaring of a loud horn.\r\n")
+	if private != nil {
+		private("You inhale deeply then blow hard!\r\n")
+		private("A blaring note resounds through the air.\r\n")
+	}
 	Act(w, true, ch, nil, nil, obj, "$n blows into $P.", "", ToRoom)
 	Act(w, false, ch, nil, nil, obj, "$P lets out a blaring note...", "", ToRoom)
 	return true
