@@ -816,15 +816,24 @@ func (w *World) sendToZoneExceptRoom(roomVNum int, msg string) {
 	}
 	zone := room.Zone
 
+	deliver := func(body Actor) {
+		if body == nil || body.GetPosition() <= combat.PosSleeping || body.GetRoom() == roomVNum {
+			return
+		}
+		if listenerRoom := w.GetRoomInWorld(body.GetRoom()); listenerRoom != nil && listenerRoom.Zone == zone {
+			sendLiteral(body, msg)
+		}
+	}
+	// C's recipient is descriptor->character, not the controller's original
+	// body (src/comm.c:2377-2386). Check the active body's room and position.
+	if w.PlayingDescriptorBodies != nil {
+		for _, body := range w.PlayingDescriptorBodies() {
+			deliver(body)
+		}
+		return
+	}
 	for _, p := range w.playingPlayers() {
-		if p == nil || p.GetPosition() <= combat.PosSleeping || p.GetRoomVNum() == roomVNum {
-			continue
-		}
-		if playerRoom := w.GetRoomInWorld(p.GetRoomVNum()); playerRoom != nil && playerRoom.Zone == zone {
-			// Verbatim like C's send_to_zone (src/comm.c:2384): bare strings
-			// stay bare (R1; see World.SendToZone).
-			p.SendLiteral(msg)
-		}
+		deliver(p)
 	}
 }
 
