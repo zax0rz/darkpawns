@@ -1,6 +1,6 @@
 # The port-fidelity study: case study protocol
 
-*Draft, Claude, 2026-12-06, for Zach. Not approved. Until Zach approves it, [`STUDY.md`](STUDY.md) governs and this file is a proposal.*
+*Draft, Claude, 2026-12-06, for Zach. Zach ruled on section 10's decisions on 2026-12-09; the protocol as a whole is not yet approved. Until it is, [`STUDY.md`](STUDY.md) governs and this file is a proposal.*
 
 [`STUDY.md`](STUDY.md) says **what** we're studying: the research questions and the coding definitions. This file says **how**: what the case is, where the data comes from, how it's analyzed, what could make the conclusions wrong, and how the paper will be laid out.
 
@@ -88,10 +88,14 @@ They warn that third-degree data was recorded for another purpose, so its qualit
 | Second (captured with research in mind) | The evidence ledger and field notes, kept as research records since 2026-05 | `docs/research/EVIDENCE_LEDGER.tsv`, `docs/research/field-notes/` |
 | Second | Pre-registered mutation samples, blind test audits, the timeline and screening work | `docs/research/` (paths above) |
 | Second | Agent play windows, including the v1.0 gate window | `~/Archives/darkpawns/play-windows/` |
-| First (direct) | **Proposed:** one semi-structured interview with Zach | not yet done; section 10 |
-| First | **Proposed, with consent:** short written accounts from returning players | not yet done; section 8 |
+| First (direct) | **Approved 2026-12-09:** one semi-structured interview with Zach | not yet done; section 10 |
+| First | **Approved 2026-12-09, with consent:** short written accounts from returning players | not yet done; section 8 |
 
-**The interview** (if Zach approves it) follows R&H's guidance (pp. 145–147): semi-structured, with a written guide built from the research questions; recorded and transcribed; and the transcript sent back to Zach to correct before it's analyzed. Its job is what the records can't show: why a rule was added, and what Zach believed at each "done".
+**The interview** follows R&H's guidance (pp. 145–147): semi-structured, with a written guide built from the research questions; recorded and transcribed; and the transcript sent back to Zach to correct before it's analyzed. Its job is what the records can't show: why a rule was added, and what Zach believed at each "done".
+
+**Who interviews.** Claude writes the guide but doesn't ask the questions, because Claude helped make many of the decisions the interview asks about. An outside software engineer asks them if Zach finds one in time; otherwise a model from another lab does (Zach suggested Neon, Google's Gemini 4 Neon). Neon is also a study subject: it ran many of the port's jobs. So it gets a fresh session with only the guide and no project memory, and it may follow up on Zach's answers but not argue with them. The paper names the interviewer and this limit.
+
+**Player accounts.** Returning players (Egon, Lucci, and any others who come forward) are asked for a short written account of how the Go port compares with the game they remember. Each account needs the player's explicit consent, is cited by handle only, and goes back to its author before it's used (section 8).
 
 **The snapshot.** At the `v1.0.0` tag, freeze the evidence: the repository at the tag, the ledger, the screening register, the timeline, the slop track, and the census and play-window summaries the results cite. Archive it with a DOI (Zenodo or similar), so the paper cites a fixed snapshot rather than a moving `main` (roadmap section 7).
 
@@ -118,7 +122,7 @@ All of these are reported.
 
 **Numbers.** Descriptive only, except the pre-registered mutation samples, which report their stated interval (PF-186: 88 of 93, one-sided Wilson lower bound 85.5%). No significance tests on unrandomized comparisons. R&H note that single-case quantitative sets are small (p. 150).
 
-**More than one analyst.** R&H recommend several researchers analyzing separately, then merging, to reduce individual bias (p. 151). A sample of the screening and slop-track records gets coded again, blind, by a second coder, and the paper reports the agreement (Cohen's kappa). The test-audit pilot already showed this works and what it costs (PF-103, PF-104). Who the second coder is, a person or a model, is a decision for Zach (section 10).
+**More than one analyst.** R&H recommend several researchers analyzing separately, then merging, to reduce individual bias (p. 151). A sample of the screening and slop-track records gets coded again, blind, by a second coder, and the paper reports the agreement (Cohen's kappa). The test-audit pilot already showed this works and what it costs (PF-103, PF-104). The second coder (Zach, 2026-12-09) is a model from a different lab than whoever did the original coding, run in a fresh session that sees only STUDY.md's codebook and the records to code. Every model maker in the study also worked on the port, so "didn't do the original coding" is the bar, not "never touched the project". If a person joins later, they code a sample too, and the paper reports model and person agreement separately.
 
 ## 7. Validity
 
@@ -155,14 +159,14 @@ R&H list four kinds (p. 136). This case has all four:
 
 - *The researchers were participants.* Zach directed the migration and now studies it. Claude wrote the briefs, reviewed and merged the work, and kept the ledger, and Claude is also one of the AI agents whose behavior the study describes. In R&H's terms, both were participants in the work before they were its observers (p. 148). **Countermeasures:** state this as the researchers' viewpoint (section 2); rest results on the ledger and primary artifacts rather than on memory; have a second coder who didn't run the work (section 6); keep refuted claims and failed predictions in the record (STUDY.md rule).
 - *The protocol and research questions came late* (sections 1 and 5). **Countermeasures:** date both, mark what was set up in advance, and publish the frozen snapshot so others can re-run the analysis.
-- *No outside review yet.* R&H recommend peer review of the protocol, even where no review board is required (pp. 142, 154). **Countermeasure:** have one outside reader, ideally the academic co-author the roadmap plans for, review this protocol before results are drafted.
+- *No outside review yet.* R&H recommend peer review of the protocol, even where no review board is required (pp. 142, 154). **Countermeasure:** have one outside reader, ideally the academic co-author the roadmap plans for, review this protocol before results are drafted. Until a person is found, the second-coder model also reads the protocol and its comments are logged under *Changes*; the person, when found, does both jobs (Zach, 2026-12-09). A model's review is reported as a model's review, not as peer review.
 - *Evidence lives partly on one workstation* (oracle runs, play windows). **Countermeasure:** the DOI snapshot includes the summaries and manifests the paper cites.
 
 ## 8. Ethics
 
 R&H's key ethical factors (p. 142), applied here:
 
-- **Informed consent.** Zach is a participant and gives consent by approving this protocol. Returning players are named by handle only, and any first-degree account from one needs their explicit consent; asking Egon and Lucci is already a pending decision (STUDY.md). The AI agents can't consent in any meaningful sense; the paper reports their behavior by model and harness, not as people.
+- **Informed consent.** Zach is a participant and gives consent by approving this protocol. Returning players are named by handle only, and any first-degree account from one needs their explicit consent; Zach approved asking Egon, Lucci and other returning players on 2026-12-09 (section 5). The AI agents can't consent in any meaningful sense; the paper reports their behavior by model and harness, not as people.
 - **Review board.** There's no institution, so no review board. R&H note that where none is required, colleagues should review the protocol (p. 142); section 7 commits to that.
 - **Confidentiality.** Agent session logs can contain credentials and private material. They're used for attribution only, never published, and excluded from the snapshot. The outreach list and the NUC transcripts stay private. Player speech in the decision log and research corpus is out of scope for this paper.
 - **Sensitive results.** Findings name model makers and harnesses. Report them descriptively, with their confounds, and never as a ranking (STUDY.md).
@@ -192,12 +196,14 @@ R&H recommend Yin's linear-analytic structure for academic reports, adapted in t
 
 ## 10. Decisions for Zach
 
-1. **Case boundaries.** Start at the first commit (2026-04-17), end at the `v1.0.0` tag. Approve, or name different ends.
-2. **The interview.** One semi-structured interview with you, recorded, transcribed, and sent back to you to correct. It's cheap first-degree data and the paper's only firsthand view of the human side. Who asks the questions: Claude, from a written guide, or an outside researcher?
-3. **The second coder.** A person (a future academic co-author would be ideal) or a model that didn't do the original coding. A person is stronger evidence; a model is available now.
-4. **The outside protocol reviewer** (section 7). Probably the same person as the second coder, if one is found.
-5. **Player accounts.** Whether to ask returning players for short written accounts, which needs their consent.
-6. **STUDY.md upkeep.** Its "Next steps" and "Done so far" date from 2026-11-01. Once you approve this protocol, Claude updates STUDY.md to point here and brings those sections current.
+Ruled by Zach on 2026-12-09. The original questions are kept in git history.
+
+1. **Case boundaries.** Approved as written: first commit (2026-04-17) to the `v1.0.0` tag, matching the Zenodo snapshot.
+2. **The interview.** Approved. Claude writes the guide. An outside software engineer asks the questions if Zach finds one (Zach may have one of their personal agents look for prospects to email); otherwise a model from another lab does, Neon suggested, under the limits in section 5.
+3. **The second coder.** A model from another lab now, in a fresh session; a person spot-checks a sample later if one joins (section 6).
+4. **The outside protocol reviewer.** Follows decision 3: the person, if found, also reviews this protocol; until then the second-coder model reads it, reported as a model's review (section 7).
+5. **Player accounts.** Approved, with each player's explicit consent, handles only (sections 5 and 8).
+6. **STUDY.md upkeep.** Claude brings STUDY.md current once Zach approves the protocol as a whole.
 
 ## 11. Reader's checklist (R&H Appendix B, items 39–50)
 
@@ -209,13 +215,13 @@ The paper's reviewers will likely ask these twelve questions. Where this protoco
 | 40 | Case and units well defined? | 3 | |
 | 41 | Case suitable for the questions, and motivated? | 3 | |
 | 42 | Based on theory or existing literature? | 2, 9 | related work not yet written |
-| 43 | Data collection sufficient? | 5 | interview and player accounts not yet done |
+| 43 | Data collection sufficient? | 5 | interview and player accounts approved, not yet done |
 | 44 | Enough raw data presented? | 9 | depends on the draft |
 | 45 | Analysis repeatable and transparent? | 6, the DOI snapshot | |
 | 46 | Clear chain of evidence? | 7 | |
 | 47 | Validity threats analyzed, with countermeasures? | 7 | |
-| 48 | Triangulation applied? | 7 | second coder not yet chosen |
-| 49 | Ethics addressed? | 8 | player consent pending |
+| 48 | Triangulation applied? | 7 | second coder chosen (another lab's model), coding not yet done |
+| 49 | Ethics addressed? | 8 | player accounts approved; each player's consent still to collect |
 | 50 | Conclusions and implications reported for the audience? | 9 | depends on the draft |
 
 ## Changes
@@ -234,3 +240,4 @@ The paper's reviewers will likely ask these twelve questions. Where this protoco
   - "history of the inquiry";
   - the reader's checklist map.
 - 2026-12-09: recorded the v1.0.0 evidence snapshot's DOI (section 5).
+- 2026-12-09: recorded Zach's rulings on section 10 and carried them into sections 5–8 and the checklist map.
