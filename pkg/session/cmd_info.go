@@ -102,11 +102,14 @@ func cmdCoinsBody(ctx command.ExecutionContext, _ []string) error {
 	if _, ok := body.(*game.Player); ok {
 		return cmdCoins(s)
 	}
-	carrier, ok := body.(interface{ GetGold() int })
+	carrier, ok := body.(interface {
+		GetGold() int
+		GetBankGold() int
+	})
 	if !ok {
 		return nil
 	}
-	return cmdCoinsForBody(s, carrier.GetGold(), 0)
+	return cmdCoinsForBody(s, carrier.GetGold(), carrier.GetBankGold())
 }
 
 func cmdCoinsForBody(s *Session, gold, bankGold int) error {

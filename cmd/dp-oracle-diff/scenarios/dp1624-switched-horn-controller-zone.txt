@@ -1,0 +1,116 @@
+# depth-case: obj.switched-npc-horn-use
+# DP-1624: the controller body is also in the zone, but does not receive the zone notice.
+# The next-room witness controls a mobile and receives the zone notice through that descriptor.
+# DP-1624: the switched NPC holds the assigned horn. Retain separate
+# room and zone witnesses, plus wrong-keyword and no-held-object gates.
+# C: src/spec_procs.c:2401-2419 and src/spec_assign.c:558.
+[fixture]
+empty-players
+quiet-mobs
+spawn-mob 69 1 8056 80
+spawn-mob 12100 1 8057 121
+equip-object 69 14415 99 17 80
+force-load 14415
+
+[setup:oracle]
+Spellswitch
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Spellswitch
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:peer]
+Specialpeer
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:peer]
+Specialpeer
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:oracle:zonepeer]
+Specialzone
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port:zonepeer]
+Specialzone
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[warmup]
+goto 8056
+set mob clone level 1
+teleport Specialpeer 8056
+teleport Specialzone 8057
+set player Specialzone level 39
+send:zonepeer switch merchant
+goto 8057
+
+[probe]
+switch clone
+send:zonepeer look
+use horn
+use silver
+use horn extra
+remove horn
+use horn
+return
