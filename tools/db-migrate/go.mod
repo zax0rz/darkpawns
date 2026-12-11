@@ -9,12 +9,12 @@
 // sees it.
 module github.com/zax0rz/darkpawns/tools/db-migrate
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/lib/pq v1.12.3
 	github.com/zax0rz/darkpawns v0.0.0
-	golang.org/x/crypto v0.54.0
+	golang.org/x/crypto v0.60.0
 )
 
 require (
@@ -32,7 +32,7 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/yuin/gopher-lua v1.1.2 // indirect
 	go.yaml.in/yaml/v2 v2.4.3 // indirect
-	golang.org/x/sys v0.47.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 	modernc.org/libc v1.75.7 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
