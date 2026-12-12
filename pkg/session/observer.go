@@ -2,6 +2,7 @@ package session
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,19 +17,20 @@ import (
 // Only an admitted, unswitched mortal may have a feed. Hold immutable prompt
 // copies by message identity so a delayed terminal never reads a later body.
 type observation struct {
-	src     *observer.Source
-	player  *game.Player
-	shown   atomic.Int64
-	allowed map[string]bool
-	mu      sync.Mutex
-	pending map[*byte]*wire.Sheet
+	src      *observer.Source
+	player   *game.Player
+	shown    atomic.Int64
+	allowed  map[string]bool
+	mu       sync.Mutex
+	pending  map[*byte]*wire.Sheet
+	practice atomic.Pointer[practiceCopy]
 }
 
 func (m *Manager) SetObserver(h *observer.Hub) {
 	m.observer = h
 	m.world.ObserverText = func(p *game.Player, text string) {
-		if s := m.combatSession(p); s != nil {
-			s.allowObservation(text)
+		if o, ok := m.observers.Load(p); ok {
+			o.(*observation).allow(text)
 		}
 	}
 }
@@ -38,7 +40,13 @@ func fingerprint(text string) string {
 }
 
 func (s *Session) allowObservation(text string) {
-	if o := s.watch.Load(); o != nil && o.src.Active() && len(text) <= 16384 {
+	if o := s.watch.Load(); o != nil {
+		o.allow(text)
+	}
+}
+
+func (o *observation) allow(text string) {
+	if o.src.Active() && len(text) <= 16384 {
 		key := fingerprint(text)
 		o.mu.Lock()
 		if o.allowed == nil || len(o.allowed) >= 256 {
@@ -82,13 +90,16 @@ func (s *Session) beginObservation(kind string) {
 	}
 	if src := s.manager.observer.Start(p.GetName(), p.GetID(), kind); src != nil {
 		s.endObservation("disconnected")
-		s.watch.Store(&observation{src: src, player: p, pending: map[*byte]*wire.Sheet{}})
+		o := &observation{src: src, player: p, pending: map[*byte]*wire.Sheet{}}
+		s.manager.observers.Store(p, o)
+		s.watch.Store(o)
 	}
 }
 
 func (s *Session) endObservation(kind string) {
 	if s != nil {
 		if o := s.watch.Swap(nil); o != nil {
+			s.manager.observers.CompareAndDelete(o.player, o)
 			o.src.End(kind)
 		}
 		if src := s.detachedWatch.Swap(nil); src != nil {
@@ -101,6 +112,7 @@ func (s *Session) endObservation(kind string) {
 // for that final lifecycle marker. Never observe the descriptorless body.
 func (s *Session) detachObservation() {
 	if o := s.watch.Swap(nil); o != nil {
+		s.manager.observers.CompareAndDelete(o.player, o)
 		o.src.Send(wire.Event{Kind: "link-dead", Source: "server"})
 		s.detachedWatch.Store(o.src)
 	}
@@ -129,13 +141,13 @@ func (m *Manager) observeRound() {
 	if m.observer == nil {
 		return
 	}
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	for _, s := range m.sessions {
-		if o := s.watch.Load(); o != nil && o.player.IsFighting() {
-			s.observeVitals("round")
+	m.observers.Range(func(_, entry any) bool {
+		o := entry.(*observation)
+		if o.src.Active() && o.player.IsFighting() {
+			o.src.Send(wire.Event{Kind: "round", Source: "server", Vitals: observedVitals(o.player)})
 		}
-	}
+		return true
+	})
 }
 
 func (s *Session) rememberSheet(msg []byte, text string) {
@@ -189,12 +201,53 @@ func (s *Session) ObserveTerminal(msg []byte, f TerminalFrame) {
 	o.src.Send(e)
 }
 
+type practiceCopy struct {
+	class, level, count int
+	flags               uint64
+	skills              []int
+	text                string
+}
+
+var practiceKeys = sync.OnceValue(func() []string {
+	var keys []string
+	for n := 1; n < spells.SkillCatalogSize(); n++ {
+		if k := game.SkillStorageName(n); k != "" {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+})
+
+// RenderSkillList sorts the catalog and resolves spell costs. Reuse its
+// player-visible result only for an exact match of every input. A cache miss
+// renders the captured values, never a second read of a changing player.
+func (o *observation) practiceText() string {
+	p := o.player
+	keys := practiceKeys()
+	cur := practiceCopy{class: p.GetClass(), level: p.GetLevel(), count: p.GetPractices(), flags: p.GetFlags(), skills: make([]int, len(keys))}
+	for i, k := range keys {
+		cur.skills[i] = p.GetSkill(k)
+	}
+	if prev := o.practice.Load(); prev != nil && prev.class == cur.class && prev.level == cur.level && prev.count == cur.count && prev.flags == cur.flags && slices.Equal(prev.skills, cur.skills) {
+		return prev.text
+	}
+	copyPlayer := &game.Player{Level: cur.level, Class: cur.class, Practices: cur.count, Flags: cur.flags}
+	for i, v := range cur.skills {
+		if v != 0 {
+			copyPlayer.SetSkill(keys[i], v)
+		}
+	}
+	cur.text = wire.Plain(game.RenderSkillList(copyPlayer))
+	o.practice.Store(&cur)
+	return cur.text
+}
+
 func (s *Session) observerSheet(o *observation) *wire.Sheet {
 	p := o.player
 	st := &wire.Sheet{
 		Vitals: observedVitals(p), Level: p.GetLevel(), XP: p.GetExp(), Gold: p.GetGold(),
 		Race: gmcpTableName(game.PCRaceTypes, p.GetRace()), Class: gmcpTableName(game.PCClassTypes, p.GetClass()),
-		Position: positionText(p.GetPosition()), Practice: game.RenderSkillList(p),
+		Position: positionText(p.GetPosition()), Practice: o.practiceText(),
 		Inventory: []string{}, Equipment: []string{}, Effects: []string{},
 	}
 	if a, ok := p.GetFightingBody().(game.Actor); ok {

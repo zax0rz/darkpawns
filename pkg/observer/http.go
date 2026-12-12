@@ -99,7 +99,7 @@ func (h *Hub) Handler() http.Handler {
 		if r.URL.Path != "/capabilities" && r.URL.Path != "/openapi.json" {
 			secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			key := Digest(secret)
-			g := (*h.access.Load())[key]
+			g := h.access.Load().tokens[key]
 			if !ok || len(secret) != 64 || !time.Now().Before(g.Expires) {
 				http.Error(w, "Observer grant required", http.StatusUnauthorized)
 				return
@@ -112,7 +112,7 @@ func (h *Hub) Handler() http.Handler {
 
 func (h *Hub) grant(ctx context.Context) Grant {
 	key, _ := ctx.Value(accessKey{}).(string)
-	return (*h.access.Load())[key]
+	return h.access.Load().tokens[key]
 }
 
 func (h *Hub) page(ctx context.Context, id string, after int64, action string) (wire.Page, bool) {
@@ -136,6 +136,13 @@ func (h *Hub) page(ctx context.Context, id string, after int64, action string) (
 			e.Text = ""
 			e.Kind = "snapshot"
 			p.Events = append(p.Events, e)
+		} else if len(t.rows) > 0 {
+			// A live-only viewer may have missed the state invalidation.
+			// Return only the current barrier, never the previous terminal.
+			e := t.rows[len(t.rows)-1].event
+			if e.Kind == "link-dead" || e.Kind == "gap" {
+				p.Events = append(p.Events, e)
+			}
 		}
 		return p, true
 	case "live":
@@ -143,11 +150,13 @@ func (h *Hub) page(ctx context.Context, id string, after int64, action string) (
 			return wire.Page{}, false
 		}
 	case "export":
-		if !r.Export || !r.History {
+		if !r.Export || !r.History || !r.Live && !t.Ended {
 			return wire.Page{}, false
 		}
 	case "history":
-		if !r.History {
+		// Without live access, polling even a single page of an active
+		// session would bypass the live restriction.
+		if !r.History || !r.Live && !t.Ended {
 			return wire.Page{}, false
 		}
 	default:
@@ -196,7 +205,8 @@ func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
 		if !ok || resume && !p.Session.Rights.History || record && !p.Session.Rights.Export {
 			return
 		}
-		for _, e := range p.Events {
+		for i := range p.Events {
+			e := &p.Events[i]
 			data, err := json.Marshal(e)
 			if err != nil {
 				return

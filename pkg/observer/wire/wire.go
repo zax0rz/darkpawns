@@ -54,9 +54,11 @@ type Event struct {
 	Tick               int64 // microseconds since run start; not comparable between runs
 	Pulse              int64
 	Kind, Source, Text string
-	State              *Sheet    `json:",omitempty"`
-	Vitals             *Vitals   `json:",omitempty"`
-	Decision           *Decision `json:",omitempty"`
+	// SheetID is the original full sheet when a live snapshot also contains a later vital sample.
+	SheetID  int64     `json:",omitempty"`
+	State    *Sheet    `json:",omitempty"`
+	Vitals   *Vitals   `json:",omitempty"`
+	Decision *Decision `json:",omitempty"`
 	// Ref retains the upstream ordinal on imports.
 	Ref string `json:",omitempty"`
 }

@@ -105,6 +105,7 @@ var allowedWebSocketOrigins = []string{
 // Manager handles all active sessions.
 type Manager struct {
 	observer        *observer.Hub
+	observers       sync.Map // *game.Player -> *observation, independent of the lifecycle lock
 	outputBatch     heartbeatOutput
 	deferAsyncMu    sync.Mutex
 	deferAsyncDepth int

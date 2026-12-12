@@ -28,7 +28,7 @@ type Hub struct {
 	salt   string
 	hello  wire.Hello
 	start  time.Time
-	access atomic.Pointer[grants]
+	access atomic.Pointer[permissions]
 	pulse  atomic.Int64
 	next   atomic.Uint64
 	queue  chan packet
@@ -72,7 +72,7 @@ func Open(ctx context.Context, dir, build string) (*Hub, error) {
 	var salt [32]byte
 	rand.Read(salt[:])
 	h := &Hub{salt: hex.EncodeToString(salt[:]), hello: wire.Hello{Version: wire.Version, Run: hex.EncodeToString(id[:]), Build: build}, start: time.Now(), queue: make(chan packet, 1024), tracks: map[string]*track{}}
-	h.access.Store(&g)
+	h.install(g)
 	go h.consume(ctx)
 	go h.reload(ctx, dir)
 	return h, nil
@@ -92,7 +92,7 @@ func (h *Hub) reload(ctx context.Context, dir string) {
 				slog.Error("Observer denied all access", "error", err)
 			}
 			failed = err != nil
-			h.access.Store(&g)
+			h.install(g)
 			h.mu.Lock()
 			for id, t := range h.tracks {
 				if !h.Enabled(t.Name, t.player) {
@@ -107,14 +107,7 @@ func (h *Hub) reload(ctx context.Context, dir string) {
 }
 
 func (h *Hub) Enabled(name string, player int) bool {
-	if h != nil {
-		for _, g := range *h.access.Load() {
-			if (g.Rights.Live || g.Rights.History) && g.allows(name, player) {
-				return true
-			}
-		}
-	}
-	return false
+	return h != nil && player > 0 && time.Now().Before(h.access.Load().enabled[identity{name, player}])
 }
 func (h *Hub) Pulse() { h.pulse.Add(1) }
 func (h *Hub) Start(name string, player int, kind string) *Source {
@@ -249,8 +242,13 @@ func (t *track) add(e wire.Event, size int) {
 	if e.Vitals != nil && t.snapshot.State != nil {
 		st := *t.snapshot.State
 		st.Vitals = e.Vitals
+		basis := t.snapshot.SheetID
+		if basis == 0 {
+			basis = t.snapshot.ID
+		}
 		t.snapshot = e
 		t.snapshot.State = &st
+		t.snapshot.SheetID = basis
 	}
 	t.rows = append(t.rows, entry{e, size})
 	t.size += size

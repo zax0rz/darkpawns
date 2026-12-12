@@ -48,7 +48,7 @@ var (
 		"You (?:get|wear|wield|remove|stop using|put|drop|buy|drink|eat|receive|gain|need) [\\pL0-9 ,'-]{1,128}[.!]|" +
 		"(?:Strength|Wisdom|Dexterity|Intelligence|Constitution|Charisma): +\\([a-z ]{1,32}\\)|" +
 		"(?:\\[ *Exits: [a-z ]*\\]|Exits: [a-z ]+|[0-9]+H +[0-9]+M +[0-9]+V *>)|" +
-		"They don't seem to be here\\.|You wimp out, and attempt to flee!|Your current wimp level is [0-9]+ hit points\\.|You're not using anything\\.|Your current ability scores:|You are dead!|You're dead!|PANIC!|Nothing\\.|Huh\\?!|No way!|Ouch!|That really did HURT!|You wish that your wounds would stop BLEEDING!|The Temple Square|Darkness)$")
+		"They don't seem to be here\\.|You wimp out, and attempt to flee!|Your current wimp level is [0-9]+ hit points\\.|You're not using anything\\.|Your current ability scores:|You are dead!|You're dead!|PANIC!(?:  You couldn't escape!)?|Nothing\\.|Huh\\?!|No way!|Ouch!|That really did HURT!|You wish that your wounds would stop BLEEDING!|The Temple Square|Darkness)$")
 	sensitive = regexp.MustCompile(`(?i)\b(tells?|whispers?|asks?|says?|gossips?|chats?|shouts?|auctions?|hollers?|grats|newbie|clan|group|password|passwd|passphrase|secret|mail|writes?|replies|pages?|emotes?)\b`)
 )
 

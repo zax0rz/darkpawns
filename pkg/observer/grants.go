@@ -22,6 +22,34 @@ type Grant struct {
 }
 type grants map[string]Grant
 
+type identity struct {
+	name string
+	id   int
+}
+
+// Reload builds the index off the game loop. Producers check a single
+// immutable entry even when many spectators share one character.
+type permissions struct {
+	tokens  grants
+	enabled map[identity]time.Time
+}
+
+func (h *Hub) install(g grants) {
+	p := &permissions{tokens: g, enabled: make(map[identity]time.Time)}
+	for _, grant := range g {
+		if !grant.Rights.Live && !grant.Rights.History {
+			continue
+		}
+		for name, id := range grant.Players {
+			k := identity{name, id}
+			if p.enabled[k].Before(grant.Expires) {
+				p.enabled[k] = grant.Expires
+			}
+		}
+	}
+	h.access.Store(p)
+}
+
 func Digest(secret string) string {
 	d := sha256.Sum256([]byte(secret))
 	return hex.EncodeToString(d[:])

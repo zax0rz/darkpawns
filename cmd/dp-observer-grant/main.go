@@ -31,6 +31,9 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
+	if g.Rights.Export && !g.Rights.History {
+		log.Fatal("add -history to issue an export grant")
+	}
 	g.Players = map[string]int{}
 	for p := range strings.SplitSeq(*players, ",") {
 		name, n, _ := strings.Cut(p, ":")

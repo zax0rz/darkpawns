@@ -88,7 +88,8 @@ def main():
                 session = sessions[0]
                 print("Vanilla telnet · Wren, mortal level 1", flush=True)
                 pause("Open Wren")
-                for command in ["inventory", "equipment", "abilities", "score", "look", "wimpy", "wear all", "kill phantom", "flee"]:
+                commands = ["inventory", "equipment", "abilities", "score", "look", "wimpy", "wear all", "kill phantom", "flee"]
+                for command in commands:
                     if command == "wear all":
                         pause("Rewind or pause the viewer")
                     cursor = api(url, token, "roster")["Sessions"][0]["Last"]
@@ -120,14 +121,19 @@ def main():
                         start = state["Vitals"]["Move"]
                     if command == "wear all":
                         assert len(state["Equipment"]) == 3 and not state["Inventory"]
-                    if command == "flee":
+                    # Real time changes the draw sequence. If the game
+                    # rejects this escape (src/act.offensive.c:415), walk
+                    # through the infirmary's exit to check movement.
+                    if command == "flee" and b"PANIC!  You couldn't escape!" in actual:
+                        commands.append("north")
+                    elif command in ("flee", "north"):
                         assert state["Vitals"]["Move"] < start
                     print(command, events[0]["ID"], events[-1]["ID"], len(actual),
                           hashlib.sha256(actual).hexdigest(), flush=True)
                 read("tell Vigil sentinelPrivate")
                 page = api(url, token, "history?id=" + session["ID"])
                 assert not any(secret in json.dumps(page) for secret in ("testpass42", "sentinelPrivate"))
-                print("PASS · 9 terminal responses, prompts, commands and snapshots", flush=True)
+                print(f"PASS · {len(commands)} terminal responses, prompts, commands and snapshots", flush=True)
                 pause("Follow live and inspect equipment")
             pause("Inspect link loss")
             for path in (d / "grants").glob("*.json"):

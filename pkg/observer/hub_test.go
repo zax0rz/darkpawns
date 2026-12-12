@@ -24,7 +24,7 @@ func grantsFor(key string, r wire.Rights) grants {
 func testHub(key string) *Hub {
 	g := grantsFor(key, wire.Rights{Roster: true, Live: true, History: true, Export: true})
 	h := &Hub{start: time.Now(), hello: wire.Hello{Run: "test", Version: 1}, queue: make(chan packet, 2), tracks: map[string]*track{}}
-	h.access.Store(&g)
+	h.install(g)
 	return h
 }
 
@@ -59,8 +59,8 @@ func TestPermissions(t *testing.T) {
 	for mask := range 16 {
 		r := wire.Rights{Roster: mask&1 != 0, History: mask&2 != 0, Live: mask&4 != 0, Export: mask&8 != 0}
 		g := grantsFor(key, r)
-		h.access.Store(&g)
-		for path, want := range map[string]bool{"roster": r.Roster, "history?id=" + src.id: r.History, "snapshot?id=" + src.id: r.Live, "export?id=" + src.id: r.Export && r.History, "history?id=other": false} {
+		h.install(g)
+		for path, want := range map[string]bool{"roster": r.Roster, "history?id=" + src.id: r.History && r.Live, "snapshot?id=" + src.id: r.Live, "export?id=" + src.id: r.Export && r.History && r.Live, "history?id=other": false} {
 			if got := get(path, key); (got.Code == 200) != want {
 				t.Fatalf("%s: %d %s", path, mask, got.Body.String())
 			}
@@ -86,7 +86,7 @@ func TestPermissions(t *testing.T) {
 	expired := g[Digest(key)]
 	expired.Expires = time.Now()
 	g[Digest(key)] = expired
-	h.access.Store(&g)
+	h.install(g)
 	if src.Active() || get("roster", key).Code != 401 || get("live?id="+src.id, key).Code != 401 {
 		t.Fatal("expired token")
 	}
@@ -187,5 +187,52 @@ func BenchmarkHandoff(b *testing.B) {
 	for b.Loop() {
 		s.Send(wire.Event{Text: "You flee head over heels.", Kind: "output"})
 		<-h.queue
+	}
+}
+
+func TestHistoryOnlyRequiresEnd(t *testing.T) {
+	key := strings.Repeat("b", 64)
+	h := testHub(key)
+	h.install(grantsFor(key, wire.Rights{Roster: true, History: true, Export: true}))
+	s := h.Start("Wren", 7, "login")
+	h.append(<-h.queue)
+	ctx := context.WithValue(t.Context(), accessKey{}, Digest(key))
+	for _, action := range []string{"snapshot", "live", "history", "export"} {
+		if _, ok := h.page(ctx, s.id, 0, action); ok {
+			t.Fatal("active session exposed", action)
+		}
+	}
+	s.End("logout")
+	h.append(<-h.queue)
+	for _, action := range []string{"history", "export"} {
+		if p, ok := h.page(ctx, s.id, 0, action); !ok || len(p.Events) != 2 || !p.Session.Ended {
+			t.Fatal("missing ended session", action)
+		}
+	}
+}
+
+func TestSnapshotKeepsSheetAge(t *testing.T) {
+	key := strings.Repeat("a", 64)
+	h := testHub(key)
+	s := h.Start("Wren", 7, "login")
+	h.append(<-h.queue)
+	ctx := context.WithValue(t.Context(), accessKey{}, Digest(key))
+	for _, e := range []wire.Event{
+		{Kind: "prompt", State: &wire.Sheet{Room: "The Road"}},
+		{Kind: "damage", Vitals: &wire.Vitals{HP: 9, MaxHP: 21}},
+		{Kind: "round", Vitals: &wire.Vitals{HP: 5, MaxHP: 21}},
+	} {
+		s.Send(e)
+		h.append(<-h.queue)
+	}
+	p, ok := h.page(ctx, s.id, 0, "snapshot")
+	if !ok || len(p.Events) != 1 || p.Events[0].ID != 4 || p.Events[0].SheetID != 2 || p.Events[0].State.Vitals.HP != 5 {
+		t.Fatal(p)
+	}
+	s.Send(wire.Event{Kind: "link-dead"})
+	h.append(<-h.queue)
+	p, ok = h.page(ctx, s.id, 0, "snapshot")
+	if !ok || len(p.Events) != 1 || p.Events[0].Kind != "link-dead" || p.Events[0].State != nil {
+		t.Fatal("stale snapshot", p)
 	}
 }

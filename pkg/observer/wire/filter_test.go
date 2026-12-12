@@ -12,3 +12,10 @@ func TestPrivateFrames(t *testing.T) {
 		t.Fatal("lost play")
 	}
 }
+
+// src/act.offensive.c:415. A failed escape is a different outcome.
+func TestFailedEscape(t *testing.T) {
+	if !Output("PANIC!  You couldn't escape!\r\n") || Output("PANIC!  You couldn't escape! private") {
+		t.Fatal("failed escape filter")
+	}
+}
