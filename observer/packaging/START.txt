@@ -1,0 +1,24 @@
+Dark Pawns Observer
+Unsigned review build
+
+On Linux, install GTK 3 and WebKitGTK 4.1. Open dark-pawns-observer
+directly, or run ./install.sh for the current account. Run ./install.sh
+--remove from the unpacked folder to remove the menu entry and app.
+
+On Windows, install the Microsoft Edge WebView2 runtime. Use the setup
+program or open Dark Pawns Observer.exe from the unpacked archive.
+On macOS, drag Dark Pawns Observer.app to Applications. Only run software
+you trust. Follow your organization's signing requirements.
+
+Open sample starts a synthetic party at event 16. Press Right to watch
+Wren's next input. Press Ctrl+F or Command+F to find flee. Press Escape
+to return to the transcript. Choose Sessions to see the other characters.
+
+Live viewing requires the game's HTTP address and a separate observer
+token from its operator. Use HTTPS except on loopback. Recording starts
+only if you select it and the server grants both history and export.
+
+Sign out before deleting an active recording. Forget removes a saved
+server and its remembered token. Uninstalling leaves personal data in
+place. Back up the closed library before upgrading or reverting versions.
+Read NOTICES.txt for licenses.

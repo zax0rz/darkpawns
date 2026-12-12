@@ -1,0 +1,158 @@
+name: Dark Pawns Observer
+
+on:
+  pull_request:
+    paths:
+      - 'observer/**'
+      - 'pkg/observer/**'
+      - 'pkg/session/**'
+      - 'pkg/game/**'
+      - 'pkg/telnet/**'
+      - 'cmd/server/**'
+      - 'cmd/dp-observer-grant/**'
+      - 'website/static/icon-512.png'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/observer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOEXPERIMENT: nojsonv2
+
+jobs:
+  native:
+    name: Package and exercise on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            tags: desktop,gtk3
+          - os: macos-15
+            tags: desktop
+          - os: windows-2025
+            tags: desktop
+    defaults:
+      run:
+        working-directory: observer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: observer/go.mod
+          cache-dependency-path: |
+            go.sum
+            observer/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: observer/.node-version
+          cache: npm
+          cache-dependency-path: observer/frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install WebKitGTK, telnet and virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev xvfb xauth dbus-x11 desktop-file-utils inetutils-telnet xdotool at-spi2-core python3-gi gir1.2-atspi-2.0 libglib2.0-bin
+      - name: Locate NSIS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (!(Test-Path "$dir\makensis.exe")) {
+            choco install nsis --version=3.11 -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          if (!(Test-Path "$dir\makensis.exe")) { throw 'Missing makensis' }
+          $dir >> $env:GITHUB_PATH
+      - name: Install pinned Wails CLI
+        run: go install -tags ${{ matrix.tags }} github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+      - name: Install locked frontend dependencies
+        run: npm ci --prefix frontend
+      - name: Check the committed desktop bindings
+        shell: bash
+        run: |
+          python scripts/build.py bindings
+          git diff --exit-code -- frontend/bindings
+          test -z "$(git status --porcelain -- frontend/bindings)"
+      - name: Frontend unit tests
+        run: npm test --prefix frontend
+      - name: Embedded frontend and installer
+        run: python scripts/build.py package
+      - name: Vet
+        run: go vet -tags ${{ matrix.tags }} ./...
+      - name: Go tests with race detection
+        if: runner.os != 'Windows'
+        run: go test -count=1 -race -tags ${{ matrix.tags }} ./...
+      - name: Windows Go tests
+        if: runner.os == 'Windows'
+        run: go test -count=1 -tags desktop ./...
+      - name: Lint application and replay engine
+        if: runner.os == 'Linux'
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          golangci-lint run --build-tags desktop,gtk3 ./...
+      - name: Keyboard, layout, axe and replay in Chromium
+        if: runner.os == 'Linux'
+        run: |
+          (cd frontend && npx --no-install playwright install --with-deps chromium)
+          npm run build:test --prefix frontend
+          OBSERVER_UI=1 go test -tags observerui -count=1 -v -run '^TestBrowser$' .
+      - name: Server contracts, TCP parity and vanilla telnet
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          go test -race -count=1 ./pkg/observer/...
+          go test -race -count=1 -run '^(TestObserver|TestPracticeCache)' ./pkg/session
+          go build -trimpath -ldflags "-X main.commit=$(git rev-parse --short=12 HEAD)" -o "$RUNNER_TEMP/server" ./cmd/server
+          go build -trimpath -o "$RUNNER_TEMP/grant" ./cmd/dp-observer-grant
+          python observer/tests/local.py "$RUNNER_TEMP"
+          python observer/tests/vanilla.py "$RUNNER_TEMP"
+          python observer/tests/party.py "$RUNNER_TEMP"
+      - name: Exercise a mortal, rewind and reopen the library in the native app
+        if: runner.os == 'Linux'
+        run: /usr/bin/python3 -B tests/desktop_linux.py "$RUNNER_TEMP"
+      - name: Check Debian and portable installs and launch both under GTK
+        if: runner.os == 'Linux'
+        env:
+          GDK_BACKEND: x11
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+          GTK_USE_PORTAL: '0'
+          GIO_USE_PORTALS: '0'
+          NO_AT_BRIDGE: '1'
+        run: |
+          name=$(basename out/*-linux-*.sha256 .sha256)
+          xvfb-run -a dbus-run-session --config-file="$PWD/tests/session-bus.conf" -- ./tests/package-linux.sh "$name"
+      - name: Verify and mount the DMG, copy the app and launch it
+        if: runner.os == 'macOS'
+        run: |
+          cd out
+          shasum -a 256 -c ./*-darwin-*.sha256
+          volume=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$volume" ./*.dmg
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$RUNNER_TEMP/Dark Pawns Observer.app"
+          ditto "$volume/Dark Pawns Observer.app" "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          test -s "$app/Contents/Resources/NOTICES.txt"
+          "$app/Contents/MacOS/dark-pawns-observer" --smoke
+      - name: Verify, install, launch and uninstall on Windows
+        if: runner.os == 'Windows'
+        run: ./tests/package-windows.ps1
+      - name: Retain unsigned packages for manual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: observer-${{ matrix.os }}
+          path: observer/out/*
+          retention-days: 7
+          if-no-files-found: error
