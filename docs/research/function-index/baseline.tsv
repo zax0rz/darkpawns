@@ -590,10 +590,13 @@ src/handler.c:affect_total	pkg/game/player_stats.go	(Player).GetEquipAffects	spl
 src/handler.c:apply_ac	pkg/game/equipment.go	(Equipment).GetArmorClass	primary
 src/handler.c:apply_ac	pkg/game/equipment.go	armorFactorForSlot	split
 src/handler.c:char_from_room	pkg/game/shoot.go	(World).TransferRangedVictim	primary
+src/handler.c:char_from_room	pkg/game/mob.go	(MobInstance).moveRoomLocked	split
+src/handler.c:char_from_room	pkg/game/world.go	(World).removeRoomMobLocked	split
 src/handler.c:char_to_room	pkg/game/act.go	(World).actChar	primary
 src/handler.c:char_to_room	pkg/game/shoot.go	(World).TransferRangedVictim	split
 src/handler.c:char_to_room	pkg/game/world.go	(World).GetPlayersInRoom	split
 src/handler.c:char_to_room	pkg/game/world_scriptable.go	(World).GetPlayersInRoomScriptable	split
+src/handler.c:char_to_room	pkg/game/world.go	(World).addRoomMobLocked	split
 src/handler.c:check_for_bad_stats	pkg/game/bad_stats.go	(World).ReplayEquipmentBadStats	primary
 src/handler.c:check_for_bad_stats	pkg/game/bad_stats.go	badStat	split
 src/handler.c:check_for_bad_stats	pkg/game/bad_stats.go	badStatLine	split
