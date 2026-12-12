@@ -185,7 +185,7 @@ func TestSwitchedMobileMovementLooksAtDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 	mob := NewMob(&parser.Mob{VNum: 9001, Keywords: "watcher", ShortDesc: "a watcher"}, 1001)
-	w.activeMobs[mob.GetID()] = mob
+	w.registerActiveMobLocked(mob)
 
 	var ownerOutput, bodyOutput strings.Builder
 	w.MessageSink = func(name string, message []byte) {

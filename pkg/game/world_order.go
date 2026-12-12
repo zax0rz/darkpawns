@@ -1,6 +1,10 @@
 package game
 
-import "sort"
+import (
+	"cmp"
+	"slices"
+	"sort"
+)
 
 // orderedCharacter is one body in C's global character_list. Player and
 // mobile bodies live in separate Go registries, so sequence merges their
@@ -103,11 +107,14 @@ func (w *World) cOrderedCharacters() []orderedCharacter {
 // newest-first character_list snapshot recovers it. The playing-descriptor
 // predicate is C's !i->connected && i->character.
 func (w *World) playingPlayersInDescriptorOrder() []*Player {
-	ordered := w.cOrderedCharacters()
+	ordered := w.COrderedPlayers()
+	if len(ordered) == 0 {
+		return nil
+	}
 	players := make([]*Player, 0, len(ordered))
-	for _, entry := range ordered {
-		if entry.player != nil && w.playerHasPlayingDescriptor(entry.player) {
-			players = append(players, entry.player)
+	for _, player := range ordered {
+		if w.playerHasPlayingDescriptor(player) {
+			players = append(players, player)
 		}
 	}
 	return players
@@ -157,14 +164,28 @@ func (w *World) COrderedMobs() []*MobInstance {
 }
 
 // COrderedPlayers returns all live players in C's character_list order
-// (newest-first).
+// (newest-first), reading only w.players without scanning or sorting mobs.
 func (w *World) COrderedPlayers() []*Player {
-	ordered := w.cOrderedCharacters()
-	players := make([]*Player, 0, len(ordered))
-	for _, entry := range ordered {
-		if entry.player != nil {
-			players = append(players, entry.player)
+	w.mu.RLock()
+	if len(w.players) == 0 {
+		w.mu.RUnlock()
+		return nil
+	}
+	players := make([]*Player, 0, len(w.players))
+	for _, player := range w.players {
+		if player != nil {
+			players = append(players, player)
 		}
+	}
+	w.mu.RUnlock()
+
+	if len(players) > 1 {
+		slices.SortStableFunc(players, func(a, b *Player) int {
+			if a.characterSequence != b.characterSequence {
+				return cmp.Compare(b.characterSequence, a.characterSequence)
+			}
+			return cmp.Compare(a.Name, b.Name)
+		})
 	}
 	return players
 }

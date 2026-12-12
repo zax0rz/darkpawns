@@ -112,7 +112,7 @@ func TestDamageEntryBreaksFollower(t *testing.T) {
 		w.mu.Lock()
 		mob.ID = w.nextMobID
 		w.nextMobID++
-		w.activeMobs[mob.ID] = mob
+		w.registerActiveMobLocked(mob)
 		w.mu.Unlock()
 		victim.SetFollowingBody(mob)
 		output := wireDamageTestCombat(t, w)

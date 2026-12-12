@@ -861,7 +861,7 @@ func main() {
 			case <-ticker.C:
 				metrics.SetPlayersOnline(gameWorld.GetPlayerCount())
 				metrics.SetRoomsActive(len(gameWorld.Rooms()))
-				metrics.SetMobsActive(len(gameWorld.GetAllMobs()))
+				metrics.SetMobsActive(gameWorld.ActiveMobCount())
 			}
 		}
 	}()

@@ -15,7 +15,7 @@ func TestMobileActivityRunsMobGreetAfterWander(t *testing.T) {
 	}, 1002)
 	dog.ID = 1
 	w.mu.Lock()
-	w.activeMobs[dog.ID] = dog
+	w.registerActiveMobLocked(dog)
 	w.nextMobID = 2
 	w.mu.Unlock()
 	observer := NewPlayer(1, "Observer", 1002)

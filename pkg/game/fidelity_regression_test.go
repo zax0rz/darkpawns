@@ -138,7 +138,7 @@ func TestFidelityStealMobRestrictions(t *testing.T) {
 		activeMobs:      make(map[int]*MobInstance),
 	}
 	world.players[thief.Name] = thief
-	world.activeMobs[mob.GetID()] = mob
+	world.registerActiveMobLocked(mob)
 	mob.AddToInventory(item)
 
 	// Perform steal

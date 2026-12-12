@@ -2,8 +2,10 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -139,8 +141,9 @@ type World struct {
 	CharacterCommandDirectExecFunc CharacterCommandDirectExecFunc
 
 	// Runtime state
-	players               map[string]*Player   // keyed by player name
-	activeMobs            map[int]*MobInstance // keyed by instance ID
+	players               map[string]*Player     // keyed by player name
+	activeMobs            map[int]*MobInstance   // keyed by instance ID
+	roomMobs              map[int][]*MobInstance // per-room mob index (mirrors C world[room].people)
 	nextMobID             int
 	nextCharacterSequence uint64
 	nextRoomEntrySequence uint64
@@ -301,6 +304,7 @@ func NewWorld(parsed *parser.World) (*World, error) {
 		zones:                    make(map[int]*parser.Zone),
 		players:                  make(map[string]*Player),
 		activeMobs:               make(map[int]*MobInstance),
+		roomMobs:                 make(map[int][]*MobInstance),
 		nextMobID:                1,
 		pendingPlayerExtractions: make(map[*Player]struct{}),
 		pendingMobileExtractions: make(map[*MobInstance]struct{}),
@@ -769,6 +773,13 @@ func (w *World) GetPlayerCount() int {
 	return len(w.players)
 }
 
+// ActiveMobCount returns the number of active mobile instances without sorting.
+func (w *World) ActiveMobCount() int {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return len(w.activeMobs)
+}
+
 // GetAllPlayers returns all online players.
 // GetAllPlayers returns all active players in C's character_list order
 // (newest-first).
@@ -962,6 +973,10 @@ func (w *World) GetPlayersInRoom(roomVNum int) []*Player {
 	// acquire the player's own lock; holding w.mu.RLock across them is the same
 	// nested-lock stall GetMobsInRoom documents.
 	w.mu.RLock()
+	if len(w.players) == 0 {
+		w.mu.RUnlock()
+		return nil
+	}
 	allPlayers := make([]*Player, 0, len(w.players))
 	for _, p := range w.players {
 		allPlayers = append(allPlayers, p)
@@ -1040,9 +1055,77 @@ func (w *World) spawnMob(vnum int, roomVNum int) (*MobInstance, error) {
 	mob.characterSequence = w.nextCharacterSequence
 	w.nextRoomEntrySequence++
 	mob.RoomEntrySequence = w.nextRoomEntrySequence
-	w.activeMobs[w.nextMobID] = mob
+	w.registerActiveMobLocked(mob)
 	w.nextMobID++
 	return mob, nil
+}
+
+// registerActiveMobLocked inserts mob into w.activeMobs and indexes it in
+// w.roomMobs when placed in a valid room. Caller holds w.mu.Lock().
+func (w *World) registerActiveMobLocked(mob *MobInstance) {
+	if mob == nil {
+		return
+	}
+	if mob.world == nil {
+		mob.world = w
+	}
+	if w.activeMobs == nil {
+		w.activeMobs = make(map[int]*MobInstance)
+	}
+	w.activeMobs[mob.ID] = mob
+	if mob.RoomVNum >= 0 {
+		w.addRoomMobLocked(mob.RoomVNum, mob)
+	}
+}
+
+// addRoomMobLocked prepends mob to w.roomMobs[roomVNum], matching C's
+// char_to_room head insert on world[room].people (src/handler.c:537-538).
+// Caller holds w.mu.Lock().
+func (w *World) addRoomMobLocked(roomVNum int, mob *MobInstance) {
+	if roomVNum < 0 || mob == nil {
+		return
+	}
+	if w.roomMobs == nil {
+		w.roomMobs = make(map[int][]*MobInstance)
+	}
+	mobs := w.roomMobs[roomVNum]
+	for i, existing := range mobs {
+		if existing == mob {
+			if i == 0 {
+				return
+			}
+			copy(mobs[1:i+1], mobs[:i])
+			mobs[0] = mob
+			return
+		}
+	}
+	mobs = append(mobs, nil)
+	copy(mobs[1:], mobs[:len(mobs)-1])
+	mobs[0] = mob
+	w.roomMobs[roomVNum] = mobs
+}
+
+// removeRoomMobLocked removes mob from w.roomMobs[roomVNum] while preserving
+// relative arrival order, matching C's char_from_room REMOVE_FROM_LIST
+// (src/handler.c:523). Caller holds w.mu.Lock().
+func (w *World) removeRoomMobLocked(roomVNum int, mob *MobInstance) {
+	if roomVNum < 0 || mob == nil || w.roomMobs == nil {
+		return
+	}
+	mobs := w.roomMobs[roomVNum]
+	for i, existing := range mobs {
+		if existing == mob {
+			copy(mobs[i:], mobs[i+1:])
+			mobs[len(mobs)-1] = nil
+			mobs = mobs[:len(mobs)-1]
+			if len(mobs) == 0 {
+				delete(w.roomMobs, roomVNum)
+			} else {
+				w.roomMobs[roomVNum] = mobs
+			}
+			return
+		}
+	}
 }
 
 // spawnMobQuiet is spawnMob; kept for its callers.
@@ -1097,15 +1180,18 @@ func (w *World) CreateMobileI(ch any, vnum, roomVNum, level int, hunting bool) (
 // lists until extract_pending_chars at the next heartbeat (handler.c:1194-1209;
 // comm.c:805), so removal and combat retirement belong to that final pass.
 func (w *World) ExtractMob(mob *MobInstance) {
+	if mob == nil {
+		return
+	}
 	w.mu.Lock()
-	for _, m := range w.activeMobs {
-		if m == mob {
-			m.mu.Lock()
-			m.Flags |= 1 << uint(MobFlagExtract)
-			m.mu.Unlock()
-			w.pendingMobileExtractions[m] = struct{}{}
-			break
+	if m := w.activeMobs[mob.ID]; m == mob {
+		m.mu.Lock()
+		m.Flags |= 1 << uint(MobFlagExtract)
+		m.mu.Unlock()
+		if w.pendingMobileExtractions == nil {
+			w.pendingMobileExtractions = make(map[*MobInstance]struct{})
 		}
+		w.pendingMobileExtractions[m] = struct{}{}
 	}
 	w.mu.Unlock()
 }
@@ -1230,31 +1316,34 @@ func (w *World) GetMobByName(name string) *MobInstance {
 // GetMobsInRoom returns all mobs in a given room in C's world[room].people
 // order (newest arrival first, tie-break on Name for determinism, R3).
 func (w *World) GetMobsInRoom(roomVNum int) []*MobInstance {
-	// Snapshot the mob list under the world lock, then query each mob's room
-	// OUTSIDE the world lock. mob.GetRoom() acquires m.mu.RLock(); holding
-	// w.mu.RLock() concurrently creates a nested-lock scenario: if a pending
-	// writer queues on w.mu between the outer RLock and mob.GetRoom()'s inner
-	// RLock, mob.GetRoom() blocks while the outer RLock is held — deadlock.
-	w.mu.RLock()
-	allMobs := make([]*MobInstance, 0, len(w.activeMobs))
-	for _, mob := range w.activeMobs {
-		allMobs = append(allMobs, mob)
+	if roomVNum < 0 {
+		return nil
 	}
+	// Snapshot the room's mob list under the world lock, then read per-mob
+	// arrival metadata OUTSIDE the world lock. mob.GetRoomEntrySequence()
+	// acquires m.mu.RLock(); holding w.mu.RLock() concurrently creates a
+	// nested-lock scenario: if a pending writer queues on w.mu between the
+	// outer RLock and the inner lock, the reader blocks while holding the
+	// outer RLock — deadlock.
+	w.mu.RLock()
+	roomMobs := w.roomMobs[roomVNum]
+	if len(roomMobs) == 0 {
+		w.mu.RUnlock()
+		return nil
+	}
+	mobs := make([]*MobInstance, len(roomMobs))
+	copy(mobs, roomMobs)
 	w.mu.RUnlock()
 
-	var mobs []*MobInstance
-	for _, mob := range allMobs {
-		if mob.GetRoom() == roomVNum {
-			mobs = append(mobs, mob)
-		}
+	if len(mobs) > 1 {
+		slices.SortStableFunc(mobs, func(a, b *MobInstance) int {
+			sa, sb := a.GetRoomEntrySequence(), b.GetRoomEntrySequence()
+			if sa != sb {
+				return cmp.Compare(sb, sa)
+			}
+			return cmp.Compare(a.GetName(), b.GetName())
+		})
 	}
-	sort.SliceStable(mobs, func(i, j int) bool {
-		si, sj := mobs[i].GetRoomEntrySequence(), mobs[j].GetRoomEntrySequence()
-		if si != sj {
-			return si > sj
-		}
-		return mobs[i].GetName() < mobs[j].GetName()
-	})
 	return mobs
 }
 

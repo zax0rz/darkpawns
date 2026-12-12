@@ -43,7 +43,7 @@ func huntVoiceWorld(t *testing.T) (*World, *MobInstance, *Player, *Player, map[s
 		Int: 11, Wis: 11,
 	}, 1001)
 	w.mu.Lock()
-	w.activeMobs[mob.ID] = mob
+	w.registerActiveMobLocked(mob)
 	w.mu.Unlock()
 
 	prey := NewPlayer(1, "Prey", 1004)
