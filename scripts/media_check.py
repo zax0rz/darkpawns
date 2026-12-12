@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "docs/images/generated/manifest.json"
 REQUIRED_OUTPUTS = {
+    "observer-first.png", "observer-reading.png", "observer-find.png",
     "admin-configuration.png", "admin-object-editor.png", "admin-mob-editor.png",
     "admin-zone-editor.png", "admin-lua-scripts.png",
     "admin-dashboard.png", "admin-player-editor.png", "admin-player-editor.gif",

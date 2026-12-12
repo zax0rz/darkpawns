@@ -395,6 +395,10 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/host/motd-editor/,src/content/docs/host/motd-editor.md,docs,authored technical documentation,3,technical accuracy review,627,,,
 /docs/host/notifications.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,1096,,,
 /docs/host/notifications/,src/content/docs/host/notifications.md,docs,authored technical documentation,3,technical accuracy review,1096,,,
+/docs/host/observer-troubleshooting.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,629,,,
+/docs/host/observer-troubleshooting/,src/content/docs/host/observer-troubleshooting.md,docs,authored technical documentation,3,technical accuracy review,629,,,
+/docs/host/observer.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,682,,,
+/docs/host/observer/,src/content/docs/host/observer.md,docs,authored technical documentation,3,technical accuracy review,682,,,
 /docs/host/player-management.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,717,,,
 /docs/host/player-management/,src/content/docs/host/player-management.md,docs,authored technical documentation,3,technical accuracy review,717,,,
 /docs/host/players-cannot-connect.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,413,,,
@@ -411,6 +415,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/play/directions/,src/content/docs/play/directions.mdx,docs,authored technical documentation,3,technical accuracy review,302,,,
 /docs/play/first-hour.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,1031,,,
 /docs/play/first-hour/,src/content/docs/play/first-hour.md,docs,authored technical documentation,3,technical accuracy review,1031,,,
+/docs/play/observer.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,715,,,
+/docs/play/observer/,src/content/docs/play/observer.md,docs,authored technical documentation,3,technical accuracy review,715,,,
 /docs/project.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,99,,,
 /docs/project/,src/content/docs/project/index.mdx,docs,authored technical documentation,3,technical accuracy review,99,,,
 /docs/project/architecture.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,235,,,
@@ -603,6 +609,20 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/reference/api/admin/operations/update-agent-status/,cmd/admin-openapi/main.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,cmd/admin-openapi/main.go#/paths//admin/agents/status/post
 /docs/reference/api/admin/operations/update-finding.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,cmd/admin-openapi/main.go#/paths//admin/findings/{id}/put
 /docs/reference/api/admin/operations/update-finding/,cmd/admin-openapi/main.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,cmd/admin-openapi/main.go#/paths//admin/findings/{id}/put
+/docs/reference/api/observer.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,pkg/observer/http.go#/OpenAPI
+/docs/reference/api/observer/,pkg/observer/http.go,docs,generated OpenAPI reference index,3,verify generated source and representative output,0,,,pkg/observer/http.go#/OpenAPI
+/docs/reference/api/observer/operations/get-capabilities.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,pkg/observer/http.go#/paths//capabilities/get
+/docs/reference/api/observer/operations/get-capabilities/,pkg/observer/http.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,pkg/observer/http.go#/paths//capabilities/get
+/docs/reference/api/observer/operations/get-export.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,pkg/observer/http.go#/paths//export/get
+/docs/reference/api/observer/operations/get-export/,pkg/observer/http.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,pkg/observer/http.go#/paths//export/get
+/docs/reference/api/observer/operations/get-history.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,pkg/observer/http.go#/paths//history/get
+/docs/reference/api/observer/operations/get-history/,pkg/observer/http.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,pkg/observer/http.go#/paths//history/get
+/docs/reference/api/observer/operations/get-roster.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,pkg/observer/http.go#/paths//roster/get
+/docs/reference/api/observer/operations/get-roster/,pkg/observer/http.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,pkg/observer/http.go#/paths//roster/get
+/docs/reference/api/observer/operations/get-snapshot.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,pkg/observer/http.go#/paths//snapshot/get
+/docs/reference/api/observer/operations/get-snapshot/,pkg/observer/http.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,pkg/observer/http.go#/paths//snapshot/get
+/docs/reference/api/observer/operations/observer-live.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,pkg/observer/http.go#/paths//live/get
+/docs/reference/api/observer/operations/observer-live/,pkg/observer/http.go,docs,generated OpenAPI operation reference,3,verify generated source and representative output,0,,,pkg/observer/http.go#/paths//live/get
 /docs/reference/api/public.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,cmd/admin-openapi/main.go#/OpenAPI
 /docs/reference/api/public/,cmd/admin-openapi/main.go,docs,generated OpenAPI reference index,3,verify generated source and representative output,0,,,cmd/admin-openapi/main.go#/OpenAPI
 /docs/reference/api/public/operations/get-connections.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,0,,,cmd/admin-openapi/main.go#/paths//connection-info/get
@@ -639,6 +659,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/reference/commands/system/,lib/text/help/commands.hlp,docs,generated grouped help reference,3,verify generated source and representative output,2,verbatim,engine,lib/text/help/commands.hlp
 /docs/reference/glossary.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,594,,,
 /docs/reference/glossary/,src/content/docs/reference/glossary.md,docs,authored technical documentation,3,technical accuracy review,594,,,
+/docs/reference/observer.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,920,,,
+/docs/reference/observer/,src/content/docs/reference/observer.md,docs,authored technical documentation,3,technical accuracy review,920,,,
 /docs/releases.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,54,,,docs/releases/
 /docs/releases/,docs/releases/,docs,generated release index,3,verify generated source and representative output,54,,,docs/releases/
 /docs/releases/v0-1-0.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,398,,,docs/releases/v0.1.0.md

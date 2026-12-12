@@ -144,6 +144,7 @@ export default defineConfig({
       plugins: [starlightOpenAPI([
         { base: 'docs/reference/api/public', schema: './.generated/api/public.json', sidebar: { label: 'Public API' } },
         { base: 'docs/reference/api/admin', schema: './.generated/api/admin.json', sidebar: { label: 'Admin API' } },
+        { base: 'docs/reference/api/observer', schema: './.generated/api/observer.json', sidebar: { label: 'Observer API' } },
       ])],
     }),
     markdownTwins(),
