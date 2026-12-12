@@ -45,7 +45,7 @@ func addMovementMount(t *testing.T, w *World, rider *Player, room int) *MobInsta
 	w.mu.Lock()
 	mount.ID = w.nextMobID
 	w.nextMobID++
-	w.activeMobs[mount.ID] = mount
+	w.registerActiveMobLocked(mount)
 	w.mu.Unlock()
 	mount.SetMountRider(rider.Name)
 	mount.SetAffected(affMounted)
@@ -575,7 +575,7 @@ func TestDoFollowGuardsAndMessages(t *testing.T) {
 		}, 1001)
 		mob.ID = 1
 		w.mu.Lock()
-		w.activeMobs[mob.ID] = mob
+		w.registerActiveMobLocked(mob)
 		w.mu.Unlock()
 		output := captureMovementOutput(w)
 

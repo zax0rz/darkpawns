@@ -15,25 +15,18 @@ func (w *World) ResolveShootTarget(roomVNum int, name string) combat.Combatant {
 		sequence uint64
 		keywords string
 	}
-	// Players come back in C's world[room].people order from GetPlayersInRoom;
-	// mobs are filtered here. The merged list is re-sorted by arrival sequence,
-	// C's newest-first room list, with a keyword tie-break so two bodies that
+	// Players and mobs come back in C's world[room].people order from their
+	// per-room helpers. The merged list is re-sorted by arrival sequence, C's
+	// newest-first room list, with a keyword tie-break so two bodies that
 	// somehow share a sequence stay deterministic (R3).
-	w.mu.RLock()
-	mobs := make([]*MobInstance, 0, len(w.activeMobs))
-	for _, m := range w.activeMobs {
-		mobs = append(mobs, m)
-	}
-	w.mu.RUnlock()
+	mobs := w.GetMobsInRoom(roomVNum)
 	players := w.GetPlayersInRoom(roomVNum)
-	var people []occupant
+	people := make([]occupant, 0, len(players)+len(mobs))
 	for _, p := range players {
 		people = append(people, occupant{p, p.GetRoomEntrySequence(), p.GetName()})
 	}
 	for _, m := range mobs {
-		if m.GetRoom() == roomVNum {
-			people = append(people, occupant{m, m.GetRoomEntrySequence(), charKeywords(m)})
-		}
+		people = append(people, occupant{m, m.GetRoomEntrySequence(), charKeywords(m)})
 	}
 	sort.SliceStable(people, func(i, j int) bool {
 		if people[i].sequence != people[j].sequence {

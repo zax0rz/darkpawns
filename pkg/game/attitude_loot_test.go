@@ -144,7 +144,7 @@ func TestAttitudeLootWearBeforeAlignmentRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.mu.Lock()
-	w.activeMobs[killer.ID] = killer
+	w.registerActiveMobLocked(killer)
 	w.mu.Unlock()
 	if err := w.MoveObjectToMobInventoryFront(item, killer); err != nil {
 		t.Fatal(err)

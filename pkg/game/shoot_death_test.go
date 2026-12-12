@@ -34,7 +34,7 @@ func TestRangedDeathHasNoKillerBookkeeping(t *testing.T) {
 				exp := 903
 				m.Runtime.ExpOverride = &exp
 				w.mu.Lock()
-				w.activeMobs[m.ID] = m
+				w.registerActiveMobLocked(m)
 				w.mu.Unlock()
 				victim = m
 			}
@@ -165,7 +165,7 @@ func TestRangedRetaliationHunterCallback(t *testing.T) {
 	m.SetHealth(1000)
 	m.SetMobFlag(MobFlagHunter)
 	w.mu.Lock()
-	w.activeMobs[m.ID] = m
+	w.registerActiveMobLocked(m)
 	w.mu.Unlock()
 	cb := w.WireCombatCallbacks()
 	cb.DamageRefused = func(combat.Combatant, combat.Combatant) bool { return false }

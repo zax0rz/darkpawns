@@ -65,7 +65,7 @@ func newResolverTestWorld(t *testing.T) (*World, *Player) {
 		m.SetAlive(true)
 		w.nextMobID++
 		m.ID = w.nextMobID
-		w.activeMobs[m.ID] = m
+		w.registerActiveMobLocked(m)
 	}
 
 	other := NewPlayer(2, "Zax", 100)

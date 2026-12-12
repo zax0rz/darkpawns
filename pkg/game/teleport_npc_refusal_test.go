@@ -155,7 +155,7 @@ func TestCanSeeIgnoresAFFHide(t *testing.T) {
 	mob := NewMob(&parser.Mob{VNum: 3001, Keywords: "stalker", ShortDesc: "a stalker", HP: parser.DiceRoll{Plus: 100}}, 1001)
 	mob.SetAffected(affHide)
 	w.mu.Lock()
-	w.activeMobs[mob.GetID()] = mob
+	w.registerActiveMobLocked(mob)
 	w.mu.Unlock()
 
 	if !canSee(observer, mob) {
