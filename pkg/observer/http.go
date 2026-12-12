@@ -45,12 +45,13 @@ func (h *Hub) routes() (*http.ServeMux, *huma.OpenAPI) {
 		return &response[wire.Hello]{h.hello}, nil
 	})
 	huma.Get(api, "/roster", func(ctx context.Context, _ *struct{}) (*response[wire.Roster], error) {
+		h.mu.RLock()
 		g := h.grant(ctx)
 		if !g.Rights.Roster {
+			h.mu.RUnlock()
 			return nil, huma.Error403Forbidden("Roster access required")
 		}
 		r := wire.Roster{Hello: h.hello, Sessions: []wire.Session{}}
-		h.mu.RLock()
 		for _, t := range h.tracks {
 			if g.allows(t.Name, t.player) {
 				v := t.Session
@@ -145,20 +146,20 @@ func (h *Hub) canStream(ctx context.Context, id string, history, record bool) bo
 	if ctx.Err() != nil {
 		return false
 	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 	g := h.grant(ctx)
 	if !g.Rights.Live || history && !g.Rights.History || record && !g.Rights.Export {
 		return false
 	}
-	h.mu.RLock()
-	defer h.mu.RUnlock()
 	t := h.tracks[id]
 	return t != nil && g.allows(t.Name, t.player)
 }
 
 func (h *Hub) page(ctx context.Context, id string, after int64, action string) (wire.Page, bool) {
-	g := h.grant(ctx)
 	h.mu.RLock()
 	defer h.mu.RUnlock()
+	g := h.grant(ctx)
 	t := h.tracks[id]
 	if t == nil || !g.allows(t.Name, t.player) {
 		return wire.Page{}, false
@@ -167,6 +168,17 @@ func (h *Hub) page(ctx context.Context, id string, after int64, action string) (
 	p := wire.Page{Session: t.Session, Events: []wire.Event{}}
 	p.Session.Rights = r
 	switch action {
+	case "join":
+		if !r.Live || !r.History && t.Ended {
+			return wire.Page{}, false
+		}
+		// Capture the tail and the live-only state at one instant. A
+		// prompt or loss can land after GET /snapshot but before this GET.
+		// History viewers receive the actual rows from their cursor.
+		if r.History || t.snapshot.ID <= after {
+			return p, true
+		}
+		fallthrough
 	case "snapshot":
 		if !r.Live || t.Ended {
 			return wire.Page{}, false
@@ -214,7 +226,7 @@ func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	after, _ := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
 	ctx := r.Context()
-	p, ok := h.page(ctx, id, 0, "live")
+	p, ok := h.page(ctx, id, after, "join")
 	if !ok {
 		http.Error(w, "Live access denied", http.StatusForbidden)
 		return
@@ -237,10 +249,12 @@ func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
 	defer tick.Stop()
 	until := time.NewTimer(18 * time.Second)
 	defer until.Stop()
-	for {
-		p, ok = h.page(ctx, id, after, "live")
-		if !ok || resume && !p.Session.Rights.History || record && !p.Session.Rights.Export {
-			return
+	for first := true; ; first = false {
+		if !first {
+			p, ok = h.page(ctx, id, after, "live")
+			if !ok || resume && !p.Session.Rights.History || record && !p.Session.Rights.Export {
+				return
+			}
 		}
 		for i := range p.Events {
 			e := &p.Events[i]
@@ -254,12 +268,14 @@ func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
 			if _, err = fmt.Fprintf(w, "id: %d\ndata: %s\n\n", e.ID, data); err != nil {
 				return
 			}
-			after = e.ID
+			// A join snapshot may precede the tail. Never replay intervening
+			// terminal rows to a viewer who only holds live permission.
+			after = max(after, e.ID)
 		}
 		if len(p.Events) > 0 && controller.Flush() != nil {
 			return
 		}
-		if p.Session.Last > after {
+		if first || p.Session.Last > after {
 			continue
 		}
 		if p.Session.Ended {

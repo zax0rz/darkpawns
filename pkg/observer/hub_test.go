@@ -305,6 +305,93 @@ func TestSnapshotKeepsSheetAge(t *testing.T) {
 	}
 }
 
+// Inject a normal closure when the stream starts writing. No goroutine
+// scheduling or wall-time assumption determines which events are in the race.
+type closeOnConnect struct {
+	*httptest.ResponseRecorder
+	onConnect func()
+}
+
+func (w *closeOnConnect) Flush() {
+	w.ResponseRecorder.Flush()
+	if w.onConnect != nil {
+		w.onConnect()
+		w.onConnect = nil
+	}
+}
+
+func TestStreamJoinDoesNotMissSnapshotChange(t *testing.T) {
+	for _, tc := range []struct {
+		change  string
+		history bool
+		want    string
+	}{
+		{"gap", false, "gap logout"},
+		{"link-dead", false, "link-dead logout"},
+		{"prompt", false, "snapshot logout"},
+		{"", false, "logout"},
+		{"prompt", true, "output prompt output logout"},
+	} {
+		key := strings.Repeat("d", 64)
+		h := testHub(key)
+		h.install(grantsFor(key, wire.Rights{Live: true, History: tc.history}))
+		s := h.Start("Wren", 7, "login")
+		h.append(<-h.queue)
+		add := func(e wire.Event) {
+			s.Send(e)
+			h.append(<-h.queue)
+		}
+		add(wire.Event{Kind: "prompt", State: &wire.Sheet{Room: "Before"}})
+		ctx := context.WithValue(t.Context(), accessKey{}, Digest(key))
+		snapshot, ok := h.page(ctx, s.id, 0, "snapshot")
+		if !ok || len(snapshot.Events) != 1 || snapshot.Events[0].ID != 2 {
+			t.Fatal(snapshot)
+		}
+		// These arrive after the snapshot response but before the SSE GET.
+		add(wire.Event{Kind: "output", Text: "earlier terminal text"})
+		if tc.change != "" {
+			e := wire.Event{Kind: tc.change}
+			if tc.change == "prompt" {
+				e.State = &wire.Sheet{Room: "Now"}
+				e.Text = "earlier prompt"
+			}
+			add(e)
+		}
+		add(wire.Event{Kind: "output", Text: "earlier terminal text"})
+		w := &closeOnConnect{ResponseRecorder: httptest.NewRecorder(), onConnect: func() {
+			s.End("logout")
+			h.append(<-h.queue)
+		}}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.test/live?id="+s.id, nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("Last-Event-ID", "2")
+		h.Handler().ServeHTTP(w, req)
+		var kinds []string
+		var previous int64 = 2
+		for line := range strings.SplitSeq(w.Body.String(), "\n") {
+			data, ok := strings.CutPrefix(line, "data: ")
+			if !ok {
+				continue
+			}
+			var e wire.Event
+			if err := json.Unmarshal([]byte(data), &e); err != nil || e.ID <= previous {
+				t.Fatal(err, data)
+			}
+			previous = e.ID
+			if !tc.history && e.Text != "" {
+				t.Fatal("live-only replayed text", e)
+			}
+			if e.Kind == "snapshot" && (e.State == nil || e.ID != 4 || e.State.Room != "Now") {
+				t.Fatal("wrong sheet at join", e)
+			}
+			kinds = append(kinds, e.Kind)
+		}
+		if got := strings.Join(kinds, " "); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.change, got, tc.want)
+		}
+	}
+}
+
 type slowSpectator struct {
 	*httptest.ResponseRecorder
 	blocked, release chan struct{}
