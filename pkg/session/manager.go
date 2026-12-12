@@ -623,6 +623,7 @@ func (m *Manager) SetCombatBroadcastFunc() {
 			return
 		}
 		for _, s := range m.combatAudience(roomVNum, exclude) {
+			s.allowObservation(message)
 			s.sendGuarded(msg)
 		}
 	})
@@ -671,6 +672,9 @@ func (m *Manager) SetCombatMessageFunc() error {
 		if msg == nil {
 			return
 		}
+		// Preserve the combat renderer's recipient-specific text. An
+		// untagged emote can imitate a combat sentence (act.wizard.c:144).
+		s.allowObservation(message)
 		if s.stageHeartbeat(msg, "", true) {
 			return
 		}
@@ -700,6 +704,7 @@ func (m *Manager) SetCombatMessageFunc() error {
 	}
 	sendRaw := func(body combat.Combatant, message string) {
 		if s := m.combatSession(body); s != nil {
+			s.allowObservation(message)
 			s.sendRawEvent(message)
 		} else if p, ok := body.(*game.Player); ok {
 			p.DeliverEntryRaw(message)
@@ -724,6 +729,7 @@ func (m *Manager) SetCombatMessageFunc() error {
 	cb.SendToChar = sendToChar
 	cb.SendText = func(body combat.Combatant, message string) {
 		if s := m.combatSession(body); s != nil {
+			s.allowObservation(message)
 			if err := s.SendMessage(message); err != nil {
 				slog.Error("combat text delivery failed", "error", err)
 			}

@@ -2,6 +2,8 @@ package session
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,14 +16,14 @@ import (
 	"github.com/zax0rz/darkpawns/pkg/observer/wire"
 )
 
-func TestObserverPromptIdentityAndVisibility(t *testing.T) {
-	s := newGMCPSession(t)
+func grantObserver(t *testing.T, s *Session) *observer.Hub {
+	t.Helper()
 	p := s.player
 	grants := t.TempDir()
 	if err := os.Chmod(grants, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	grant := observer.Grant{Hash: observer.Digest(strings.Repeat("x", 64)), Players: map[string]int{p.GetName(): p.GetID()}, Rights: wire.Rights{Live: true}, Expires: time.Now().Add(time.Hour)}
+	grant := observer.Grant{Hash: observer.Digest(strings.Repeat("x", 64)), Players: map[string]int{p.GetName(): p.GetID()}, Rights: wire.Rights{Live: true, Roster: true, History: true}, Expires: time.Now().Add(time.Hour)}
 	data, err := json.Marshal(grant)
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +36,13 @@ func TestObserverPromptIdentityAndVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.manager.SetObserver(hub)
+	return hub
+}
+
+func TestObserverPromptIdentityAndVisibility(t *testing.T) {
+	s := newGMCPSession(t)
+	p := s.player
+	grantObserver(t, s)
 	p.SetLevel(game.LVL_IMMORT)
 	s.beginObservation("login")
 	if s.watch.Load() != nil {
@@ -84,6 +93,58 @@ func TestObserverPromptIdentityAndVisibility(t *testing.T) {
 	s.endObservation("forced rent")
 	if o.src.Active() || s.detachedWatch.Load() != nil {
 		t.Fatal("lifecycle not retired")
+	}
+}
+
+func TestObserverEditorAndCombatProvenance(t *testing.T) {
+	m, _, s, _, _, _ := combatDescriptorFixture(t)
+	s.player.SetLevel(1)
+	h := grantObserver(t, s).Handler()
+	s.beginObservation("login")
+	s.player.SetPlrFlag(game.PlrWriting, true)
+	if err := s.handleCommand(json.RawMessage(`{"command":"kill","args":["rook"],"rawLine":"kill rook"}`)); err != nil {
+		t.Fatal(err)
+	}
+	s.player.SetPlrFlag(game.PlrWriting, false)
+	s.ObserveTerminal([]byte("secret"), TerminalFrame{Kind: FrameEntryPrompt, Secret: true, Text: "rest"})
+	const text = "Rook hits you."
+	m.combatEngine.Callbacks.SendToChar(s.player, text)
+	got := renderedOutput(s)
+	if got != text+"\r\n" {
+		t.Fatalf("combat delivery: %q", got)
+	}
+	// A matching emote after the real frame gets no second use of the grant.
+	for range 2 {
+		s.ObserveTerminal([]byte("played"), TerminalFrame{Kind: FrameText, Text: got})
+	}
+	s.endObservation("logout")
+	read := func(path string, out any) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "https://example.test/"+path, nil)
+		req.Header.Set("Authorization", "Bearer "+strings.Repeat("x", 64))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), out) != nil {
+			t.Fatal(path, w.Code)
+		}
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		var list wire.Roster
+		read("roster", &list)
+		if len(list.Sessions) == 1 && list.Sessions[0].Ended {
+			var page wire.Page
+			read("history?id="+list.Sessions[0].ID, &page)
+			events := page.Events
+			if len(events) != 4 || events[0].Kind != "login" || events[1].Text != got || events[2].Kind != "omitted" || events[2].Text != "" || events[3].Kind != "logout" {
+				t.Fatalf("unexpected observed history: %+v", events)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("missing observer history")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

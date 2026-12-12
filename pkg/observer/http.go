@@ -176,13 +176,10 @@ func (h *Hub) page(ctx context.Context, id string, after int64, action string) (
 			e.Text = ""
 			e.Kind = "snapshot"
 			p.Events = append(p.Events, e)
-		} else if len(t.rows) > 0 {
+		} else if t.snapshot.Kind == "link-dead" || t.snapshot.Kind == "gap" {
 			// A live-only viewer may have missed the state invalidation.
-			// Return only the current barrier, never the previous terminal.
-			e := t.rows[len(t.rows)-1].event
-			if e.Kind == "link-dead" || e.Kind == "gap" {
-				p.Events = append(p.Events, e)
-			}
+			// Preserve its actual cursor even if unrelated output followed.
+			p.Events = append(p.Events, t.snapshot)
 		}
 		return p, true
 	case "live":

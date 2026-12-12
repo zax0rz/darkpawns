@@ -42,8 +42,10 @@ func Action(s string) string {
 // trailing text from a board, editor preview or multi-line channel message.
 var (
 	gameLine = regexp.MustCompile("(?i)^(?:" +
-		"(?:(?:You|[a-z -]{1,48}) (?:miss(?:es)?|tr(?:y|ies) to|scratch(?:es)?|hit[s]?|wound[s]?|maul[s]?|slash(?:es)?|pierce[s]?|pound[s]?|crush(?:es)?|massacre[s]?|obliterate[s]?|barely|lightly|tickle[s]?|annihilate[s]?|eviscerate[s]?|destroy[s]?|rock[s]? the hell out of|bite[s]?|claw[s]?|stab[s]?|whip[s]?|smash(?:es)?|bludgeon[s]?|sting[s]?|chop[s]?|kick[s]?|punch(?:es)?|arrives|leaves) [\\pL ,'-]{1,140}[.!]{1,2})|" +
-		"(?:[a-z -]{1,48} (?:die[s]?|is DEAD|flees|escapes|arrives|leaves)[.!]{1,2})|" +
+		// An arbitrary actor and sentence can be an emote. Live combat
+		// registers the actual rendered frame. Legacy text is much narrower.
+		"(?:(?:a|an|the) [a-z-]+(?: [a-z-]+){0,4} (?:misses|scratches|hits|wounds|mauls|slashes|pierces|pounds|crushes|massacres|obliterates|bites|claws|stabs|whips|smashes|bludgeons|stings|chops|kicks|punches) you[.!]{1,2})|" +
+		"You (?:miss|scratch|hit|wound|maul|slash|pierce|pound|crush|massacre|obliterate|bite|claw|stab|whip|smash|bludgeon|sting|chop|kick|punch) (?:a|an|the) [a-z-]+(?: [a-z-]+){0,4}[.!]{1,2}|" +
 		"You (?:are carrying:|are using:|are fighting [a-z -]+\\.|are (?:standing|sitting|sleeping|resting)\\.|flee head over heels\\.|attempt to flee\\.|escape[!.]|can't go that way\\.|don't see that here\\.|do not see that here\\.|have been playing for [0-9]+ days and [0-9]+ hours\\.|have been blinded!|know of the following (?:skills|spells):|have (?:[0-9]+|no) practice sessions? remaining\\.)|" +
 		"You (?:get|wear|wield|remove|stop using|put|drop|buy|drink|eat|receive|gain|need) [\\pL0-9 ,'-]{1,128}[.!]|" +
 		"(?:Strength|Wisdom|Dexterity|Intelligence|Constitution|Charisma): +\\([a-z ]{1,32}\\)|" +

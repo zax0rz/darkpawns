@@ -121,6 +121,57 @@ func TestOverflowRecoveryAndBound(t *testing.T) {
 	}
 }
 
+func TestPermissionBreakDoesNotRestartQueuedSource(t *testing.T) {
+	key := strings.Repeat("a", 64)
+	g := grantsFor(key, wire.Rights{Live: true, History: true})
+	for _, queuedLogin := range []bool{false, true} {
+		h := testHub(key)
+		src := h.Start("Wren", 7, "login")
+		if !queuedLogin {
+			h.append(<-h.queue)
+			src.Send(wire.Event{Kind: "output", Text: "old"})
+			delete(h.tracks, src.id)
+			src.ended.Store(true) // reload retired the existing track
+		}
+		h.install(nil)
+		h.install(g)
+		h.append(<-h.queue)
+		if h.tracks[src.id] != nil || src.Active() {
+			t.Error("removed permission resurrected an old ID", queuedLogin)
+		}
+		fresh := h.Start("Wren", 7, "reconnect")
+		h.install(g) // ordinary unchanged reload
+		fresh.End("logout")
+		h.append(<-h.queue)
+		h.append(<-h.queue)
+		if tr := h.tracks[fresh.id]; tr == nil || tr.Last != 2 || !tr.Ended || fresh.id == src.id {
+			t.Fatal("lost a short, fully authorized session")
+		}
+	}
+}
+
+func TestActiveStreamExpiryWithAnotherViewer(t *testing.T) {
+	key := strings.Repeat("e", 64)
+	h := testHub(key)
+	src := h.Start("Wren", 7, "login")
+	h.append(<-h.queue)
+	ctx := context.WithValue(t.Context(), accessKey{}, Digest(key))
+	if !h.canStream(ctx, src.id, true, false) {
+		t.Fatal("valid grant denied")
+	}
+	g := grantsFor("other", wire.Rights{Live: true})
+	expired := h.grant(ctx)
+	expired.Expires = time.Now().Add(-time.Second)
+	g[Digest(key)] = expired
+	h.install(g)
+	if !src.Active() || h.canStream(ctx, src.id, true, false) {
+		t.Fatal("wrong viewer lost access")
+	}
+	if _, ok := h.page(ctx, src.id, 0, "live"); ok {
+		t.Fatal("expired grant read stream")
+	}
+}
+
 func TestActiveRevocation(t *testing.T) {
 	key := strings.Repeat("e", 64)
 	g := grantsFor(key, wire.Rights{Roster: true, Live: true, History: true})
@@ -240,6 +291,17 @@ func TestSnapshotKeepsSheetAge(t *testing.T) {
 	p, ok = h.page(ctx, s.id, 0, "snapshot")
 	if !ok || len(p.Events) != 1 || p.Events[0].Kind != "link-dead" || p.Events[0].State != nil {
 		t.Fatal("stale snapshot", p)
+	}
+	for _, kind := range []string{"link-dead", "gap"} {
+		s.Send(wire.Event{Kind: kind})
+		h.append(<-h.queue)
+		id := h.tracks[s.id].Last
+		s.Send(wire.Event{Kind: "output", Text: "discarded"})
+		h.append(<-h.queue)
+		p, ok = h.page(ctx, s.id, 0, "snapshot")
+		if !ok || len(p.Events) != 1 || p.Events[0].Kind != kind || p.Events[0].ID != id || p.Events[0].State != nil {
+			t.Fatalf("snapshot lost %s behind unrelated output: %+v", kind, p)
+		}
 	}
 }
 

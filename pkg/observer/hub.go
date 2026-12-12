@@ -57,6 +57,7 @@ type (
 		hub      *Hub
 		id, name string
 		player   int
+		serial   uint64
 		drops    atomic.Int64
 		ended    atomic.Bool
 	}
@@ -92,10 +93,10 @@ func (h *Hub) reload(ctx context.Context, dir string) {
 				slog.Error("Observer denied all access", "error", err)
 			}
 			failed = err != nil
-			h.install(g)
 			h.mu.Lock()
+			h.install(g)
 			for id, t := range h.tracks {
-				if !h.Enabled(t.Name, t.player) {
+				if !t.src.permitted() {
 					// A reissued grant must never restart an old ID at event 1.
 					t.src.ended.Store(true)
 					delete(h.tracks, id)
@@ -107,19 +108,28 @@ func (h *Hub) reload(ctx context.Context, dir string) {
 }
 
 func (h *Hub) Enabled(name string, player int) bool {
-	return h != nil && player > 0 && time.Now().Before(h.access.Load().enabled[identity{name, player}])
+	return h != nil && player > 0 && time.Now().Before(h.access.Load().enabled[identity{name, player}].until)
 }
 func (h *Hub) Pulse() { h.pulse.Add(1) }
 func (h *Hub) Start(name string, player int, kind string) *Source {
-	if !h.Enabled(name, player) {
+	if h == nil || player <= 0 {
 		return nil
 	}
-	s := &Source{hub: h, id: h.hello.Run + "-" + strconv.FormatUint(h.next.Add(1), 10), name: name, player: player}
+	v := h.access.Load().enabled[identity{name, player}]
+	if !time.Now().Before(v.until) {
+		return nil
+	}
+	s := &Source{hub: h, id: h.hello.Run + "-" + strconv.FormatUint(h.next.Add(1), 10), name: name, player: player, serial: v.serial}
 	s.Send(wire.Event{Kind: kind, Source: "server"})
 	return s
 }
 
-func (s *Source) Active() bool { return s != nil && !s.ended.Load() && s.hub.Enabled(s.name, s.player) }
+func (s *Source) permitted() bool {
+	v := s.hub.access.Load().enabled[identity{s.name, s.player}]
+	return s.serial == v.serial && time.Now().Before(v.until)
+}
+
+func (s *Source) Active() bool { return s != nil && !s.ended.Load() && s.permitted() }
 
 func (s *Source) Send(e wire.Event) {
 	if !s.Active() {
@@ -186,15 +196,17 @@ func (h *Hub) consume(ctx context.Context) {
 
 func (h *Hub) append(p packet) {
 	s, e := p.src, p.event
-	if !h.Enabled(s.name, s.player) {
-		return
-	}
 	data, err := json.Marshal(e)
 	if err != nil || len(data) > maxFrame {
 		e = wire.Event{At: e.At, Tick: e.Tick, Pulse: e.Pulse, Kind: "gap", Source: "server", Text: "Oversize event omitted"}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// End may already have queued a legitimate terminal event. Validate
+	// the permission interval here, not the source's producer-side bit.
+	if !s.permitted() {
+		return
+	}
 	t := h.tracks[s.id]
 	if t == nil {
 		if len(h.tracks) >= maxTracks {
@@ -232,9 +244,9 @@ func (t *track) add(e wire.Event, size int) {
 		t.snapshot = wire.Event{}
 	case "link-dead":
 		t.Linkless = true
-		t.snapshot = wire.Event{}
+		t.snapshot = e
 	case "gap":
-		t.snapshot = wire.Event{}
+		t.snapshot = e
 	}
 	if e.State != nil {
 		t.snapshot = e

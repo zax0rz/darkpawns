@@ -19,3 +19,16 @@ func TestFailedEscape(t *testing.T) {
 		t.Fatal("failed escape filter")
 	}
 }
+
+func TestEmoteIsNotCombat(t *testing.T) {
+	for _, text := range []string{
+		"Rook hits the road, meet me behind the Temple tonight.",
+		"Rook leaves forever!",
+		"A goblin hits on you, find me at the inn.",
+		"Rook escapes!",
+	} {
+		if Output(text) {
+			t.Errorf("admitted free text %q", text)
+		}
+	}
+}

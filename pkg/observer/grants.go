@@ -31,19 +31,37 @@ type identity struct {
 // immutable entry even when many spectators share one character.
 type permissions struct {
 	tokens  grants
-	enabled map[identity]time.Time
+	enabled map[identity]window
+	serial  uint64
+}
+
+// One uninterrupted interval of permission to produce events. Preserve it
+// across ordinary directory reloads and overlapping grants, but never reuse it
+// after a lapse, even for a source whose first packet is still in the queue.
+type window struct {
+	until  time.Time
+	serial uint64
 }
 
 func (h *Hub) install(g grants) {
-	p := &permissions{tokens: g, enabled: make(map[identity]time.Time)}
+	prev := h.access.Load()
+	now := time.Now()
+	p := &permissions{tokens: g, enabled: make(map[identity]window), serial: 1}
+	if prev != nil {
+		p.serial = prev.serial + 1
+	}
 	for _, grant := range g {
 		if !grant.Rights.Live && !grant.Rights.History {
 			continue
 		}
 		for name, id := range grant.Players {
 			k := identity{name, id}
-			if p.enabled[k].Before(grant.Expires) {
-				p.enabled[k] = grant.Expires
+			if p.enabled[k].until.Before(grant.Expires) {
+				v := window{until: grant.Expires, serial: p.serial}
+				if prev != nil && now.Before(prev.enabled[k].until) {
+					v.serial = prev.enabled[k].serial
+				}
+				p.enabled[k] = v
 			}
 		}
 	}
