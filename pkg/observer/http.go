@@ -62,6 +62,28 @@ func (h *Hub) Handler() http.Handler {
 			return &response[wire.Page]{p}, nil
 		})
 	}
+	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"observerGrant": {Type: "http", Scheme: "bearer"},
+	}
+	security := []map[string][]string{{"observerGrant": {}}}
+	for path, item := range api.OpenAPI().Paths {
+		if path != "/capabilities" && item.Get != nil {
+			item.Get.Security = security
+		}
+	}
+	api.OpenAPI().AddOperation(&huma.Operation{
+		Method: http.MethodGet, Path: "/live", OperationID: "observer-live", Summary: "Read one authorized perspective as server-sent events",
+		Security: security,
+		Parameters: []*huma.Param{
+			{Name: "id", In: "query", Required: true, Schema: &huma.Schema{Type: "string"}},
+			{Name: "record", In: "query", Description: "Set to 1 to require continued history and export permission", Schema: &huma.Schema{Type: "string"}},
+			{Name: "Last-Event-ID", In: "header", Description: "Resume only with history permission", Schema: &huma.Schema{Type: "integer"}},
+		},
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Observer v1 events, one JSON object per data field", Content: map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: "string"}}}},
+			"403": {Description: "Session unavailable or permission denied"},
+		},
+	})
 	m.HandleFunc("GET /live", h.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -151,6 +173,11 @@ func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Live access denied", http.StatusForbidden)
 		return
 	}
+	record := r.URL.Query().Get("record") == "1"
+	if record && (!p.Session.Rights.Export || !p.Session.Rights.History) {
+		http.Error(w, "Recording denied", http.StatusForbidden)
+		return
+	}
 	resume := p.Session.Rights.History
 	if !resume || after < 0 {
 		after = p.Session.Last
@@ -166,7 +193,7 @@ func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
 	defer until.Stop()
 	for {
 		p, ok = h.page(ctx, id, after, "live")
-		if !ok || resume && !p.Session.Rights.History {
+		if !ok || resume && !p.Session.Rights.History || record && !p.Session.Rights.Export {
 			return
 		}
 		for _, e := range p.Events {

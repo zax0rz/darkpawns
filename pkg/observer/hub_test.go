@@ -48,7 +48,10 @@ func TestPermissions(t *testing.T) {
 		t.Fatal("auth")
 	}
 	spec := get("openapi.json", "")
-	for _, path := range []string{"capabilities", "roster", "history", "snapshot", "export"} {
+	if !strings.Contains(spec.Body.String(), "observerGrant") {
+		t.Fatal("missing bearer security scheme")
+	}
+	for _, path := range []string{"capabilities", "roster", "history", "snapshot", "export", "live"} {
 		if !strings.Contains(spec.Body.String(), "/"+path) {
 			t.Fatal("missing operation", path)
 		}
@@ -60,6 +63,22 @@ func TestPermissions(t *testing.T) {
 		for path, want := range map[string]bool{"roster": r.Roster, "history?id=" + src.id: r.History, "snapshot?id=" + src.id: r.Live, "export?id=" + src.id: r.Export && r.History, "history?id=other": false} {
 			if got := get(path, key); (got.Code == 200) != want {
 				t.Fatalf("%s: %d %s", path, mask, got.Body.String())
+			}
+		}
+		// A cancelled request lets a permitted stream return immediately.
+		for _, record := range []bool{false, true} {
+			path := "https://example.test/live?id=" + src.id
+			if record {
+				path += "&record=1"
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+			req.Header.Set("Authorization", "Bearer "+key)
+			cancel()
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if (rec.Code == 200) != (r.Live && (!record || r.Export && r.History)) {
+				t.Fatalf("live scope %d record %v: %d", mask, record, rec.Code)
 			}
 		}
 	}

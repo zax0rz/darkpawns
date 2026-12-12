@@ -96,6 +96,8 @@ func (h *Hub) reload(ctx context.Context, dir string) {
 			h.mu.Lock()
 			for id, t := range h.tracks {
 				if !h.Enabled(t.Name, t.player) {
+					// A reissued grant must never restart an old ID at event 1.
+					t.src.ended.Store(true)
 					delete(h.tracks, id)
 				}
 			}
@@ -232,8 +234,11 @@ func (t *track) add(e wire.Event, size int) {
 	e.ID = t.Last
 	t.Updated = e.At
 	switch e.Kind {
-	case "logout", "link-dead", "forced rent", "death", "disconnected", "revoked":
+	case "logout", "forced rent", "death", "disconnected", "revoked":
 		t.Ended = true
+		t.snapshot = wire.Event{}
+	case "link-dead":
+		t.Linkless = true
 		t.snapshot = wire.Event{}
 	case "gap":
 		t.snapshot = wire.Event{}

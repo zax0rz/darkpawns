@@ -81,6 +81,7 @@ func (s *Session) performDupeCheck() bool {
 	// The old session's transport teardown must not treat the body as its own
 	// any more: it neither goes linkdead nor unregisters the new session.
 	old.superseded.Store(true)
+	old.endObservation("disconnected")
 	m.sessions[name] = s
 	m.mu.Unlock()
 

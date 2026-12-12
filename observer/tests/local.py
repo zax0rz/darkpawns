@@ -32,6 +32,11 @@ def game(d,enabled=True,clock=True):
             proc.terminate()
             try: proc.wait(timeout=10)
             except subprocess.TimeoutExpired:proc.kill();proc.wait()
+            log.flush()
+            contents=(d/'server.log').read_text(errors='replace')
+            if 'WARNING: DATA RACE' in contents:
+                print(contents.split('WARNING: DATA RACE',1)[1][:2500],file=sys.stderr)
+                raise AssertionError("race detected in disposable server")
 
 def grant(d,players='Wren:2'):
     return subprocess.check_output([BIN/'grant','-dir',d/'grants','-players',players,'-history','-export'],text=True,stderr=subprocess.DEVNULL).strip()

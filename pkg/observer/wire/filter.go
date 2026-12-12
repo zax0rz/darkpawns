@@ -37,8 +37,18 @@ func Action(s string) string {
 // Legacy captures and terminal frames have no trustworthy channel tag. Accept
 // whole frames only if *every* nonempty line belongs to known game grammar.
 // Do not split out apparent continuations from a tell, mail or board post.
+// Combat verbs and sentence endings follow src/fight.c:900–975. Keep
+// the rest of this grammar narrow. A prefix match can expose arbitrary
+// trailing text from a board, editor preview or multi-line channel message.
 var (
-	gameLine  = regexp.MustCompile(`(?i)^(?:You (?:are carrying:|are using:|are fighting [a-z -]+\.|are (?:standing|sitting|sleeping|resting)\.|flee head over heels\.|attempt to flee\.|escape[!.]|can.t go that way\.|don.t see that here\.|do not see that here\.|have been playing for [0-9]+ days and [0-9]+ hours\.|get |wear |wield |remove |stop using |put |drop |buy |drink |eat |receive |gain |need |have been blinded!|know of the following |have [0-9]+ practice |have no practice )|(?:You|[a-z -]{1,48}) (?:miss(?:es)?|scratch(?:es)?|hit[s]?|wound[s]?|maul[s]?|slash(?:es)?|pierce[s]?|pound[s]?|crush(?:es)?|massacre[s]?|obliterate[s]?|barely |lightly |tickle[s]?|annihilate[s]?|die[s]?|is DEAD|arrives|leaves|flees|escapes)\b|(?:They don't seem to be here\.$|You wimp out, and attempt to flee!$|Your current wimp level is [0-9]+ hit points\.$|You're not using anything\.$|Hit points:|Experience:|Coins carried:|Kills:|Strength:|Wisdom:|Dexterity:|Intelligence:|Constitution:|Charisma:|Your current ability scores:|Num +Item +Encumbrance|\[ ?Exits:|Exits: |You are dead!|You.re dead!|You.re fighting|You.re standing|You.re sitting|PANIC!|Alas, |Nothing\.|Huh\?!|No way!|Ouch!|That really did HURT!|You wish that your wounds would stop BLEEDING!|The Temple Square$|Darkness|[0-9]+H +[0-9]+M +[0-9]+[VM] *>))`)
+	gameLine = regexp.MustCompile("(?i)^(?:" +
+		"(?:(?:You|[a-z -]{1,48}) (?:miss(?:es)?|tr(?:y|ies) to|scratch(?:es)?|hit[s]?|wound[s]?|maul[s]?|slash(?:es)?|pierce[s]?|pound[s]?|crush(?:es)?|massacre[s]?|obliterate[s]?|barely|lightly|tickle[s]?|annihilate[s]?|eviscerate[s]?|destroy[s]?|rock[s]? the hell out of|bite[s]?|claw[s]?|stab[s]?|whip[s]?|smash(?:es)?|bludgeon[s]?|sting[s]?|chop[s]?|kick[s]?|punch(?:es)?|arrives|leaves) [\\pL ,'-]{1,140}[.!]{1,2})|" +
+		"(?:[a-z -]{1,48} (?:die[s]?|is DEAD|flees|escapes|arrives|leaves)[.!]{1,2})|" +
+		"You (?:are carrying:|are using:|are fighting [a-z -]+\\.|are (?:standing|sitting|sleeping|resting)\\.|flee head over heels\\.|attempt to flee\\.|escape[!.]|can't go that way\\.|don't see that here\\.|do not see that here\\.|have been playing for [0-9]+ days and [0-9]+ hours\\.|have been blinded!|know of the following (?:skills|spells):|have (?:[0-9]+|no) practice sessions? remaining\\.)|" +
+		"You (?:get|wear|wield|remove|stop using|put|drop|buy|drink|eat|receive|gain|need) [\\pL0-9 ,'-]{1,128}[.!]|" +
+		"(?:Strength|Wisdom|Dexterity|Intelligence|Constitution|Charisma): +\\([a-z ]{1,32}\\)|" +
+		"(?:\\[ *Exits: [a-z ]*\\]|Exits: [a-z ]+|[0-9]+H +[0-9]+M +[0-9]+V *>)|" +
+		"They don't seem to be here\\.|You wimp out, and attempt to flee!|Your current wimp level is [0-9]+ hit points\\.|You're not using anything\\.|Your current ability scores:|You are dead!|You're dead!|PANIC!|Nothing\\.|Huh\\?!|No way!|Ouch!|That really did HURT!|You wish that your wounds would stop BLEEDING!|The Temple Square|Darkness)$")
 	sensitive = regexp.MustCompile(`(?i)\b(tells?|whispers?|asks?|says?|gossips?|chats?|shouts?|auctions?|hollers?|grats|newbie|clan|group|password|passwd|passphrase|secret|mail|writes?|replies|pages?|emotes?)\b`)
 )
 

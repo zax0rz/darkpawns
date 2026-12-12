@@ -14,7 +14,7 @@ type (
 	Session struct {
 		ID, Name             string
 		First, Last, Updated int64
-		Ended                bool
+		Ended, Linkless      bool
 		Rights               Rights
 	}
 )

@@ -2049,7 +2049,7 @@ func (m *Manager) handleTransportDisconnect(s *Session) bool {
 
 	p := s.player
 	p.SetLinkless(true)
-	s.endObservation("link-dead")
+	s.detachObservation()
 	// C's close_socket writes "$n has lost $s link." to observers' output
 	// buffers and lets the game-loop pass or observer's next command flush it.
 	deferAsync := !m.heartbeatOutputActive()
@@ -2531,6 +2531,7 @@ func (m *Manager) BroadcastToRoom(roomVNum int, message []byte, excludePlayer st
 // Session represents a single WebSocket connection.
 type Session struct {
 	watch               atomic.Pointer[observation]
+	detachedWatch       atomic.Pointer[observer.Source]
 	notificationInWorld atomic.Bool
 
 	conn                 *websocket.Conn

@@ -91,6 +91,18 @@ func (s *Session) endObservation(kind string) {
 		if o := s.watch.Swap(nil); o != nil {
 			o.src.End(kind)
 		}
+		if src := s.detachedWatch.Swap(nil); src != nil {
+			src.End(kind)
+		}
+	}
+}
+
+// A linkless character may later rent or reconnect. Retain only the handle
+// for that final lifecycle marker. Never observe the descriptorless body.
+func (s *Session) detachObservation() {
+	if o := s.watch.Swap(nil); o != nil {
+		o.src.Send(wire.Event{Kind: "link-dead", Source: "server"})
+		s.detachedWatch.Store(o.src)
 	}
 }
 
@@ -220,6 +232,22 @@ func (s *Session) observerSheet(o *observation) *wire.Sheet {
 		}
 	}
 	p.RUnlock()
+	// Mirror score's second pass for visible effects without spell nodes.
+	for bit, name := range scoreEquipmentAffectNames {
+		switch bit {
+		case 8, 25, 32:
+			continue
+		}
+		if !p.IsAffected(bit) {
+			continue
+		}
+		p.RLock()
+		hasNode := scoreAffectHasNode(p, bit)
+		p.RUnlock()
+		if !hasNode || bit == game.AffWerewolf || bit == game.AffVampire || bit == game.AffMount || bit == game.AffBlind {
+			st.Effects = append(st.Effects, name)
+		}
+	}
 	for _, obj := range p.GetInventory() {
 		if obj != nil && game.ChCanSeeObj(p, obj) {
 			st.Inventory = append(st.Inventory, wire.Decode(obj.GetShortDesc()))
