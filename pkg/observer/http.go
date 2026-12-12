@@ -1,0 +1,199 @@
+package observer
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/zax0rz/darkpawns/pkg/observer/wire"
+)
+
+type (
+	accessKey       struct{}
+	response[T any] struct{ Body T }
+	query           struct {
+		ID    string `query:"id" required:"true" maxLength:"64"`
+		After int64  `query:"after" minimum:"0"`
+	}
+)
+
+func (h *Hub) Handler() http.Handler {
+	m := http.NewServeMux()
+	cfg := huma.DefaultConfig("Dark Pawns Observer", "1")
+	cfg.DocsPath = ""
+	cfg.SchemasPath = ""
+	cfg.Transformers = nil
+	api := humago.New(m, cfg)
+	huma.Get(api, "/capabilities", func(context.Context, *struct{}) (*response[wire.Hello], error) {
+		return &response[wire.Hello]{h.hello}, nil
+	})
+	huma.Get(api, "/roster", func(ctx context.Context, _ *struct{}) (*response[wire.Roster], error) {
+		g := h.grant(ctx)
+		if !g.Rights.Roster {
+			return nil, huma.Error403Forbidden("Roster access required")
+		}
+		r := wire.Roster{Hello: h.hello, Sessions: []wire.Session{}}
+		h.mu.RLock()
+		for _, t := range h.tracks {
+			if g.allows(t.Name, t.player) {
+				v := t.Session
+				v.Rights = g.Rights
+				r.Sessions = append(r.Sessions, v)
+			}
+		}
+		h.mu.RUnlock()
+		sort.Slice(r.Sessions, func(i, j int) bool { return r.Sessions[i].Updated > r.Sessions[j].Updated })
+		return &response[wire.Roster]{r}, nil
+	})
+	for _, action := range []string{"history", "snapshot", "export"} {
+		huma.Get(api, "/"+action, func(ctx context.Context, q *query) (*response[wire.Page], error) {
+			p, ok := h.page(ctx, q.ID, q.After, action)
+			if !ok {
+				return nil, huma.Error403Forbidden("Session unavailable or permission denied")
+			}
+			return &response[wire.Page]{p}, nil
+		})
+	}
+	m.HandleFunc("GET /live", h.stream)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		host, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if r.TLS == nil && !net.ParseIP(host).IsLoopback() {
+			http.Error(w, "TLS required", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet {
+			http.Error(w, "Read only", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.URL.Path != "/capabilities" && r.URL.Path != "/openapi.json" {
+			secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			key := Digest(secret)
+			g := (*h.access.Load())[key]
+			if !ok || len(secret) != 64 || !time.Now().Before(g.Expires) {
+				http.Error(w, "Observer grant required", http.StatusUnauthorized)
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), accessKey{}, key))
+		}
+		m.ServeHTTP(w, r)
+	})
+}
+
+func (h *Hub) grant(ctx context.Context) Grant {
+	key, _ := ctx.Value(accessKey{}).(string)
+	return (*h.access.Load())[key]
+}
+
+func (h *Hub) page(ctx context.Context, id string, after int64, action string) (wire.Page, bool) {
+	g := h.grant(ctx)
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	t := h.tracks[id]
+	if t == nil || !g.allows(t.Name, t.player) {
+		return wire.Page{}, false
+	}
+	r := g.Rights
+	p := wire.Page{Session: t.Session, Events: []wire.Event{}}
+	p.Session.Rights = r
+	switch action {
+	case "snapshot":
+		if !r.Live || t.Ended {
+			return wire.Page{}, false
+		}
+		if t.snapshot.State != nil {
+			e := t.snapshot
+			e.Text = ""
+			e.Kind = "snapshot"
+			p.Events = append(p.Events, e)
+		}
+		return p, true
+	case "live":
+		if !r.Live {
+			return wire.Page{}, false
+		}
+	case "export":
+		if !r.Export || !r.History {
+			return wire.Page{}, false
+		}
+	case "history":
+		if !r.History {
+			return wire.Page{}, false
+		}
+	default:
+		return wire.Page{}, false
+	}
+	if after < t.Last {
+		start := max(int64(0), after-t.First+1)
+		for i := start; i < min(start+pageSize, int64(len(t.rows))); i++ {
+			p.Events = append(p.Events, t.rows[i].event)
+		}
+	}
+	return p, true
+}
+
+// Streams finish inside the game's HTTP write deadline. A history grant
+// permits resumption. Live-only connections always start at the current tail.
+func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	after, _ := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
+	ctx := r.Context()
+	p, ok := h.page(ctx, id, 0, "live")
+	if !ok {
+		http.Error(w, "Live access denied", http.StatusForbidden)
+		return
+	}
+	resume := p.Session.Rights.History
+	if !resume || after < 0 {
+		after = p.Session.Last
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	controller := http.NewResponseController(w)
+	if _, err := fmt.Fprintf(w, ": connected %d\n\n", after); err != nil || controller.Flush() != nil {
+		return
+	}
+	tick := time.NewTicker(150 * time.Millisecond)
+	defer tick.Stop()
+	until := time.NewTimer(18 * time.Second)
+	defer until.Stop()
+	for {
+		p, ok = h.page(ctx, id, after, "live")
+		if !ok || resume && !p.Session.Rights.History {
+			return
+		}
+		for _, e := range p.Events {
+			data, err := json.Marshal(e)
+			if err != nil {
+				return
+			}
+			if _, err = fmt.Fprintf(w, "id: %d\ndata: %s\n\n", e.ID, data); err != nil {
+				return
+			}
+			after = e.ID
+		}
+		if len(p.Events) > 0 && controller.Flush() != nil {
+			return
+		}
+		if p.Session.Last > after {
+			continue
+		}
+		if p.Session.Ended {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-until.C:
+			return
+		case <-tick.C:
+		}
+	}
+}

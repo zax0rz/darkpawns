@@ -146,6 +146,7 @@ func (s *Session) finishDupeCheck(p *game.Player, name string, olcZone int, unsw
 	s.releaseEntryName()
 	s.lastActive.Store(time.Now().UnixNano())
 	p.SetLinkless(false)
+	s.beginObservation("reconnect")
 	p.SetIdleTimer(0)
 	p.SetPlrFlag(game.PlrMailing, false)
 	p.SetPlrFlag(game.PlrWriting, false)

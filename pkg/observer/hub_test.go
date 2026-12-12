@@ -1,0 +1,172 @@
+package observer
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/zax0rz/darkpawns/pkg/observer/wire"
+)
+
+func grantsFor(key string, r wire.Rights) grants {
+	hash := Digest(key)
+	return grants{hash: {Hash: hash, Expires: time.Now().Add(time.Hour), Players: map[string]int{"Wren": 7}, Rights: r}}
+}
+
+func testHub(key string) *Hub {
+	g := grantsFor(key, wire.Rights{Roster: true, Live: true, History: true, Export: true})
+	h := &Hub{start: time.Now(), hello: wire.Hello{Run: "test", Version: 1}, queue: make(chan packet, 2), tracks: map[string]*track{}}
+	h.access.Store(&g)
+	return h
+}
+
+func TestPermissions(t *testing.T) {
+	key := strings.Repeat("f", 64)
+	h := testHub(key)
+	if h.Start("Wren", 8, "login") != nil || h.Start("Rook", 7, "login") != nil {
+		t.Fatal("reused identity")
+	}
+	src := h.Start("Wren", 7, "login")
+	h.append(<-h.queue)
+	mux := h.Handler()
+	get := func(path, token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "https://example.test/"+path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, r)
+		return rec
+	}
+	if get("capabilities", "").Code != 200 || get("roster", "wrong").Code != 401 {
+		t.Fatal("auth")
+	}
+	spec := get("openapi.json", "")
+	for _, path := range []string{"capabilities", "roster", "history", "snapshot", "export"} {
+		if !strings.Contains(spec.Body.String(), "/"+path) {
+			t.Fatal("missing operation", path)
+		}
+	}
+	for mask := range 16 {
+		r := wire.Rights{Roster: mask&1 != 0, History: mask&2 != 0, Live: mask&4 != 0, Export: mask&8 != 0}
+		g := grantsFor(key, r)
+		h.access.Store(&g)
+		for path, want := range map[string]bool{"roster": r.Roster, "history?id=" + src.id: r.History, "snapshot?id=" + src.id: r.Live, "export?id=" + src.id: r.Export && r.History, "history?id=other": false} {
+			if got := get(path, key); (got.Code == 200) != want {
+				t.Fatalf("%s: %d %s", path, mask, got.Body.String())
+			}
+		}
+	}
+	g := grantsFor(key, wire.Rights{Roster: true, Live: true})
+	expired := g[Digest(key)]
+	expired.Expires = time.Now()
+	g[Digest(key)] = expired
+	h.access.Store(&g)
+	if src.Active() || get("roster", key).Code != 401 || get("live?id="+src.id, key).Code != 401 {
+		t.Fatal("expired token")
+	}
+}
+
+func TestOverflowRecoveryAndBound(t *testing.T) {
+	h := testHub("test")
+	s := h.Start("Wren", 7, "login")
+	s.Send(wire.Event{Kind: "prompt", State: &wire.Sheet{Level: 1}})
+	for range 100 {
+		s.Send(wire.Event{Kind: "output"})
+	}
+	h.append(<-h.queue)
+	h.append(<-h.queue)
+	s.Send(wire.Event{Kind: "output"})
+	h.append(<-h.queue)
+	tr := h.tracks[s.id]
+	if tr.rows[2].event.Kind != "gap" || tr.snapshot.State != nil || tr.Last != 4 {
+		t.Fatal("dropped rows need an ordered state barrier")
+	}
+	for range maxEvents + 5 {
+		tr.add(wire.Event{}, 128)
+	}
+	if tr.First <= 1 || len(tr.rows) != maxEvents {
+		t.Fatal("unbounded")
+	}
+}
+
+func TestActiveRevocation(t *testing.T) {
+	key := strings.Repeat("e", 64)
+	g := grantsFor(key, wire.Rights{Roster: true, Live: true, History: true})
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(g[Digest(key)])
+	path := filepath.Join(dir, "wren.json")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := Open(t.Context(), dir, "build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(h.Handler())
+	defer server.Close()
+	src := h.Start("Wren", 7, "login")
+	src.Send(wire.Event{Kind: "output", Text: "22"})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for {
+		h.mu.RLock()
+		tr := h.tracks[src.id]
+		ready := tr != nil && tr.Last == 2
+		h.mu.RUnlock()
+		if ready {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("no source")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/live?id="+src.id, nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Last-Event-ID", "1")
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	r := bufio.NewReader(resp.Body)
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(line, "id: ") {
+			if line != "id: 2\n" {
+				t.Fatal(line)
+			}
+			break
+		}
+	}
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = io.ReadAll(r); err != nil || src.Active() {
+		t.Fatal("stream did not terminate", err)
+	}
+}
+
+func BenchmarkHandoff(b *testing.B) {
+	h := testHub("test")
+	s := h.Start("Wren", 7, "login")
+	<-h.queue
+	for b.Loop() {
+		s.Send(wire.Event{Text: "You flee head over heels.", Kind: "output"})
+		<-h.queue
+	}
+}

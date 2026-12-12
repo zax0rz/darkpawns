@@ -218,6 +218,9 @@ func (r *ObservationResult) act(ch combat.Combatant, target Actor, obj *ObjectIn
 // canonical act() delivery path.
 func (w *World) RenderObservationMessages(result ObservationResult) {
 	for _, message := range result.Messages {
+		if result.Room != nil && result.viewer != nil && w != nil && w.ObserverText != nil && (message.Literal || message.Verbatim || message.Bare) {
+			w.ObserverText(result.viewer, message.Format)
+		}
 		// bare and verbatim are C's send_to_char writes: the bare ones carry no
 		// line ending (the list brackets, src/act.informative.c:823-833), the
 		// verbatim ones a whole buffer a framed act() line could not reproduce.

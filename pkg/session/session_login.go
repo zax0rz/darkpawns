@@ -283,6 +283,9 @@ func (s *Session) handleCommand(data json.RawMessage) error {
 		return nil
 	}
 
+	if s.watch.Load() != nil {
+		s.observeAction("received", "client", commandInputLine(cmd.Command, cmd.Args))
+	}
 	// Token bucket rate limit: 10 cmd/sec per session
 	if !s.limiter.Allow() {
 		s.sendError("rate limit exceeded — slow down")

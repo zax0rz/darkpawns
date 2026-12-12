@@ -1,0 +1,263 @@
+package session
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/zax0rz/darkpawns/pkg/game"
+	"github.com/zax0rz/darkpawns/pkg/observer"
+	"github.com/zax0rz/darkpawns/pkg/observer/wire"
+	"github.com/zax0rz/darkpawns/pkg/spells"
+)
+
+// Only an admitted, unswitched mortal may have a feed. Hold immutable prompt
+// copies by message identity so a delayed terminal never reads a later body.
+type observation struct {
+	src     *observer.Source
+	player  *game.Player
+	shown   atomic.Int64
+	allowed map[string]bool
+	mu      sync.Mutex
+	pending map[*byte]*wire.Sheet
+}
+
+func (m *Manager) SetObserver(h *observer.Hub) {
+	m.observer = h
+	m.world.ObserverText = func(p *game.Player, text string) {
+		if s := m.combatSession(p); s != nil {
+			s.allowObservation(text)
+		}
+	}
+}
+
+func fingerprint(text string) string {
+	return observer.Digest(strings.TrimSpace(NormalizeCRLF(wire.Plain(wire.Decode(text)))))
+}
+
+func (s *Session) allowObservation(text string) {
+	if o := s.watch.Load(); o != nil && o.src.Active() && len(text) <= 16384 {
+		key := fingerprint(text)
+		o.mu.Lock()
+		if o.allowed == nil || len(o.allowed) >= 256 {
+			o.allowed = map[string]bool{}
+		}
+		o.allowed[key] = true
+		o.mu.Unlock()
+	}
+}
+
+func (o *observation) trusted(text string) bool {
+	if len(text) > 16384 {
+		return false
+	}
+	key := fingerprint(text)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ok := o.allowed[key]
+	delete(o.allowed, key)
+	return ok
+}
+
+func (s *Session) moveSheet(oldMsg, newMsg []byte) {
+	if o := s.watch.Load(); o != nil && len(oldMsg) > 0 && len(newMsg) > 0 {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		if st := o.pending[&oldMsg[0]]; st != nil {
+			delete(o.pending, &oldMsg[0])
+			o.pending[&newMsg[0]] = st
+		}
+	}
+}
+
+func (s *Session) beginObservation(kind string) {
+	if s.manager == nil || s.manager.observer == nil {
+		return
+	}
+	p := s.player
+	if p == nil || s.isSwitched || p.GetLevel() >= game.LVL_IMMORT {
+		return
+	}
+	if src := s.manager.observer.Start(p.GetName(), p.GetID(), kind); src != nil {
+		s.endObservation("disconnected")
+		s.watch.Store(&observation{src: src, player: p, pending: map[*byte]*wire.Sheet{}})
+	}
+}
+
+func (s *Session) endObservation(kind string) {
+	if s != nil {
+		if o := s.watch.Swap(nil); o != nil {
+			o.src.End(kind)
+		}
+	}
+}
+
+func (s *Session) observeAction(kind, source, line string) {
+	if o := s.watch.Load(); o != nil && o.src.Active() {
+		if cmd := wire.Action(line); cmd != "" {
+			o.src.Send(wire.Event{Kind: kind, Source: source, Text: cmd})
+		}
+	}
+}
+
+func observedVitals(p *game.Player) *wire.Vitals {
+	v := p.VitalsSnapshot()
+	return &wire.Vitals{HP: v.Health, MaxHP: v.MaxHealth, Mana: v.Mana, MaxMana: v.MaxMana, Move: v.Move, MaxMove: v.MaxMove}
+}
+
+func (s *Session) observeVitals(kind string) {
+	if o := s.watch.Load(); o != nil && o.src.Active() {
+		o.src.Send(wire.Event{Kind: kind, Source: "server", Vitals: observedVitals(o.player)})
+	}
+}
+
+func (m *Manager) observeRound() {
+	if m.observer == nil {
+		return
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, s := range m.sessions {
+		if o := s.watch.Load(); o != nil && o.player.IsFighting() {
+			s.observeVitals("round")
+		}
+	}
+}
+
+func (s *Session) rememberSheet(msg []byte, text string) {
+	o := s.watch.Load()
+	if o == nil || !o.src.Active() || strings.TrimSpace(text) == "]" || len(msg) == 0 {
+		return
+	}
+	p := o.player
+	if s.player != p || s.isSwitched || p.GetLevel() >= game.LVL_IMMORT || !s.manager.observer.Enabled(p.GetName(), p.GetID()) {
+		s.endObservation("revoked")
+		return
+	}
+	st := s.observerSheet(o)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.pending) >= 256 {
+		clear(o.pending)
+	}
+	o.pending[&msg[0]] = st
+}
+
+// ObserveTerminal runs after TrackPrompt in terminal FIFO order. Never send
+// entry, editor, GMCP, channel or unclassified bytes to the observer queue.
+func (s *Session) ObserveTerminal(msg []byte, f TerminalFrame) {
+	o := s.watch.Load()
+	if o == nil || !o.src.Active() || len(msg) == 0 {
+		return
+	}
+	e := wire.Event{Source: "terminal"}
+	switch f.Kind {
+	case FramePrompt:
+		o.mu.Lock()
+		e.State = o.pending[&msg[0]]
+		delete(o.pending, &msg[0])
+		o.mu.Unlock()
+		if e.State == nil {
+			return
+		}
+		e.Kind = "prompt"
+		e.Text = wire.Decode(f.Text)
+	case FrameText:
+		if o.trusted(f.Text) || wire.Output(f.Text) {
+			e.Kind = "output"
+			e.Text = wire.Decode(f.Text)
+		} else {
+			e.Kind = "omitted"
+		}
+	default:
+		return
+	}
+	o.src.Send(e)
+}
+
+func (s *Session) observerSheet(o *observation) *wire.Sheet {
+	p := o.player
+	st := &wire.Sheet{
+		Vitals: observedVitals(p), Level: p.GetLevel(), XP: p.GetExp(), Gold: p.GetGold(),
+		Race: gmcpTableName(game.PCRaceTypes, p.GetRace()), Class: gmcpTableName(game.PCClassTypes, p.GetClass()),
+		Position: positionText(p.GetPosition()), Practice: game.RenderSkillList(p),
+		Inventory: []string{}, Equipment: []string{}, Effects: []string{},
+	}
+	if a, ok := p.GetFightingBody().(game.Actor); ok {
+		st.Target = game.PersName(a, p)
+	}
+	// Same qualitative values as cmdAbils. Numeric internal scores are private.
+	for i, v := range []int{p.GetStr(), p.GetDex(), p.GetInt(), p.GetWis(), p.GetCon(), p.GetCha()} {
+		if i < 5 {
+			v = cDisplayAbility(v)
+		}
+		st.Abilities = append(st.Abilities, []string{"Strength", "Dexterity", "Intelligence", "Wisdom", "Constitution", "Charisma"}[i]+" · "+getAbilName(v))
+	}
+	p.RLock()
+	st.Wimpy = p.WimpLevel
+	// cmdScore's spell-node visibility, including the separate engine bit layout.
+	add := func(id int, bits uint64, zero bool) {
+		switch bits {
+		case 1 << 18, 1 << 17, 1 << 20, 1 << 38:
+			return
+		case 1 << 24:
+			if zero {
+				return
+			}
+		}
+		st.Effects = append(st.Effects, spells.GetSpellName(id))
+	}
+	for _, a := range p.MasterAffects {
+		if a != nil {
+			add(a.Type, uint64(a.Bitvector), a.Modifier == 0)
+		}
+	}
+	for _, a := range p.ActiveAffects {
+		if a != nil {
+			add(a.SpellID, scoreActiveAffectCBitvector(a.Flags), a.Magnitude == 0)
+		}
+	}
+	p.RUnlock()
+	for _, obj := range p.GetInventory() {
+		if obj != nil && game.ChCanSeeObj(p, obj) {
+			st.Inventory = append(st.Inventory, wire.Decode(obj.GetShortDesc()))
+		}
+	}
+	if p.Equipment != nil {
+		for slot, obj := range p.Equipment.Snapshot() {
+			if obj == nil {
+				continue
+			}
+			desc := "Something."
+			if game.ChCanSeeObj(p, obj) {
+				desc = wire.Decode(obj.GetShortDesc())
+			}
+			st.Equipment = append(st.Equipment, fmt.Sprintf("%s · %s", slot, desc))
+		}
+		sort.Strings(st.Equipment)
+	}
+	world := s.manager.world
+	n := p.GetRoomVNum()
+	if int64(n) == o.shown.Load() && n > 0 && !p.IsAffected(game.AffBlind) && (!world.IsRoomDark(n) || game.ChCanSeeInDark(p)) {
+		if room := world.GetRoomInWorld(n); room != nil {
+			st.Room = wire.Decode(room.Name)
+			st.Exits = []string{}
+			for dir := range gmcpVisibleExits(room, false) {
+				st.Exits = append(st.Exits, dir)
+			}
+			sort.Strings(st.Exits)
+		}
+	}
+	if game.GroupedActor(p) {
+		lead := p
+		if name := p.GetFollowing(); name != "" {
+			lead, _ = world.GetPlayer(name)
+		}
+		if lead != nil && game.GroupedActor(lead) {
+			st.Party = s.manager.observer.Group(lead.GetID())
+		}
+	}
+	return st
+}
