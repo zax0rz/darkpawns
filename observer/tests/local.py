@@ -123,6 +123,43 @@ def sample(enabled):
                 print('script seconds',elapsed)
                 return transcript,draws
 
+def navigation(enabled):
+    """Match visible navigation text, without revealing adjacent private text."""
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        setup(d)
+        token = grant(d)
+        with game(d, enabled) as (tel, url):
+            with create(tel, 'Vigil') as god, create(tel, 'Wren') as s:
+                s.sendall(b'look\r\n')
+                drain(s, 1)
+                if enabled:
+                    session, = api(url, token, 'roster')['Sessions']
+                    cursor = session['Last']
+                transcript = []
+                for cmd in ('exit', 'look north', 'north', 'exits', 'look east'):
+                    s.sendall(cmd.encode() + b'\r\n')
+                    raw = drain(s, 1)
+                    assert b'Western Vestibule' in raw or b'At the Temple Altar' in raw, raw
+                    transcript.append(raw)
+                    if enabled:
+                        events = api(url, token, f"history?id={session['ID']}&after={cursor}")['Events']
+                        cursor = events[-1]['ID']
+                        assert [(e['Kind'],e['Text']) for e in events if e['Kind'] in ('received','executed')] == [('received',cmd), ('executed',cmd)]
+                        observed = ''.join(e['Text'] for e in events if e['Kind'] in ('output','prompt')).encode()
+                        assert observed == raw, (cmd, observed, raw)
+                        assert events[-1]['State']['Room'] == ('Temple Infirmary' if cmd in ('exit','look north') else 'Western Vestibule')
+                god.sendall(b'tell Wren PrivateNavigationSentinel\r\n')
+                drain(god, 1)
+                assert b'PrivateNavigationSentinel' in drain(s, 1)
+                if enabled:
+                    events = api(url, token, f"history?id={session['ID']}&after={cursor}")['Events']
+                    assert any(e['Kind']=='omitted' for e in events)
+                    assert 'PrivateNavigationSentinel' not in json.dumps(events)
+                return transcript, (d/'draws').read_bytes()
+
 if __name__=='__main__':
     assert sample(False)==sample(True)
     print('PASS seed 42, identical player bytes and draw logs')
+    assert navigation(False) == navigation(True)
+    print('PASS exit, exits and directional look match telnet, room, privacy and draw logs')

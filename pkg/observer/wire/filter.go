@@ -22,7 +22,7 @@ var colors = regexp.MustCompile("\x1b\\[[0-9;]{0,24}m")
 
 func Plain(s string) string { return colors.ReplaceAllString(s, "") }
 
-var action = regexp.MustCompile(`(?i)^(?:(?:n|s|e|w|u|d|north|south|east|west|up|down|l|look|score|sc|abils|abilities|eq|equipment|inventory|inv|i|practice|flee|rest|sit|stand|sleep|wake|save|quit|rent|group|exits|consider|kick|bash|rescue|retreat|hp|who|time|weather|worth|gold|levels|skills|spells)|wimpy(?: +[0-9]{1,5})?|(?:kill|hit|attack|get|take|drop|wear|wield|hold|remove|eat|drink|buy|sell|open|close|unlock|lock|kick|bash|follow|rescue|consider|look) +[a-z0-9.]{1,24}(?: +[a-z0-9.]{1,24})?)$`)
+var action = regexp.MustCompile(`(?i)^(?:(?:n|s|e|w|u|d|north|south|east|west|up|down|l|look|score|sc|abils|abilities|eq|equipment|inventory|inv|i|practice|flee|rest|sit|stand|sleep|wake|save|quit|rent|group|exit|exits|consider|kick|bash|rescue|retreat|hp|who|time|weather|worth|gold|levels|skills|spells)|wimpy(?: +[0-9]{1,5})?|(?:kill|hit|attack|get|take|drop|wear|wield|hold|remove|eat|drink|buy|sell|open|close|unlock|lock|kick|bash|follow|rescue|consider|look) +[a-z0-9.]{1,24}(?: +[a-z0-9.]{1,24})?)$`)
 
 // Action never falls back to the original input. Chat, aliases, unknown verbs,
 // multi-command lines and editor input have no free-text representation.

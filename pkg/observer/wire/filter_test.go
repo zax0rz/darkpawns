@@ -32,3 +32,16 @@ func TestEmoteIsNotCombat(t *testing.T) {
 		}
 	}
 }
+
+func TestExitCommandsDoNotAuthorizeUntaggedText(t *testing.T) {
+	for _, cmd := range []string{"exit", "exits", "look north"} {
+		if Action(cmd) != cmd {
+			t.Errorf("missing %q", cmd)
+		}
+	}
+	for _, frame := range []string{"Obvious exits:", "North - A Private Room", "North - A Private Room\r\nRook tells you, 'hello'", "exit; tell rook hi"} {
+		if Output(frame) || Action(frame) != "" {
+			t.Errorf("untrusted text %q", frame)
+		}
+	}
+}
