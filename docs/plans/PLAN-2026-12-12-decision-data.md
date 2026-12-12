@@ -75,6 +75,12 @@ attacked, an invisible one is not. Doable at level 4-5 with the mage
 `invisibility` spell, or with the wand of invisibility #8053 sold in the
 city. Candidate A in `errands/invisibility-survey.md`.
 
+Errand 5 is **the angry spectator in the Stadium stands** (Zach,
+2026-12-12): 30 identical "In the Stands" rooms and a wandering, aggressive
+level-5 spectator (#10021) that attacks visible characters; fleeing lands in an
+unknown adjacent stand. Best at level 3-5; 14 steps from the Temple Infirmary.
+Candidate C in `errands/lost-survey.md`.
+
 Rung 1 first. It needs no combat, every model can attempt it, and its
 finish line is in C's own output: `score` prints "You are hungry." and
 "You are thirsty." when those conditions reach zero
