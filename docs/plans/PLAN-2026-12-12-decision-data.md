@@ -67,6 +67,14 @@ Zach's curriculum (2026-11-29), each rung graded by the game:
 4. Invisibility.
 5. Wandering mobs and getting lost.
 
+Surveys for all five live in dp-play-lab `errands/`. Errand 4 is **stand
+among the Bell Room bats while invisible** (Zach, 2026-12-12): four
+aggressive level-2 bats with no detect-invisible in the Crystal Temple
+(room 11736, 19 steps from the Temple Infirmary); a visible character is
+attacked, an invisible one is not. Doable at level 4-5 with the mage
+`invisibility` spell, or with the wand of invisibility #8053 sold in the
+city. Candidate A in `errands/invisibility-survey.md`.
+
 Rung 1 first. It needs no combat, every model can attempt it, and its
 finish line is in C's own output: `score` prints "You are hungry." and
 "You are thirsty." when those conditions reach zero
