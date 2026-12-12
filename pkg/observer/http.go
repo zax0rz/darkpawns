@@ -25,9 +25,18 @@ type (
 	}
 )
 
-func (h *Hub) Handler() http.Handler {
+// OpenAPI builds the optional feed's actual contract without starting a game
+// or reading any grants. The HTTP server mounts these paths at /observer.
+func OpenAPI() *huma.OpenAPI {
+	_, spec := (&Hub{}).routes()
+	return spec
+}
+
+func (h *Hub) routes() (*http.ServeMux, *huma.OpenAPI) {
 	m := http.NewServeMux()
 	cfg := huma.DefaultConfig("Dark Pawns Observer", "1")
+	cfg.Servers = []*huma.Server{{URL: "/observer"}}
+	cfg.Info.Description = "Observer v1 is off by default. Use the game HTTP origin with /observer as the base path. Send an observer bearer token for all operations except discovery. Each session is one character's perspective."
 	cfg.DocsPath = ""
 	cfg.SchemasPath = ""
 	cfg.Transformers = nil
@@ -66,7 +75,17 @@ func (h *Hub) Handler() http.Handler {
 		"observerGrant": {Type: "http", Scheme: "bearer"},
 	}
 	security := []map[string][]string{{"observerGrant": {}}}
+	summaries := map[string]string{
+		"/capabilities": "Check the Observer protocol and server run",
+		"/roster":       "List the sessions this token may watch",
+		"/snapshot":     "Read the latest visible character sheet",
+		"/history":      "Read up to 64 events after a saved cursor",
+		"/export":       "Read events permitted for offline recording",
+	}
 	for path, item := range api.OpenAPI().Paths {
+		if item.Get != nil {
+			item.Get.Summary = summaries[path]
+		}
 		if path != "/capabilities" && item.Get != nil {
 			item.Get.Security = security
 		}
@@ -85,6 +104,11 @@ func (h *Hub) Handler() http.Handler {
 		},
 	})
 	m.HandleFunc("GET /live", h.stream)
+	return m, api.OpenAPI()
+}
+
+func (h *Hub) Handler() http.Handler {
+	m, _ := h.routes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -113,6 +137,22 @@ func (h *Hub) Handler() http.Handler {
 func (h *Hub) grant(ctx context.Context) Grant {
 	key, _ := ctx.Value(accessKey{}).(string)
 	return h.access.Load().tokens[key]
+}
+
+// A slow client can take longer than the lifetime of its permission to
+// receive one page. Never keep a page's grant across blocking writes.
+func (h *Hub) canStream(ctx context.Context, id string, history, record bool) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	g := h.grant(ctx)
+	if !g.Rights.Live || history && !g.Rights.History || record && !g.Rights.Export {
+		return false
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	t := h.tracks[id]
+	return t != nil && g.allows(t.Name, t.player)
 }
 
 func (h *Hub) page(ctx context.Context, id string, after int64, action string) (wire.Page, bool) {
@@ -207,6 +247,9 @@ func (h *Hub) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		for i := range p.Events {
 			e := &p.Events[i]
+			if !h.canStream(ctx, id, resume, record) {
+				return
+			}
 			data, err := json.Marshal(e)
 			if err != nil {
 				return

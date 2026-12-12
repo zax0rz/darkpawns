@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,11 @@ func TestPermissions(t *testing.T) {
 		t.Fatal("auth")
 	}
 	spec := get("openapi.json", "")
+	var mounted, offline any
+	encoded, err := json.Marshal(OpenAPI())
+	if err != nil || json.Unmarshal(encoded, &offline) != nil || json.Unmarshal(spec.Body.Bytes(), &mounted) != nil || !reflect.DeepEqual(mounted, offline) {
+		t.Fatal("offline contract drifted from HTTP")
+	}
 	if !strings.Contains(spec.Body.String(), "observerGrant") {
 		t.Fatal("missing bearer security scheme")
 	}
@@ -234,5 +240,69 @@ func TestSnapshotKeepsSheetAge(t *testing.T) {
 	p, ok = h.page(ctx, s.id, 0, "snapshot")
 	if !ok || len(p.Events) != 1 || p.Events[0].Kind != "link-dead" || p.Events[0].State != nil {
 		t.Fatal("stale snapshot", p)
+	}
+}
+
+type slowSpectator struct {
+	*httptest.ResponseRecorder
+	blocked, release chan struct{}
+	frames           int
+}
+
+func (s *slowSpectator) Write(data []byte) (int, error) {
+	if strings.HasPrefix(string(data), "id: ") {
+		s.frames++
+		if s.frames == 1 {
+			close(s.blocked)
+			<-s.release
+		}
+	}
+	return s.ResponseRecorder.Write(data)
+}
+
+func TestBlockedStreamLosesPermissionBetweenWrites(t *testing.T) {
+	key := strings.Repeat("d", 64)
+	h := testHub(key)
+	src := h.Start("Wren", 7, "login")
+	h.append(<-h.queue)
+	src.Send(wire.Event{Kind: "output", Text: "You flee head over heels."})
+	h.append(<-h.queue)
+	writer := &slowSpectator{ResponseRecorder: httptest.NewRecorder(), blocked: make(chan struct{}), release: make(chan struct{})}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.test/live?id="+src.id+"&record=1", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	done := make(chan struct{})
+	go func() { defer close(done); h.Handler().ServeHTTP(writer, req) }()
+	select {
+	case <-writer.blocked:
+	case <-time.After(2 * time.Second):
+		close(writer.release)
+		t.Fatal("viewer did not reach write")
+	}
+	produced := make(chan struct{})
+	go func() {
+		defer close(produced)
+		for range 10000 {
+			src.Send(wire.Event{Kind: "round"})
+		}
+	}()
+	select {
+	case <-produced:
+	case <-time.After(2 * time.Second):
+		close(writer.release)
+		t.Fatal("viewer blocked gameplay")
+	}
+	if len(h.queue) != cap(h.queue) || src.drops.Load() == 0 {
+		close(writer.release)
+		t.Fatal("producer failed to bound queue")
+	}
+	h.install(grantsFor(key, wire.Rights{Roster: true, Live: true, History: true}))
+	close(writer.release)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stream survived export revocation")
+	}
+	if writer.frames != 1 || strings.Contains(writer.Body.String(), "head over heels") {
+		t.Fatal("revoked record grant drained buffered rows")
 	}
 }

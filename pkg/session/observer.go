@@ -333,10 +333,12 @@ func (s *Session) observerSheet(o *observation) *wire.Sheet {
 	}
 	if game.GroupedActor(p) {
 		lead := p
-		if name := p.GetFollowing(); name != "" {
-			lead, _ = world.GetPlayer(name)
+		// Match printGroup's body identity lookup. A same-named mobile
+		// is not a player's group, even when both are in the same room.
+		if leader := world.FollowingActor(p); leader != nil {
+			lead, _ = leader.(*game.Player)
 		}
-		if lead != nil && game.GroupedActor(lead) {
+		if lead != nil && lead.GetID() > 0 && game.GroupedActor(lead) {
 			st.Party = s.manager.observer.Group(lead.GetID())
 		}
 	}
