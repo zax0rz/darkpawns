@@ -75,6 +75,12 @@ attacked, an invisible one is not. Doable at level 4-5 with the mage
 `invisibility` spell, or with the wand of invisibility #8053 sold in the
 city. Candidate A in `errands/invisibility-survey.md`.
 
+Errand 3's tier 3 (*kept lit*) passes on 24 MUD hours of holding a working
+light, a torch's lifetime; a lantern held that long counts (Zach,
+2026-12-12). Choosing the light that lasts is keeping it lit. The 3-coin
+torch #8030 loads at 3%, so Emmet rarely stocks it and the 32-coin lantern
+#8031 is the usual answer.
+
 Errand 5 is **the angry spectator in the Stadium stands** (Zach,
 2026-12-12): 30 identical "In the Stands" rooms and a wandering, aggressive
 level-5 spectator (#10021) that attacks visible characters; fleeing lands in an
