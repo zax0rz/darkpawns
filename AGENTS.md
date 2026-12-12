@@ -220,6 +220,8 @@ decide something, stop and report to Zach. Never invoke another agent, model or
 paid service yourself (`claude`, `ultrareview`, other CLIs or APIs) to obtain
 it. Taught 2026-10-26, when an agent read "Claude reviews" as a command to run.
 
+**Subscriptions and usage.** "Paid service" means anything billed per use: API keys, pay-as-you-go credits, cloud runs. The subscription harnesses Zach has set up for the squad may be used when Zach or the brief says to: `claude`, Codex, Muse Code, the pi harness (Kimi, GLM), the Cline CLI on ClinePass, and Antigravity over ACP. Using one never replaces a review or decision the brief reserves for Zach or a named agent. The orchestrating agent may run `codexbar usage` at any time without asking (`--format toon` is cheapest) to read subscription allowances and pace the squad. Reading usage spends nothing. When an allowance runs low, finish the current step, commit, and say where to resume instead of running into the limit.
+
 **Merging.** Never merge with `--admin` or around a failed, cancelled or pending required check. A cancelled macOS job means rerun it.
 
 ### Markdown-only changes go straight to main
