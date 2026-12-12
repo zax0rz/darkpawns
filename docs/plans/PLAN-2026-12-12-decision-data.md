@@ -52,7 +52,7 @@ one decision, one command**, and the result comes back before the next choice.
 | 3 | Replay and branch: replay a session prefix exactly on the Go engine, then fork it at a decision point | Neon (AGY over ACP) | `BRIEF-2026-12-12-neon-replay-branch-spike.md` |
 | 4 | First trial: errand 1 for five model families × race/class pairs × seeds; success rates and graded rows | Claude runs it after 1 and 2 merge | later |
 | 5 | Branch points: at each failure (and Stink's 5 HP moment), every model chooses, each branch plays forward, the game grades. Outcome-graded preference pairs | after 3 | later |
-| 6 | Pawn-0: a small model trained on errand-1 rows, tested on held-out sessions and zones | after 4 | later |
+| 6 | Pawn-0: a small model trained on errand-1 rows, tested on held-out sessions and zones | after 4 | Pawn 0.1 targeted for 2026-12-13 (Zach): chat export from game-graded sessions (Kimi), Colab LoRA notebook and loopback server (DeepSeek), graded on errand 1 locally |
 
 Phases 1–3 run in parallel; they touch different code. The briefs carry no
 merge order: Claude reviews and merges in dp-play-lab.
