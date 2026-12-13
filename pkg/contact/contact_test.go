@@ -2,6 +2,7 @@ package contact
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -184,5 +185,85 @@ func TestTurnstileFailureDoesNotConsumeRateLimit(t *testing.T) {
 	// failed Turnstile now CONSUMES a rate slot (the point of the fix).
 	if len(limiter.entries) != 1 {
 		t.Fatalf("rate limiter entries = %d, want 1 after failed Turnstile", len(limiter.entries))
+	}
+}
+
+func TestDynamicHandlerConfigAndReload(t *testing.T) {
+	dh := NewDynamicHandler()
+
+	// Unconfigured GET returns configured=false and no site key.
+	getReq := httptest.NewRequest(http.MethodGet, "/api/contact", nil)
+	getRec := httptest.NewRecorder()
+	dh.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET unconfigured status = %d, want 200", getRec.Code)
+	}
+	var cfg configResponse
+	if err := json.Unmarshal(getRec.Body.Bytes(), &cfg); err != nil {
+		t.Fatalf("decode GET response: %v", err)
+	}
+	if cfg.Configured || cfg.TurnstileSiteKey != "" {
+		t.Fatalf("unconfigured GET = %+v, want configured=false and empty site key", cfg)
+	}
+
+	// Unconfigured POST returns 503.
+	postReq := httptest.NewRequest(http.MethodPost, "/api/contact", strings.NewReader(`{}`))
+	postReq.Header.Set("Content-Type", "application/json")
+	postRec := httptest.NewRecorder()
+	dh.ServeHTTP(postRec, postReq)
+	if postRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("POST unconfigured status = %d, want 503", postRec.Code)
+	}
+
+	// Live Configure enables GET discovery and POST handling.
+	err := dh.Configure(Config{
+		To:                 "admin@darkpawns.org",
+		SMTPHost:           "smtp.example.com",
+		SMTPPort:           587,
+		SMTPUser:           "noreply@darkpawns.org",
+		SMTPPassword:       "secret-pass",
+		TurnstileSiteKey:   "0x4AAAAAA_sitekey",
+		TurnstileSecret:    "0x4AAAAAA_secret",
+		TurnstileHostnames: []string{"darkpawns.org"},
+	})
+	if err != nil {
+		t.Fatalf("Configure valid: %v", err)
+	}
+
+	getRec = httptest.NewRecorder()
+	dh.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/contact", nil))
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET configured status = %d, want 200", getRec.Code)
+	}
+	cfg = configResponse{}
+	if err := json.Unmarshal(getRec.Body.Bytes(), &cfg); err != nil {
+		t.Fatalf("decode GET configured: %v", err)
+	}
+	if !cfg.Configured || cfg.TurnstileSiteKey != "0x4AAAAAA_sitekey" {
+		t.Fatalf("configured GET = %+v, want configured=true and site key", cfg)
+	}
+
+	// Unsupported method returns 405 with Allow: GET, POST.
+	putRec := httptest.NewRecorder()
+	dh.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/contact", nil))
+	if putRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("PUT status = %d, want 405", putRec.Code)
+	}
+	if got := putRec.Header().Get("Allow"); got != "GET, POST" {
+		t.Fatalf("Allow = %q, want %q", got, "GET, POST")
+	}
+
+	// Reconfiguring with incomplete config disables again.
+	if err := dh.Configure(Config{To: "admin@darkpawns.org"}); err == nil {
+		t.Fatal("incomplete Configure must fail")
+	}
+	getRec = httptest.NewRecorder()
+	dh.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/contact", nil))
+	cfg = configResponse{}
+	if err := json.Unmarshal(getRec.Body.Bytes(), &cfg); err != nil {
+		t.Fatalf("decode GET after disable: %v", err)
+	}
+	if cfg.Configured || cfg.TurnstileSiteKey != "" {
+		t.Fatalf("disabled GET = %+v, want configured=false and empty site key", cfg)
 	}
 }

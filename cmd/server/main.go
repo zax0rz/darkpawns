@@ -492,6 +492,7 @@ func main() {
 	applySettingsEnvironment(settingsManager)
 	settingsLive := settingsManager.Effective()
 	loginBudget := auth.NewAccountBudgetTracker(settingsLive.Sessions.AccountFailureBudget, time.Duration(settingsLive.Sessions.AccountFailureWindowMinutes)*time.Minute)
+	contactHandler := contact.NewDynamicHandler()
 	settingsManager.SetOnLive(func(live *settings.Live) {
 		if err := telnet.ApplyLimits(live.TelnetMaxConnsPerIP, live.TelnetMaxConns, live.LoginIdleTimeout); err != nil {
 			slog.Error("live telnet limits refused", "error", err)
@@ -502,6 +503,23 @@ func main() {
 		web.SetCORSOrigins(live.CORSAllowedOrigins)
 		admin.SetAdminCORSOrigin(live.AdminCORSOrigin)
 		loginBudget.Configure(live.AccountFailureBudget, live.AccountFailureWindow)
+	})
+	settingsManager.SetOnContact(func(c settings.Contact, smtpPassword, turnstileSecret string) {
+		err := contactHandler.Configure(contact.Config{
+			To:                 c.To,
+			SMTPHost:           c.SMTPHost,
+			SMTPPort:           c.SMTPPort,
+			SMTPUser:           c.SMTPUser,
+			SMTPPassword:       smtpPassword,
+			TurnstileSiteKey:   c.TurnstileSiteKey,
+			TurnstileSecret:    turnstileSecret,
+			TurnstileHostnames: c.TurnstileHostnames,
+		})
+		if err != nil {
+			slog.Warn("Website contact form disabled", "error", err)
+		} else {
+			slog.Info("Website contact form enabled", "hostnames", c.TurnstileHostnames, "site_key_set", c.TurnstileSiteKey != "")
+		}
 	})
 	settingsManager.ApplyLive()
 	// The launcher's scoped capability: update and restart transactions for
@@ -865,13 +883,7 @@ func main() {
 			}
 		}
 	}()
-	contactHandler, err := contact.NewFromEnvironment()
-	if err != nil {
-		slog.Warn("Website contact form disabled", "error", err)
-		rootMux.Handle("/api/contact", contact.UnavailableHandler())
-	} else {
-		rootMux.Handle("/api/contact", contactHandler)
-	}
+	rootMux.Handle("/api/contact", contactHandler)
 	// Serve the front door: -static wins, then the bundled browser client, then
 	// a plain-text index. Both directories were validated at startup, so the
 	// only way here with an empty field is a deliberate omission.
@@ -1341,6 +1353,7 @@ func applySettingsEnvironment(manager *settings.Manager) {
 	install("CONTACT_SMTP_HOST", effective.Contact.SMTPHost, "")
 	install("CONTACT_SMTP_PORT", strconv.Itoa(effective.Contact.SMTPPort), "0")
 	install("CONTACT_SMTP_USER", effective.Contact.SMTPUser, "")
+	install("CONTACT_TURNSTILE_SITE_KEY", effective.Contact.TurnstileSiteKey, "")
 	install("CONTACT_TURNSTILE_HOSTNAMES", join(effective.Contact.TurnstileHostnames), "")
 	setSecret := func(name string, kind string) {
 		value, ok := manager.SecretValue(kind)
