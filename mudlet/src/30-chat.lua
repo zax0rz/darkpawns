@@ -18,6 +18,9 @@ function chat.onText()
   local stamp = getTime(true, "hh:mm")
   console:decho(string.format("<156,148,138>%s %-6s<r> ", stamp, message.channel or ""))
   console:decho(ansi2decho(message.text) .. "\n")
+  if DarkPawns.ui and DarkPawns.ui.markChatUnread then
+    DarkPawns.ui.markChatUnread()
+  end
 end
 
 DarkPawns.on("chat.text", "gmcp.Comm.Channel.Text", chat.onText)

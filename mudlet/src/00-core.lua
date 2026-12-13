@@ -27,8 +27,8 @@ end
 DarkPawns.removeGenericMapper()
 
 -- The GMCP modules this package reads. Mudlet enables Char and Room on its
--- own; Comm.Channel has to be asked for.
-DarkPawns.modules = { "Char 1", "Room 1", "Comm.Channel 1" }
+-- own; Comm.Channel, Group and World have to be asked for.
+DarkPawns.modules = { "Char 1", "Room 1", "Comm.Channel 1", "Group 1", "World 1" }
 
 -- Named anonymous event handlers, so reinstalling or reloading the package
 -- replaces its handlers instead of stacking a second copy of each.
