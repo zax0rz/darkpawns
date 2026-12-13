@@ -4,6 +4,15 @@ Every change to `src/` bumps `VERSION` and adds an entry here. The server
 announces the version through GMCP `Client.GUI`, and Mudlet reinstalls the
 package when it changes, so an unbumped change never reaches players.
 
+## 1.2.0 (2026-12-13)
+
+- Expanded dock powered by the new GMCP packages:
+  - Compact progression and world-time meta line (`Char.Progression`, `World.Time`).
+  - Qualitative combat target bar (`Char.Combat`, mapped from C's eight `diag_char_to_char` bands).
+  - Active spell-affect badges (`Char.Affects`).
+  - Always-visible `PARTY` snapshot above the map (`Group.Info`).
+  - Tabbed lower panel (`CHAT` | `ROOM` | `GEAR`) surfacing `Room.Entities` and `Char.Items` alongside chat, with an unread dot on `CHAT` when another tab is active and `dp tab <chat|room|gear>`.
+
 ## 1.1.6 (2026-09-23)
 
 - Double-clicking a room on the map walks there. The package read the path
