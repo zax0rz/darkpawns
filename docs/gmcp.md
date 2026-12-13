@@ -48,12 +48,22 @@ Mudlet's starter UI both add it).
 
 | Module | Version | Packages |
 |---|---|---|
-| `Char` | 1 | `Char.Name`, `Char.Vitals`, `Char.Status` |
-| `Room` | 1 | `Room.Info` |
+| `Char` | 1 | `Char.Name`, `Char.Vitals`, `Char.Status`, `Char.Progression`, `Char.Affects`, `Char.Combat`, `Char.Items.Inv`, `Char.Items.Eq` |
+| `Room` | 1 | `Room.Info`, `Room.Entities` |
 | `Comm.Channel` | 1 | `Comm.Channel.Text` |
+| `Group` | 1 | `Group.Info` |
+| `World` | 1 | `World.Time` |
+| `External.Discord` | 1 | `External.Discord.Info`, `External.Discord.Status` |
 
-`Client.GUI` is a Mudlet core message rather than a module, and is sent to
-every GMCP client when the server is configured with `DP_MUDLET_PACKAGE_URL`.
+Sub-modules (`Char.Progression`, `Char.Affects`, `Char.Combat`, `Char.Items`,
+`Room.Entities`) can also be enabled or disabled individually via `Core.Supports`.
+
+`Client.GUI` and `Client.Map` are Mudlet core messages rather than negotiated
+modules, and are sent when configured (`DP_MUDLET_PACKAGE_URL`,
+`DP_MUDLET_MAP_URL`). `External.Discord.Info` and `External.Discord.Status` are
+likewise sent when `DP_DISCORD_APPLICATION_ID` or `DP_DISCORD_INVITE_URL` is
+configured, and also on client `External.Discord.Hello` / `External.Discord.Get`
+requests.
 
 ## Server messages
 
@@ -91,6 +101,47 @@ Sent with `Char.Vitals`, when a value changed. `race` and `class` are C's
 `races[]` (`constants.c`) and `pc_class_types[]` (`class.c`) strings, the ones
 `do_score` prints.
 
+### `Char.Progression`
+
+```json
+{"exp":12500,"tnl":7500,"bank_gold":400,"alignment":350,"position":"standing","fighting":false}
+```
+
+Sent when a value changed. `tnl` is experience remaining to the next level
+(`0` for immortals); `position` is C's `position_types[]` string.
+
+### `Char.Affects`
+
+```json
+{"affects":["armor","sanctuary"]}
+```
+
+Sent when the player's visible affect list changes. Applies the same filter as
+`do_score` (omitting internal sneak, dodge, berserk, robbed, and zero-modifier
+kuji-kiri bits) and never exposes hidden affect durations (R4).
+
+### `Char.Combat`
+
+```json
+{"fighting":true,"target":"a cityguard","condition":"has some small wounds and scratches","health_bucket":2}
+```
+
+When not fighting: `{"fighting":false}`. Sent on prompt sync and combat damage
+ticks when changed. `condition` and `health_bucket` (0–7) are C's eight
+qualitative bands from `diag_char_to_char` (`act.informative.c:363-382`); exact
+enemy hit points are never sent (R4). Unseen targets are named `"Someone"`.
+
+### `Char.Items.Inv` and `Char.Items.Eq`
+
+```json
+[{"name":"a waterskin","vnum":3138}]
+```
+```json
+{"wield":{"name":"a short sword","vnum":3020},"light":{"name":"a torch","vnum":3030}}
+```
+
+Sent when carried inventory or worn equipment changes.
+
 ### `Room.Info`
 
 ```json
@@ -113,6 +164,53 @@ render of the player's room and sends nothing.
 There is no `Room.WrongDir`. The game room numbers make it unnecessary: a
 mapper never has to guess where a move went, because the next `Room.Info`
 names the room.
+
+### `Room.Entities`
+
+```json
+{"num":3001,"players":[{"name":"Walker","position":"standing","fighting":false}],"mobs":[{"name":"a cityguard","target":"cityguard","fighting":false}],"items":[{"name":"a fountain","target":"fountain"}]}
+```
+
+Sent immediately after `Room.Info` whenever a room is rendered (never in
+darkness or blindness). Every player, mob, and floor item is filtered by
+`ChCanSee` / `ChCanSeeObj` (R4). `target` is the disambiguated keyword string
+(for example `2.cityguard`).
+
+### `Group.Info`
+
+```json
+{"grouped":true,"leader":"Zax","members":[{"name":"Zax","level":18,"class":"Thief","hp":210,"maxhp":210,"mp":40,"maxmp":40,"mv":120,"maxmv":120,"leader":true,"same_room":true}]}
+```
+
+When not grouped: `{"grouped":false,"members":[]}`. Sent when party membership,
+vitals, or room presence changes. Matches `do_group` visibility.
+
+### `World.Time`
+
+```json
+{"hour":14,"day":12,"month":4,"year":650,"sunlight":"light","sky":"cloudless"}
+```
+
+Sent when the MUD hour, date, sunlight, or visible sky changes. `sky` is
+omitted indoors (matching `do_weather`, R4).
+
+### `External.Discord.Info` and `External.Discord.Status`
+
+```json
+{"applicationid":"1234567890123456789","inviteurl":"https://darkpawns.org/discord/"}
+```
+```json
+{"game":"Dark Pawns MUD","starttime":1765656000,"smallimage":["darkpawns"],"smallimagetext":"Dark Pawns MUD"}
+```
+
+Sent on GMCP negotiation (and on client `External.Discord.Hello` /
+`External.Discord.Get`) when `DP_DISCORD_APPLICATION_ID` or
+`DP_DISCORD_INVITE_URL` is configured. `DP_DISCORD_GAME_NAME` defaults to
+`"Dark Pawns MUD"`; `DP_DISCORD_SMALL_IMAGE` (comma-separated lowercase asset
+keys) defaults to `"darkpawns"` when an Application ID is set;
+`DP_DISCORD_SMALL_IMAGE_TEXT` defaults to the game name. Per-character
+`details`/`state` are intentionally omitted so multi-character parties do not
+overwrite each other's presence.
 
 ### `Comm.Channel.Text`
 

@@ -15,6 +15,17 @@ import (
 func TestGo126JSONBytes(t *testing.T) {
 	s := newGMCPSession(t)
 	s.gmcp.enabled = true
+	// Pin to the original 13 v1 baseline packages captured under Go 1.26.10.
+	s.gmcp.negotiated = true
+	s.gmcp.supports = map[string]int{
+		"char.name":         1,
+		"char.vitals":       1,
+		"char.status":       1,
+		"room.info":         1,
+		"comm.channel.text": 1,
+		"client.gui":        1,
+		"client.map":        1,
+	}
 	s.gmcpSync()
 	s.gmcpRoomInfoForPlayer(1001, s.player)
 	s.gmcpRoomInfoForPlayer(1002, s.player)

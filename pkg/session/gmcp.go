@@ -36,9 +36,17 @@ const GMCPMessageSetVersion = 1
 // gmcpModules are the modules this server implements, at the version Core.Supports
 // negotiation accepts.
 var gmcpModules = map[string]int{
-	"Char":         1,
-	"Room":         1,
-	"Comm.Channel": 1,
+	"Char":             1,
+	"Char.Progression": 1,
+	"Char.Affects":     1,
+	"Char.Combat":      1,
+	"Char.Items":       1,
+	"Room":             1,
+	"Room.Entities":    1,
+	"Comm.Channel":     1,
+	"Group":            1,
+	"World":            1,
+	"External.Discord": 1,
 }
 
 // MsgGMCP carries one encoded GMCP message from the session to a telnet
@@ -124,9 +132,19 @@ type gmcpState struct {
 	version    string
 	// last* hold the most recent payload sent, so a prompt only carries a
 	// message when its values changed.
-	lastName   string
-	lastVitals string
-	lastStatus string
+	lastName        string
+	lastVitals      string
+	lastStatus      string
+	lastProgression string
+	lastAffects     string
+	lastCombat      string
+	lastInv         string
+	lastEq          string
+	lastGroup       string
+	lastWorldTime   string
+	// discordStartTime pins the Unix timestamp reported in External.Discord.Status
+	// for the lifetime of this session.
+	discordStartTime int64
 }
 
 // gmcpGUI is the Mudlet package the server offers through Client.GUI. It is
@@ -175,6 +193,8 @@ func (s *Session) EnableGMCP() {
 	}
 	s.sendGMCPClientGUI()
 	s.sendGMCPClientMap()
+	s.sendGMCPDiscordInfo()
+	s.sendGMCPDiscordStatus()
 	if s.player != nil && s.IsAuthenticated() {
 		s.gmcpSync()
 	}
@@ -210,6 +230,11 @@ func (s *Session) HandleGMCP(pkg, payload string) {
 		s.applyGMCPSupports(strings.ToLower(pkg), entries)
 	case "core.ping":
 		s.sendGMCPRaw("Core.Ping", "")
+	case "external.discord.hello":
+		s.sendGMCPDiscordInfo()
+		s.sendGMCPDiscordStatus()
+	case "external.discord.get":
+		s.sendGMCPDiscordStatus()
 	}
 }
 
@@ -248,6 +273,9 @@ func (s *Session) applyGMCPSupports(op string, entries []string) {
 	// a wait for the next change.
 	if added {
 		s.gmcp.lastName, s.gmcp.lastVitals, s.gmcp.lastStatus = "", "", ""
+		s.gmcp.lastProgression, s.gmcp.lastAffects, s.gmcp.lastCombat = "", "", ""
+		s.gmcp.lastInv, s.gmcp.lastEq = "", ""
+		s.gmcp.lastGroup, s.gmcp.lastWorldTime = "", ""
 	}
 	s.gmcp.mu.Unlock()
 	if added && s.player != nil && s.IsAuthenticated() {
@@ -424,9 +452,11 @@ func (s *Session) gmcpSync() {
 		Class: gmcpTableName(game.PCClassTypes, p.GetClass()),
 		Gold:  p.GetGold(),
 	}, &s.gmcp.lastStatus)
+	s.gmcpSyncRichLocked()
 }
 
-// gmcpVitals sends Char.Vitals when hit points, mana, or movement changed.
+// gmcpVitals sends Char.Vitals (and Char.Combat if fighting) when hit points,
+// mana, or movement changed.
 func (s *Session) gmcpVitals() {
 	if s.player == nil || !s.GMCPEnabled() {
 		return
@@ -434,6 +464,7 @@ func (s *Session) gmcpVitals() {
 	s.gmcp.syncMu.Lock()
 	defer s.gmcp.syncMu.Unlock()
 	s.gmcpVitalsLocked()
+	s.gmcpCombatLocked(s.player)
 }
 
 func (s *Session) gmcpVitalsLocked() {
@@ -471,6 +502,7 @@ func (s *Session) gmcpRoomInfoForPlayer(roomVNum int, player *game.Player) {
 		Environment: environment,
 		Exits:       gmcpVisibleExits(room, player.GetLevel() >= game.LVL_IMMORT),
 	})
+	s.gmcpRoomEntitiesForPlayer(roomVNum, player)
 }
 
 // gmcpVisibleExits lists the exits C's do_auto_exits shows: every exit with a
