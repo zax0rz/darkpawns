@@ -1061,6 +1061,18 @@ func main() {
 		session.SetGMCPClientMap(mapURL)
 		slog.Info("Mudlet world map offered over GMCP", "url", mapURL)
 	}
+	// Offer Discord Rich Presence over GMCP External.Discord (Mudlet standard).
+	// Off unless DP_DISCORD_APPLICATION_ID or DP_DISCORD_INVITE_URL is set.
+	if appID, inviteURL := os.Getenv("DP_DISCORD_APPLICATION_ID"), os.Getenv("DP_DISCORD_INVITE_URL"); appID != "" || inviteURL != "" {
+		session.SetGMCPDiscord(session.GMCPDiscordConfig{
+			ApplicationID:  appID,
+			InviteURL:      inviteURL,
+			Game:           os.Getenv("DP_DISCORD_GAME_NAME"),
+			SmallImage:     os.Getenv("DP_DISCORD_SMALL_IMAGE"),
+			SmallImageText: os.Getenv("DP_DISCORD_SMALL_IMAGE_TEXT"),
+		})
+		slog.Info("Discord Rich Presence offered over GMCP", "application_id_set", appID != "", "invite_url", inviteURL)
+	}
 
 	exitOnStartupFailure := func() {
 		gameWorld.StopAITicker()
