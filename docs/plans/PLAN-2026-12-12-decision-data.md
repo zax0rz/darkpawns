@@ -81,6 +81,15 @@ light, a torch's lifetime; a lantern held that long counts (Zach,
 torch #8030 loads at 3%, so Emmet rarely stocks it and the 32-coin lantern
 #8031 is the usual answer.
 
+Errand 1's tier 1 (*fed once*) requires eating: the game's own eat message
+during tier 1, as well as a `score` free of "You are hungry." and "You are
+thirsty." (Zach, 2026-12-13). Water carries one point of fullness
+(`src/constants.c:968`), and `score` drops "You are hungry." once fullness is
+above zero (`src/act.informative.c:1362`), so a single drink after the hunger
+setup used to pass. Pawn 0.1 passed seed 6 that way without eating. The
+grader change is dp-play-lab PR #37; regrading the 19 recorded feed games
+changed only that one, since every teacher pass ate.
+
 Errand 5 is **the angry spectator in the Stadium stands** (Zach,
 2026-12-12): 30 identical "In the Stands" rooms and a wandering, aggressive
 level-5 spectator (#10021) that attacks visible characters; fleeing lands in an
