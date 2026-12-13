@@ -176,7 +176,7 @@ func registerSettings(api huma.API, logger *audit.AuditLogger, manager *settings
 		Method:      http.MethodPut,
 		Path:        "/admin/settings/contact",
 		Summary:     "Update the contact form delivery (implementor)",
-		Description: "Every field needs a restart; the form stays disabled until the whole set is present. Both secrets are write-only.",
+		Description: "Applies live without a restart; the form stays disabled until the delivery set is complete. Both secrets are write-only.",
 	}, func(ctx context.Context, in *contactInput) (*settingsSaveOutput, error) {
 		if err := available(); err != nil {
 			return nil, err

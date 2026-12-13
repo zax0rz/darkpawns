@@ -2,11 +2,10 @@
 import Base from '../layouts/Base.astro';
 import ChapterHeader from '../components/ChapterHeader.astro';
 
-const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
 ---
 
 <Base title="Contact Dark Pawns" description="Send a private message to Zach Greene about Dark Pawns, the Go restoration, research, or the 1994-2010 community archive.">
-  {turnstileSiteKey && <script slot="head" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>}
   <article class="contact-page container">
     <ChapterHeader
       title="Contact"
@@ -14,7 +13,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
     />
 
     <div class="contact-grid">
-      <form id="contact-form" class="contact-form" data-configured={turnstileSiteKey ? 'true' : 'false'}>
+      <form id="contact-form" class="contact-form" data-configured="false">
         <div class="field-pair">
           <label>
             <span>Name or handle <small>optional</small></span>
@@ -37,14 +36,11 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
           <span>Website</span>
           <input name="website" type="text" tabindex="-1" autocomplete="off" />
         </label>
-        {turnstileSiteKey ? (
-          <div class="cf-turnstile" data-sitekey={turnstileSiteKey} data-action="contact" data-theme="light"></div>
-        ) : (
-          <p class="preview-note">Spam protection (<code>PUBLIC_TURNSTILE_SITE_KEY</code>) is not configured in this local preview.</p>
-        )}
+        <div id="turnstile-container" data-sitekey={turnstileSiteKey}></div>
+        <p id="contact-availability" class="preview-note" hidden>The contact form is temporarily unavailable. Reach us on Discord or GitHub in the meantime.</p>
         <p class="privacy-note">Your reply address is sent privately and is never published. See the <a href="/privacy/">privacy page</a> for how messages and spam checks are handled.</p>
         <div class="form-actions">
-          <button class="btn-primary" type="submit" disabled={!turnstileSiteKey}>Send privately</button>
+          <button class="btn-primary" type="submit" disabled>Send privately</button>
           <p id="form-status" class="form-status" role="status" aria-live="polite"></p>
         </div>
       </form>
@@ -68,12 +64,96 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
 </Base>
 
 <script>
+  interface TurnstileWidgetAPI {
+    render(container: HTMLElement, options: { sitekey: string; action: string; theme: string }): string;
+    reset(widgetId?: string): void;
+  }
+
+  const getTurnstile = (): TurnstileWidgetAPI | undefined =>
+    (window as Window & { turnstile?: TurnstileWidgetAPI }).turnstile;
+
   const form = document.querySelector<HTMLFormElement>('#contact-form');
   const status = document.querySelector<HTMLElement>('#form-status');
+  const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const turnstileContainer = document.querySelector<HTMLElement>('#turnstile-container');
+  const availability = document.querySelector<HTMLElement>('#contact-availability');
+  const buildSiteKey = turnstileContainer?.dataset.sitekey?.trim() ?? '';
+  let widgetId: string | undefined;
+
+  const loadTurnstileScript = (): Promise<TurnstileWidgetAPI> =>
+    new Promise((resolve, reject) => {
+      const existing = getTurnstile();
+      if (existing) {
+        resolve(existing);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => {
+        const api = getTurnstile();
+        if (api) resolve(api);
+        else reject(new Error('Turnstile API unavailable'));
+      };
+      script.onerror = () => reject(new Error('Turnstile script failed to load'));
+      document.head.appendChild(script);
+    });
+
+  const showUnavailable = () => {
+    if (form) form.dataset.configured = 'false';
+    if (button) button.disabled = true;
+    if (availability) availability.hidden = false;
+  };
+
+  const enableForm = async (siteKey: string) => {
+    if (!form || !turnstileContainer) return;
+    try {
+      const api = await loadTurnstileScript();
+      widgetId = api.render(turnstileContainer, {
+        sitekey: siteKey,
+        action: 'contact',
+        theme: 'light',
+      });
+      form.dataset.configured = 'true';
+      if (availability) availability.hidden = true;
+      if (button) button.disabled = false;
+    } catch {
+      showUnavailable();
+    }
+  };
+
+  const initContact = async () => {
+    try {
+      const response = await fetch('/api/contact', {
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        if (buildSiteKey) await enableForm(buildSiteKey);
+        else showUnavailable();
+        return;
+      }
+      const config = (await response.json()) as {
+        configured?: boolean;
+        turnstile_site_key?: string;
+      };
+      const siteKey = config.turnstile_site_key?.trim() || buildSiteKey;
+      if (config.configured && siteKey) {
+        await enableForm(siteKey);
+      } else {
+        showUnavailable();
+      }
+    } catch {
+      if (buildSiteKey) await enableForm(buildSiteKey);
+      else showUnavailable();
+    }
+  };
+
+  void initContact();
+
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!status || form.dataset.configured !== 'true') return;
-    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     const fields = new FormData(form);
     const payload = {
       character: fields.get('character'),
@@ -95,7 +175,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
       status.textContent = result.message ?? 'The form returned an unexpected response.';
       if (response.ok) {
         form.reset();
-        window.turnstile?.reset();
+        getTurnstile()?.reset(widgetId);
       }
     } catch {
       status.textContent = 'The message didn\u2019t send. Try again in a few minutes, or write to us on Discord.';

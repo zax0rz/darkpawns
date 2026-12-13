@@ -480,6 +480,43 @@ func TestContactIncompleteIsWarningNotRejection(t *testing.T) {
 	}
 }
 
+func TestContactAppliesLiveWithoutRestart(t *testing.T) {
+	m := newManager(t, nil)
+	var gotContact Contact
+	var gotSMTP, gotTurnstile string
+	m.SetOnContact(func(c Contact, smtpPassword, turnstileSecret string) {
+		gotContact = c
+		gotSMTP = smtpPassword
+		gotTurnstile = turnstileSecret
+	})
+
+	smtpPass := "smtp-secret"
+	turnstileSec := "turnstile-secret"
+	result, err := m.SaveContact(m.Revision(), Contact{
+		To:                 "admin@darkpawns.org",
+		SMTPHost:           "smtp.example.com",
+		SMTPPort:           587,
+		SMTPUser:           "noreply@darkpawns.org",
+		TurnstileSiteKey:   "0x4AAAAAA_sitekey",
+		TurnstileHostnames: []string{"darkpawns.org"},
+	}, SecretUpdate{
+		SecretContactSMTP:      &smtpPass,
+		SecretContactTurnstile: &turnstileSec,
+	})
+	if err != nil {
+		t.Fatalf("SaveContact: %v", err)
+	}
+	if len(result.RestartRequired) != 0 {
+		t.Fatalf("contact save should apply live without restart, got restart_required=%v", result.RestartRequired)
+	}
+	if gotContact.TurnstileSiteKey != "0x4AAAAAA_sitekey" || gotSMTP != smtpPass || gotTurnstile != turnstileSec {
+		t.Fatalf("onContact did not receive live contact settings: contact=%+v smtp=%q turnstile=%q", gotContact, gotSMTP, gotTurnstile)
+	}
+	if _, err := m.SaveContact(m.Revision(), Contact{TurnstileSiteKey: "has space"}, nil); err == nil {
+		t.Fatal("whitespace in turnstile_site_key must be rejected")
+	}
+}
+
 func TestCorruptFileDegradesInsteadOfFailing(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "settings.json")
