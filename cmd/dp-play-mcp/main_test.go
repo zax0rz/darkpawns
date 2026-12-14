@@ -59,3 +59,56 @@ func TestMCPServerListsToolsAndPrompt(t *testing.T) {
 		t.Fatalf("GetPrompt(play_dark_pawns) err=%v msgs=%d", err, len(prompt.Messages))
 	}
 }
+
+func TestMCPOutputSchemaAcceptsUnknownAndZeroState(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	s := mcp.NewServer(&mcp.Implementation{Name: "schema-test", Version: "1"}, nil)
+	mcp.AddTool(s, &mcp.Tool{Name: "observe"}, func(context.Context, *mcp.CallToolRequest, observeArgs) (*mcp.CallToolResult, mudclient.ObserveResult, error) {
+		return nil, mudclient.ObserveResult{
+			SessionID: "default",
+			State:     mudclient.StateSnapshot{Connected: true},
+		}, nil
+	})
+	mcp.AddTool(s, &mcp.Tool{Name: "send_command"}, func(context.Context, *mcp.CallToolRequest, sendCommandArgs) (*mcp.CallToolResult, mudclient.CommandResult, error) {
+		return nil, mudclient.CommandResult{
+			SessionID: "default",
+			Command:   "look",
+			State:     mudclient.StateSnapshot{Connected: true},
+		}, nil
+	})
+
+	a, b := mcp.NewInMemoryTransports()
+	ss, err := s.Connect(ctx, a, nil)
+	if err != nil {
+		t.Fatalf("server connect: %v", err)
+	}
+	defer ss.Close()
+
+	c := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	cs, err := c.Connect(ctx, b, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+	defer cs.Close()
+
+	obsRes, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "observe", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatalf("observe with zero/unknown state failed schema validation: %v", err)
+	}
+	if obsRes.IsError {
+		t.Fatalf("observe with zero/unknown state returned tool error: %+v", obsRes)
+	}
+
+	cmdRes, err := cs.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "send_command",
+		Arguments: map[string]any{"command": "look"},
+	})
+	if err != nil {
+		t.Fatalf("send_command with zero/unknown state failed schema validation: %v", err)
+	}
+	if cmdRes.IsError {
+		t.Fatalf("send_command with zero/unknown state returned tool error: %+v", cmdRes)
+	}
+}

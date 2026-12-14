@@ -27,12 +27,21 @@ type TrajectoryRecord struct {
 }
 
 // Recorder writes structured JSONL trajectory files. By default private
-// communications (tell, reply, group, clan) are excluded from capture.
+// communications (tell, reply, group, clan) are excluded from capture,
+// including lines split across TCP reads or observation boundaries.
 type Recorder struct {
 	mu                  sync.Mutex
 	file                *os.File
 	includePrivateComms bool
+	lineState           map[string]*sessionLineState
 }
+
+type sessionLineState struct {
+	partial string
+	lastSeq uint64
+}
+
+const maxPartialLineBytes = 4096
 
 // NewRecorder creates a JSONL trajectory recorder writing to path.
 func NewRecorder(path string, includePrivateComms bool) (*Recorder, error) {
@@ -44,7 +53,11 @@ func NewRecorder(path string, includePrivateComms bool) (*Recorder, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open trajectory file: %w", err)
 	}
-	return &Recorder{file: f, includePrivateComms: includePrivateComms}, nil
+	return &Recorder{
+		file:                f,
+		includePrivateComms: includePrivateComms,
+		lineState:           make(map[string]*sessionLineState),
+	}, nil
 }
 
 // Record appends one sanitized trajectory row.
@@ -58,7 +71,15 @@ func (r *Recorder) Record(rec TrajectoryRecord) error {
 		return nil
 	}
 	if !r.includePrivateComms {
-		rec = redactPrivateComms(rec)
+		st := r.lineState[rec.SessionID]
+		if st == nil {
+			st = &sessionLineState{}
+			r.lineState[rec.SessionID] = st
+		}
+		rec = redactPrivateCommsWithState(rec, st)
+	}
+	if rec.Events == nil {
+		rec.Events = []Event{}
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {
@@ -131,20 +152,45 @@ func stripPrivateLines(text string) string {
 // redactPrivateComms removes private commands, private channel events, and
 // private text lines — including lines split across multiple EventText chunks.
 func redactPrivateComms(rec TrajectoryRecord) TrajectoryRecord {
+	return redactPrivateCommsWithState(rec, nil)
+}
+
+// redactPrivateCommsWithState redacts private communications while preserving
+// incomplete-line state across observation boundaries when st is non-nil.
+func redactPrivateCommsWithState(rec TrajectoryRecord, st *sessionLineState) TrajectoryRecord {
 	if isPrivateCommand(rec.Command) {
 		rec.Command = "[redacted-private-comm]"
 	}
 
 	type pendingFrag struct {
-		eventIdx int
+		eventIdx int // -1 when carried over from a previous observation
 		text     string
+	}
+
+	// Determine whether this record continues the stream from st or replays
+	// earlier events (e.g., an overlapping Observe(0)).
+	continuing := st != nil
+	if continuing {
+		for _, ev := range rec.Events {
+			if ev.Kind == EventText {
+				if ev.Seq > 0 && ev.Seq <= st.lastSeq {
+					continuing = false
+				}
+				break
+			}
+		}
 	}
 
 	filtered := make([]Event, 0, len(rec.Events))
 	var lineBuf strings.Builder
 	var pending []pendingFrag
 
-	flushLine := func(includeNewline bool) {
+	if continuing && st.partial != "" {
+		lineBuf.WriteString(st.partial)
+		pending = append(pending, pendingFrag{eventIdx: -1, text: st.partial})
+	}
+
+	flushLine := func(includeNewline bool, carryTargetIdx int) {
 		assembled := lineBuf.String()
 		lineBuf.Reset()
 		frags := pending
@@ -160,23 +206,40 @@ func redactPrivateComms(rec TrajectoryRecord) TrajectoryRecord {
 			if txt == "" {
 				continue
 			}
-			filtered[f.eventIdx].Text += txt
+			target := f.eventIdx
+			if target < 0 {
+				target = carryTargetIdx
+			}
+			if target >= 0 && target < len(filtered) {
+				filtered[target].Text += txt
+			}
 		}
 	}
 
+	hasTextEvents := false
+	lastTextIdx := -1
 	for _, ev := range rec.Events {
 		if ev.Kind == EventChannel && isPrivateChannel(ev.Channel) {
+			continue
+		}
+		if ev.Kind == EventPrompt {
+			// A prompt boundary terminates any pending incomplete line
+			// (such as "21H 100M 82V > " without a trailing newline).
+			if len(pending) > 0 {
+				flushLine(false, lastTextIdx)
+			}
+			filtered = append(filtered, ev)
 			continue
 		}
 		if ev.Kind != EventText {
 			filtered = append(filtered, ev)
 			continue
 		}
-		// Reserve a slot for this EventText; text is populated line-by-line
-		// once each complete line is verified non-private.
+		hasTextEvents = true
 		evCopy := ev
 		evCopy.Text = ""
 		idx := len(filtered)
+		lastTextIdx = idx
 		filtered = append(filtered, evCopy)
 
 		parts := strings.Split(ev.Text, "\n")
@@ -184,15 +247,28 @@ func redactPrivateComms(rec TrajectoryRecord) TrajectoryRecord {
 			lineBuf.WriteString(part)
 			pending = append(pending, pendingFrag{eventIdx: idx, text: part})
 			if i < len(parts)-1 {
-				flushLine(true)
+				flushLine(true, idx)
+			} else if lineBuf.Len() > maxPartialLineBytes {
+				flushLine(false, idx)
 			}
 		}
-	}
-	if len(pending) > 0 {
-		flushLine(false)
+		if st != nil && ev.Seq > st.lastSeq {
+			st.lastSeq = ev.Seq
+		}
 	}
 
-	// Drop EventText entries that became completely empty after redaction.
+	if st != nil {
+		// Hold incomplete trailing lines across observation boundaries so a
+		// tell split across two Observe()/Wait() calls cannot leak either half.
+		if continuing {
+			st.partial = lineBuf.String()
+		}
+	} else if len(pending) > 0 {
+		flushLine(false, lastTextIdx)
+	}
+
+	// Drop EventText entries that became completely empty after redaction or
+	// while waiting for a line terminator.
 	compacted := make([]Event, 0, len(filtered))
 	for _, ev := range filtered {
 		if ev.Kind == EventText && ev.Text == "" {
@@ -201,6 +277,10 @@ func redactPrivateComms(rec TrajectoryRecord) TrajectoryRecord {
 		compacted = append(compacted, ev)
 	}
 	rec.Events = compacted
-	rec.Text = stripPrivateLines(rec.Text)
+	if hasTextEvents {
+		rec.Text, _ = collectTextAndPrompt(compacted)
+	} else {
+		rec.Text = stripPrivateLines(rec.Text)
+	}
 	return rec
 }

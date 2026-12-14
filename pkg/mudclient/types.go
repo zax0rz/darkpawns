@@ -7,7 +7,10 @@
 // multiplay session management, and opt-in JSONL trajectory recording.
 package mudclient
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Mode distinguishes unrestricted mortal play from benchmark evaluation runs
 // in recorded trajectories.
@@ -185,4 +188,75 @@ type CommandResult struct {
 	State          StateSnapshot `json:"state"`
 	Events         []Event       `json:"events"`
 	PromptReceived bool          `json:"prompt_received"`
+}
+
+// MarshalJSON methods below guarantee that zero-value slices and maps serialize
+// as JSON arrays ([]) and objects ({}) rather than null, so MCP structured
+// output always satisfies the generated JSON Schema (including unknown/dark
+// room states under R4).
+
+// MarshalJSON ensures Affects always serializes as a JSON array.
+func (a Affects) MarshalJSON() ([]byte, error) {
+	type alias Affects
+	out := alias(a)
+	if out.Affects == nil {
+		out.Affects = []string{}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON ensures Exits always serializes as a JSON object.
+func (r RoomInfo) MarshalJSON() ([]byte, error) {
+	type alias RoomInfo
+	out := alias(r)
+	if out.Exits == nil {
+		out.Exits = map[string]int{}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON ensures Players, Mobs, and Items always serialize as JSON arrays.
+func (e RoomEntities) MarshalJSON() ([]byte, error) {
+	type alias RoomEntities
+	out := alias(e)
+	if out.Players == nil {
+		out.Players = []RoomPlayer{}
+	}
+	if out.Mobs == nil {
+		out.Mobs = []RoomMob{}
+	}
+	if out.Items == nil {
+		out.Items = []RoomItem{}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON ensures Members always serializes as a JSON array.
+func (g GroupInfo) MarshalJSON() ([]byte, error) {
+	type alias GroupInfo
+	out := alias(g)
+	if out.Members == nil {
+		out.Members = []GroupMember{}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON ensures Events always serializes as a JSON array.
+func (o ObserveResult) MarshalJSON() ([]byte, error) {
+	type alias ObserveResult
+	out := alias(o)
+	if out.Events == nil {
+		out.Events = []Event{}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON ensures Events always serializes as a JSON array.
+func (c CommandResult) MarshalJSON() ([]byte, error) {
+	type alias CommandResult
+	out := alias(c)
+	if out.Events == nil {
+		out.Events = []Event{}
+	}
+	return json.Marshal(out)
 }

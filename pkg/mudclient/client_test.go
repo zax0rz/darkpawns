@@ -374,3 +374,47 @@ func TestConcurrentSendCommandSerialized(t *testing.T) {
 		t.Fatalf("concurrent SendCommand failed: %v", err)
 	}
 }
+
+func TestRedactPrivateCommsAcrossObservationBoundaries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cross-obs.jsonl")
+	r, err := NewRecorder(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Client{sessionID: "pippin", buf: NewEventBuffer(64), recorder: r}
+
+	// Case 1: split after "tells you, '" across two Observe() windows.
+	c.handleText("Jo tells you, '")
+	a := c.Observe(0)
+	c.handleText("marigoldtest'\r\n")
+	b := c.Observe(a.Seq)
+
+	// Case 2: split inside the marker ("Jo tells y" / "ou, 'lavendersecret'\r\n").
+	c.handleText("Jo tells y")
+	d := c.Observe(b.Seq)
+	c.handleText("ou, 'lavendersecret'\r\n")
+	e := c.Observe(d.Seq)
+
+	// Case 3: non-private text split across observations must still be captured.
+	c.handleText("The city square ")
+	f := c.Observe(e.Seq)
+	c.handleText("is bustling.\r\n")
+	c.Observe(f.Seq)
+
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(data)
+	for _, forbidden := range []string{"marigoldtest", "lavendersecret", "Jo tells you", "Jo tells y"} {
+		if strings.Contains(content, forbidden) {
+			t.Fatalf("private tell fragment %q leaked across observation boundaries: %s", forbidden, content)
+		}
+	}
+	if !strings.Contains(content, "The city square is bustling.") {
+		t.Fatalf("expected non-private split text to be preserved, got: %s", content)
+	}
+}
