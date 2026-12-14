@@ -73,3 +73,7 @@ The single-step benchmark flatters Pawn. A live suite was built the same day (`~
 - **Random choice almost never repeats,** and it also completes nothing.
 
 Single-decision scores don't predict play. A version has to be judged in live games.
+
+## Addendum: Pawn 0.6 (2026-12-14)
+
+0.6 was trained on game-verified moved-on answers. On the failure benchmark it moves on 89% of the time, and 93% on refusal kinds it never trained on. It's the first version above random on both grades. Goal-following (195/196) and retention held. Live, it completes 2 of 36 tasks, its first kills, and leaves errands alone in all 4 games. But it repeats 95% of refusals. Nearly all of those repeats are two loops tied to the goal's wording: `open skin` in the light errands and `wield tunic` in fights. Single-step recovery carried over to the single-step test but not to live play (PF-207).
