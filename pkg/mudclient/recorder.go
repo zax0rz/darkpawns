@@ -217,6 +217,7 @@ func redactPrivateCommsWithState(rec TrajectoryRecord, st *sessionLineState) Tra
 	}
 
 	hasTextEvents := false
+	advanced := false
 	lastTextIdx := -1
 	for _, ev := range rec.Events {
 		if ev.Kind == EventChannel && isPrivateChannel(ev.Channel) {
@@ -227,6 +228,10 @@ func redactPrivateCommsWithState(rec TrajectoryRecord, st *sessionLineState) Tra
 			// (such as "21H 100M 82V > " without a trailing newline).
 			if len(pending) > 0 {
 				flushLine(false, lastTextIdx)
+			}
+			if st != nil && ev.Seq > st.lastSeq {
+				st.lastSeq = ev.Seq
+				advanced = true
 			}
 			filtered = append(filtered, ev)
 			continue
@@ -254,13 +259,16 @@ func redactPrivateCommsWithState(rec TrajectoryRecord, st *sessionLineState) Tra
 		}
 		if st != nil && ev.Seq > st.lastSeq {
 			st.lastSeq = ev.Seq
+			advanced = true
 		}
 	}
 
 	if st != nil {
 		// Hold incomplete trailing lines across observation boundaries so a
-		// tell split across two Observe()/Wait() calls cannot leak either half.
-		if continuing {
+		// tell split across Observe()/Wait() calls — including switching from
+		// an overlapping Observe(0) to incremental Observe(afterSeq) — cannot
+		// leak either half.
+		if continuing || advanced {
 			st.partial = lineBuf.String()
 		}
 	} else if len(pending) > 0 {

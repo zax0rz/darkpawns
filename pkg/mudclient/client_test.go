@@ -418,3 +418,28 @@ func TestRedactPrivateCommsAcrossObservationBoundaries(t *testing.T) {
 		t.Fatalf("expected non-private split text to be preserved, got: %s", content)
 	}
 }
+
+func TestRedactPrivateCommsOverlapThenIncremental(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "overlap-inc.jsonl")
+	r, err := NewRecorder(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Client{sessionID: "pippin", buf: NewEventBuffer(32), recorder: r}
+	c.handleText("Public room text.\r\n")
+	c.Observe(0)
+	c.handleText("Jo tells you, '")
+	a := c.Observe(0) // overlapping history + new partial line
+	c.handleText("marigoldtest'\r\n")
+	c.Observe(a.Seq)
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "marigoldtest") {
+		t.Fatalf("private tell leaked after switching from overlapping to incremental observe: %s", data)
+	}
+}
