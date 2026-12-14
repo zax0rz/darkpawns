@@ -383,7 +383,7 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	// --(d->character->wait) <= 0. Queue here before ClearPromptShown/SendPrompt
 	// so held lines emit neither output nor a premature prompt. Descriptor
 	// writing states stay ahead of the command queue cap per DP-1400.
-	if s.player != nil && (s.IsCharCreating() || s.IsMenuActive() || s.IsPaging()) {
+	if s.player != nil && (s.IsCharCreating() || s.IsMenuActive() || s.IsPaging() || s.inDescriptorEditor()) {
 		if s.queueNonPlayingLine(rawLine) {
 			return !s.SendClosed()
 		}
@@ -396,9 +396,7 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	// A line the wait gate will hold is not taken yet: has_prompt stays as it
 	// is (comm.c:613) and no prompt is written for it (comm.c:646-648).
 	holdsPlaying := !s.IsCharCreating() && !s.IsMenuActive() && !s.IsPaging() &&
-		!s.IsTextEditing() && !s.IsRoomEditing() && !s.IsMeditEditing() &&
-		!s.IsOeditEditing() && !s.IsZoneEditing() && !s.IsSeditEditing() &&
-		s.playingLineWouldHold()
+		!s.inDescriptorEditor() && s.playingLineWouldHold()
 	if !holdsPlaying {
 		s.ClearPromptShown()
 	}
@@ -539,4 +537,13 @@ func (s *Session) terminalError(err error) {
 // dialogue, routing errors), normalized like all terminal text.
 func (s *Session) sendTerminalText(text string) {
 	s.sendRawEvent(NormalizeCRLF(text))
+}
+
+// inDescriptorEditor reports a descriptor string editor or OLC state (C's
+// d->str, CON_REDIT, CON_MEDIT, CON_OEDIT, CON_ZEDIT, CON_SEDIT): the states
+// whose lines route through string_add or nanny at comm.c:614-627, behind the
+// same wait gate as every other line (comm.c:597).
+func (s *Session) inDescriptorEditor() bool {
+	return s.IsTextEditing() || s.IsRoomEditing() || s.IsMeditEditing() ||
+		s.IsOeditEditing() || s.IsZoneEditing() || s.IsSeditEditing()
 }
