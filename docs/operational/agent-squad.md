@@ -13,14 +13,21 @@ The subscription harnesses Zach has set up for the squad, how to call them, and 
 
 ## Harnesses
 
-| Agent | Harness | Call |
-|---|---|---|
-| Ember | Muse Code | `muse exec --workspace <worktree> --model muse-ember-1.1 --reasoning-effort high --trust-workspace --prompt-file <brief.md>` |
-| GLM | pi | `pi -p --model zai/glm-5.4 "<prompt>"` |
-| Kimi | pi | `pi -p --model kimi-coding/kimi-for-coding "<prompt>"`. Use `k3.1-pro` only for jobs that need it, because it hits the 5-hour limit sooner. |
-| DeepSeek | Cline CLI on ClinePass | `clinepass "<prompt>"` (see below) |
-| Gemini (Neon) | Antigravity over ACP | `~/Archives/darkpawns/agent-runs/bin/acp_run.py <cwd> <brief> <model> <log>`. Zach starts this: the driver approves every permission request. |
-| Claude | `claude` | Sonnet or Haiku for delegated work. |
+| Agent | Lab | Harness | Call |
+|---|---|---|---|
+| Ember | Meta | Muse Code | `muse exec --workspace <worktree> --model muse-ember-1.1 --reasoning-effort high --trust-workspace --prompt-file <brief.md>`. Muse also offers `muse-spark-1.3` and `muse-wonder-1.0` (`muse exec --list-models`). |
+| GLM | z.ai | pi | `pi -p --model zai/glm-5.4 "<prompt>"` |
+| Kimi | Moonshot | pi | `pi -p --model kimi-coding/kimi-for-coding "<prompt>"`. Use `k3` or `k3.1-pro` only for jobs that need them, because `k3.1-pro` hits the 5-hour limit sooner. `pi --list-models` lists them all. |
+| DeepSeek | DeepSeek | Cline CLI on ClinePass | `clinepass "<prompt>"` (see below). ClinePass also serves `cline-pass/deepseek-v4-pro`. |
+| Gemini (Neon) | Google | Antigravity over ACP | `~/Archives/darkpawns/agent-runs/bin/acp_run.py <cwd> <brief> <model> <log>`. Zach starts this, because the driver approves every permission request. |
+| Claude | Anthropic | `claude` | Sonnet or Haiku for delegated work. |
+| Codex (Astra and orchestrators) | OpenAI | `codex` | **Orchestration only.** Never a delegated subagent and never `codex exec` for squad work (Zach, 2026-12-13). |
+
+**Installed but not in AGENTS.md's approved list (ask Zach before using):**
+- the `kimi` CLI (Kimi Code's own harness; pi already reaches Kimi);
+- the `qwen` CLI;
+- `kanban`;
+- a local `ollama/qwen3.8:ud3` model in pi, which runs on the local GPU, so check who holds it first.
 
 ### Muse Code (Ember)
 
