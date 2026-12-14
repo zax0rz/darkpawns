@@ -65,3 +65,19 @@ The same pattern ran through the day:
 - its ruling kept closed-shop recovery rows out of 0.8b, because they would also have shifted resting behaviour in its health tests.
 
 These are early, small examples, not a measured effect. They're recorded because separating who builds training data from who judges the model is the same move as separating the port from the oracle (RULEBOOK R5h: a green must be able to fail).
+
+## Correction (same day): the buy count
+
+Above, this note says there were zero `buy` or `list` targets in 0.5, 0.6 and 0.7, and that `open_*` was 112 of 654 targets in 0.6. **Both numbers are wrong.** They came from a quick count that only looked at rows starting with a goal line, so it skipped rows without one.
+
+DeepSeek, writing a balance tool for the training side, counted every decision row and found the difference. I checked its count against the files.
+
+| Set | Decision rows | `buy` targets | `list` targets | Largest family |
+|---|---:|---:|---:|---|
+| 0.5 | 616 | 1 | 2 | under 15% |
+| 0.6 | 734 | 1 | 1 | `open`, 112 (15.3%) |
+| 0.7 | 300 | 1 | 1 | `north`, 51 (17.0%) |
+
+The `buy` target is the same `buy_skirt` row each time, carried forward by replay. **The conclusion stands:** across three versions Pawn saw one purchase, and it never saw `list` followed by `buy`. But "never shown a purchase" was too strong; "shown one" is right.
+
+A third agent's tool caught the training side's own count, in the same day as the note that relied on it. That's one more small example of the pattern this note describes.
