@@ -67,7 +67,7 @@ func NewManager(cfg ManagerConfig) *Manager {
 func LoadProfilesFromEnv() (map[string]Profile, error) {
 	profiles := make(map[string]Profile)
 	if path := strings.TrimSpace(os.Getenv("DP_MCP_PROFILES")); path != "" {
-		data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-configured profile path
+		data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304,G703 -- operator-configured profile path from DP_MCP_PROFILES
 		if err != nil {
 			return nil, fmt.Errorf("read DP_MCP_PROFILES: %w", err)
 		}
@@ -138,6 +138,13 @@ func (m *Manager) Connect(ctx context.Context, req ConnectRequest) (*Client, err
 
 	if req.Profile != "" && !hasProf {
 		return nil, fmt.Errorf("unknown profile %q (configured profiles: %s)", req.Profile, strings.Join(m.ProfileNames(), ", "))
+	}
+	// Bind saved profile credentials strictly to their configured endpoint so a
+	// caller cannot redirect credentials to another host or downgrade TLS.
+	if hasProf && (prof.Username != "" || prof.Password != "") {
+		if req.Host != "" || req.Port > 0 || req.TLS != nil {
+			return nil, fmt.Errorf("profile %q credentials are bound to its configured endpoint; host/port/tls overrides are not allowed", profileKey)
+		}
 	}
 
 	cfg := ConnectConfig{

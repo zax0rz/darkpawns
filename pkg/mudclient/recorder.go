@@ -106,6 +106,13 @@ func isPrivateCommand(cmd string) bool {
 	}
 }
 
+func isPrivateLine(line string) bool {
+	low := strings.ToLower(line)
+	return strings.Contains(low, " tells you, ") || strings.Contains(low, "you tell ") ||
+		strings.Contains(low, " tells the group, ") || strings.Contains(low, "you tell the group, ") ||
+		strings.Contains(low, " tells the clan, ") || strings.Contains(low, "you tell the clan, ")
+}
+
 func stripPrivateLines(text string) string {
 	if text == "" {
 		return ""
@@ -113,10 +120,7 @@ func stripPrivateLines(text string) string {
 	lines := strings.Split(text, "\n")
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
-		low := strings.ToLower(line)
-		if strings.Contains(low, " tells you, ") || strings.Contains(low, "you tell ") ||
-			strings.Contains(low, " tells the group, ") || strings.Contains(low, "you tell the group, ") ||
-			strings.Contains(low, " tells the clan, ") || strings.Contains(low, "you tell the clan, ") {
+		if isPrivateLine(line) {
 			continue
 		}
 		kept = append(kept, line)
@@ -124,21 +128,79 @@ func stripPrivateLines(text string) string {
 	return strings.Join(kept, "\n")
 }
 
+// redactPrivateComms removes private commands, private channel events, and
+// private text lines — including lines split across multiple EventText chunks.
 func redactPrivateComms(rec TrajectoryRecord) TrajectoryRecord {
 	if isPrivateCommand(rec.Command) {
 		rec.Command = "[redacted-private-comm]"
 	}
+
+	type pendingFrag struct {
+		eventIdx int
+		text     string
+	}
+
 	filtered := make([]Event, 0, len(rec.Events))
+	var lineBuf strings.Builder
+	var pending []pendingFrag
+
+	flushLine := func(includeNewline bool) {
+		assembled := lineBuf.String()
+		lineBuf.Reset()
+		frags := pending
+		pending = nil
+		if isPrivateLine(assembled) {
+			return
+		}
+		for i, f := range frags {
+			txt := f.text
+			if includeNewline && i == len(frags)-1 {
+				txt += "\n"
+			}
+			if txt == "" {
+				continue
+			}
+			filtered[f.eventIdx].Text += txt
+		}
+	}
+
 	for _, ev := range rec.Events {
 		if ev.Kind == EventChannel && isPrivateChannel(ev.Channel) {
 			continue
 		}
-		if ev.Kind == EventText {
-			ev.Text = stripPrivateLines(ev.Text)
+		if ev.Kind != EventText {
+			filtered = append(filtered, ev)
+			continue
 		}
-		filtered = append(filtered, ev)
+		// Reserve a slot for this EventText; text is populated line-by-line
+		// once each complete line is verified non-private.
+		evCopy := ev
+		evCopy.Text = ""
+		idx := len(filtered)
+		filtered = append(filtered, evCopy)
+
+		parts := strings.Split(ev.Text, "\n")
+		for i, part := range parts {
+			lineBuf.WriteString(part)
+			pending = append(pending, pendingFrag{eventIdx: idx, text: part})
+			if i < len(parts)-1 {
+				flushLine(true)
+			}
+		}
 	}
-	rec.Events = filtered
+	if len(pending) > 0 {
+		flushLine(false)
+	}
+
+	// Drop EventText entries that became completely empty after redaction.
+	compacted := make([]Event, 0, len(filtered))
+	for _, ev := range filtered {
+		if ev.Kind == EventText && ev.Text == "" {
+			continue
+		}
+		compacted = append(compacted, ev)
+	}
+	rec.Events = compacted
 	rec.Text = stripPrivateLines(rec.Text)
 	return rec
 }

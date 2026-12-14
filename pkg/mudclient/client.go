@@ -35,9 +35,11 @@ type Client struct {
 
 	conn    net.Conn
 	writeMu sync.Mutex
+	cmdMu   sync.Mutex
 
-	stateMu sync.RWMutex
-	state   StateSnapshot
+	stateMu  sync.RWMutex
+	state    StateSnapshot
+	darkTail string
 
 	buf       *EventBuffer
 	promptCh  chan struct{}
@@ -191,15 +193,20 @@ func (c *Client) Wait(ctx context.Context, d time.Duration, afterSeq uint64) Obs
 // SendCommand transmits one ordinary mortal command (never automatically
 // retried), waits up to waitTimeout for an EOR prompt boundary, and returns
 // all events observed since afterSeq (or since immediately before sending when
-// afterSeq == 0).
+// afterSeq == 0). Concurrent calls on the same Client are serialized across
+// the full send-and-observe transaction.
 func (c *Client) SendCommand(ctx context.Context, command string, afterSeq uint64, waitTimeout time.Duration) (CommandResult, error) {
+	c.cmdMu.Lock()
+	defer c.cmdMu.Unlock()
+
 	if !c.isConnected() {
 		return CommandResult{}, errors.New("session is disconnected")
 	}
 	cleanCmd := strings.ReplaceAll(strings.ReplaceAll(command, "\r", ""), "\n", "")
 	before := c.State()
+	sendSeq := c.buf.LatestSeq()
 	if afterSeq == 0 {
-		afterSeq = c.buf.LatestSeq()
+		afterSeq = sendSeq
 	}
 	if waitTimeout <= 0 {
 		waitTimeout = 600 * time.Millisecond
@@ -231,8 +238,17 @@ func (c *Client) SendCommand(ctx context.Context, command string, afterSeq uint6
 	}
 
 	events, seq := c.buf.Since(afterSeq)
-	text, eventPrompt := collectTextAndPrompt(events)
-	promptSeen = promptSeen || eventPrompt
+	text, _ := collectTextAndPrompt(events)
+	// Only count prompts that arrived AFTER this command was sent (Seq > sendSeq),
+	// never an older prompt still sitting in the buffer before SendCommand ran.
+	if !promptSeen {
+		for _, ev := range events {
+			if ev.Kind == EventPrompt && ev.Seq > sendSeq {
+				promptSeen = true
+				break
+			}
+		}
+	}
 	after := c.State()
 
 	res := CommandResult{
@@ -291,56 +307,106 @@ func (c *Client) isConnected() bool {
 }
 
 func (c *Client) login(ctx context.Context, username, password string) error {
-	// Wait briefly for the initial greeting / name prompt.
-	c.waitForText(ctx, 2*time.Second, "name", "by what name", "character")
+	// 1. Wait for the initial name prompt.
+	if !c.waitForText(ctx, 3*time.Second, "name", "by what name", "character") {
+		return errors.New("login failed: did not receive name prompt")
+	}
+	seqBeforeName := c.buf.LatestSeq()
 	if err := c.writeRaw([]byte(username + "\r\n")); err != nil {
 		return fmt.Errorf("send username: %w", err)
 	}
 	if password != "" {
-		c.waitForText(ctx, 2*time.Second, "password")
+		if !c.waitForTextSince(ctx, seqBeforeName, 3*time.Second, "password") {
+			return errors.New("login failed: did not receive password prompt")
+		}
+		seqBeforePass := c.buf.LatestSeq()
 		if err := c.writeRaw([]byte(password + "\r\n")); err != nil {
 			return fmt.Errorf("send password: %w", err)
 		}
+		if !c.waitForTextSince(ctx, seqBeforePass, 3*time.Second,
+			"press return", "enter the game", "make your choice", "reconnecting",
+			"wrong password", "incorrect", "bad password", "try again") {
+			return errors.New("login failed: no response after password")
+		}
+		afterPass := strings.ToLower(c.textSince(seqBeforePass))
+		if strings.Contains(afterPass, "wrong password") || strings.Contains(afterPass, "incorrect") ||
+			strings.Contains(afterPass, "bad password") || !c.isConnected() {
+			return errors.New("login failed: authentication rejected by server")
+		}
 	}
-	// Handle CircleMUD MOTD / menu ("PRESS RETURN" + "1" to enter the game).
-	c.waitForText(ctx, 2*time.Second, "press return", "enter the game", "menu", ">")
-	latest := c.buf.RecentTranscript(10)
-	low := strings.ToLower(latest)
+
+	// 2. Step through MOTD ("PRESS RETURN") and main menu ("1) Enter the game").
+	seqMenu := c.buf.LatestSeq()
+	low := strings.ToLower(c.buf.RecentTranscript(10))
 	if strings.Contains(low, "press return") {
 		if err := c.writeRaw([]byte("\r\n")); err != nil {
 			return fmt.Errorf("acknowledge motd: %w", err)
 		}
-		c.waitForText(ctx, 2*time.Second, "enter the game", "make your choice", ">")
+		c.waitForTextSince(ctx, seqMenu, 3*time.Second, "enter the game", "make your choice", ">")
 		low = strings.ToLower(c.buf.RecentTranscript(10))
 	}
 	if strings.Contains(low, "enter the game") || strings.Contains(low, "make your choice") {
+		c.drainPromptCh()
 		if err := c.writeRaw([]byte("1\r\n")); err != nil {
 			return fmt.Errorf("enter game menu: %w", err)
 		}
+		c.waitForPrompt(ctx, 3*time.Second)
+	}
+
+	// 3. Confirm the character actually entered the game (still connected and
+	// received either an EOR prompt or in-game GMCP state). If we reconnected
+	// directly into the world (skipping MOTD/menu), wait briefly for the
+	// initial in-game prompt before deciding.
+	st := c.State()
+	_, gotPrompt := collectTextAndPrompt(c.allEvents())
+	if c.isConnected() && !gotPrompt && !st.Vitals.Known && !st.Room.Known && !st.Status.Known {
 		c.waitForPrompt(ctx, 2*time.Second)
+		st = c.State()
+		_, gotPrompt = collectTextAndPrompt(c.allEvents())
+	}
+	if !c.isConnected() {
+		return errors.New("login failed: disconnected before entering the game")
+	}
+	if !gotPrompt && !st.Vitals.Known && !st.Room.Known && !st.Status.Known {
+		return errors.New("login failed: character entry into game was not confirmed")
 	}
 	return nil
 }
 
-func (c *Client) waitForText(ctx context.Context, timeout time.Duration, needles ...string) {
+func (c *Client) allEvents() []Event {
+	evs, _ := c.buf.Since(0)
+	return evs
+}
+
+func (c *Client) textSince(afterSeq uint64) string {
+	evs, _ := c.buf.Since(afterSeq)
+	text, _ := collectTextAndPrompt(evs)
+	return text
+}
+
+func (c *Client) waitForText(ctx context.Context, timeout time.Duration, needles ...string) bool {
+	return c.waitForTextSince(ctx, 0, timeout, needles...)
+}
+
+func (c *Client) waitForTextSince(ctx context.Context, afterSeq uint64, timeout time.Duration, needles ...string) bool {
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
-	ticker := time.NewTicker(40 * time.Millisecond)
+	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		low := strings.ToLower(c.buf.RecentTranscript(8))
+		low := strings.ToLower(c.textSince(afterSeq))
 		for _, needle := range needles {
 			if strings.Contains(low, needle) {
-				return
+				return true
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return false
 		case <-c.doneCh:
-			return
+			return false
 		case <-deadline.C:
-			return
+			return false
 		case <-ticker.C:
 		}
 	}
@@ -439,13 +505,25 @@ func (c *Client) handleText(text string) {
 	}
 	c.buf.Append(Event{Kind: EventText, Text: text})
 
-	// R4 / Astra #3: when the server renders darkness or blindness, it
-	// intentionally suppresses Room.Info and Room.Entities. Invalidate any
-	// cached room data immediately so the agent never sees stale room mobs.
-	low := strings.ToLower(text)
-	if strings.Contains(low, "it is pitch black") || strings.Contains(low, "you can't see a damned thing, you're blind") {
-		c.invalidateRoomUnknown()
+	// R4: when Dark Pawns renders darkness or blindness, it intentionally
+	// suppresses Room.Info and Room.Entities (src/act.informative.c:691,739,745;
+	// pkg/game/look.go:295,364,367). Match against a rolling tail so messages
+	// split across TCP reads still invalidate stale room caches immediately.
+	c.stateMu.Lock()
+	c.darkTail += strings.ToLower(text)
+	if len(c.darkTail) > 512 {
+		c.darkTail = c.darkTail[len(c.darkTail)-512:]
 	}
+	tail := c.darkTail
+	obscured := strings.Contains(tail, "you see nothing but infinite darkness...") ||
+		strings.Contains(tail, "it is too dark here to see much of anything...") ||
+		strings.Contains(tail, "you can't see a damned thing, you're blind!")
+	if obscured {
+		c.state.Room = Tracked[RoomInfo]{}
+		c.state.Entities = Tracked[RoomEntities]{}
+		c.darkTail = ""
+	}
+	c.stateMu.Unlock()
 }
 
 func (c *Client) handlePrompt() {
@@ -537,13 +615,6 @@ func (c *Client) markRoomStale() {
 	c.stateMu.Lock()
 	c.state.Room.Fresh = false
 	c.state.Entities.Fresh = false
-	c.stateMu.Unlock()
-}
-
-func (c *Client) invalidateRoomUnknown() {
-	c.stateMu.Lock()
-	c.state.Room = Tracked[RoomInfo]{}
-	c.state.Entities = Tracked[RoomEntities]{}
 	c.stateMu.Unlock()
 }
 

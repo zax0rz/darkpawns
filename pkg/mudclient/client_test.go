@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -75,7 +77,12 @@ func serveFakeConn(conn net.Conn) {
 		return
 	}
 	_, _ = conn.Write([]byte("Password: "))
-	if _, err := readLine(); err != nil {
+	pw, err := readLine()
+	if err != nil {
+		return
+	}
+	if pw == "wrong" {
+		_, _ = conn.Write([]byte("Wrong password.\r\n"))
 		return
 	}
 	_, _ = conn.Write([]byte("PRESS RETURN: "))
@@ -101,8 +108,8 @@ func serveFakeConn(conn net.Conn) {
 		}
 		switch cmd {
 		case "n":
-			// Move into darkness: server intentionally suppresses Room.Info and Room.Entities (R4).
-			_, _ = conn.Write([]byte("It is pitch black...\r\n<21hp 10m 49mv> "))
+			// Move into darkness: server emits C's real darkness text and suppresses Room.Info/Entities (R4).
+			_, _ = conn.Write([]byte("Darkness\r\n\r\nIt is too dark here to see much of anything...\r\n<21hp 10m 49mv> "))
 			_, _ = conn.Write(encodeGMCP("Char.Vitals", `{"hp":21,"maxhp":21,"mp":10,"maxmp":10,"mv":49,"maxmv":50}`))
 			_, _ = conn.Write([]byte{iac, eor})
 		case "s":
@@ -230,5 +237,140 @@ func TestEventBufferSinceAndEviction(t *testing.T) {
 	evs, latest := b.Since(10)
 	if latest != 12 || len(evs) != 2 || evs[0].Seq != 11 || evs[1].Seq != 12 {
 		t.Fatalf("Since(10) = %+v (latest=%d)", evs, latest)
+	}
+}
+
+func TestDarknessAndBlindnessExactGameStrings(t *testing.T) {
+	cases := []struct {
+		name   string
+		chunks []string
+	}{
+		{"infinite darkness", []string{"Darkness\r\n\r\nYou see nothing but infinite darkness...\r\n"}},
+		{"too dark", []string{"Darkness\r\n\r\nIt is too dark here to see much of anything...\r\n"}},
+		{"split across reads", []string{"Darkness\r\n\r\nIt is too dark here ", "to see much of anything...\r\n"}},
+		{"blind", []string{"You can't see a damned thing, you're blind!\r\n"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Client{buf: NewEventBuffer(32)}
+			c.handleGMCP("Room.Info", `{"num":1,"name":"Square"}`)
+			c.handleGMCP("Room.Entities", `{"num":1,"mobs":[{"name":"a cityguard"}]}`)
+			c.markRoomStale()
+			for _, chunk := range tc.chunks {
+				c.handleText(chunk)
+			}
+			st := c.State()
+			if st.Room.Known || st.Entities.Known || len(st.Entities.Value.Mobs) > 0 {
+				t.Fatalf("cached room survived %q: room=%+v entities=%+v", tc.name, st.Room, st.Entities)
+			}
+		})
+	}
+}
+
+func TestRedactPrivateCommsAcrossSplitChunks(t *testing.T) {
+	r := redactPrivateComms(TrajectoryRecord{
+		Text: "ok\r\nJo tells you, 'testonly'\r\n<21hp>",
+		Events: []Event{
+			{Kind: EventText, Text: "ok\r\nJo tells you, '"},
+			{Kind: EventText, Text: "testonly'\r\n<21hp>"},
+		},
+	})
+	if strings.Contains(r.Text, "testonly") {
+		t.Fatalf("private tell leaked in Text: %q", r.Text)
+	}
+	for _, e := range r.Events {
+		if strings.Contains(e.Text, "testonly") || strings.Contains(e.Text, "Jo tells you") {
+			t.Fatalf("partial private text retained in event: %+v", e)
+		}
+	}
+}
+
+func TestEarlierPromptDoesNotSatisfySilentCommand(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	c := Client{
+		conn:     a,
+		buf:      NewEventBuffer(32),
+		promptCh: make(chan struct{}, 16),
+		doneCh:   make(chan struct{}),
+		state:    StateSnapshot{Connected: true},
+	}
+	c.handleText("previous")
+	c.handlePrompt()
+	go func() { _, _ = io.Copy(io.Discard, b) }()
+
+	r, err := c.SendCommand(context.Background(), "score", 1, 20*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.PromptReceived {
+		t.Fatal("old prompt satisfied silent command")
+	}
+}
+
+func TestProfileCredentialsBoundToEndpoint(t *testing.T) {
+	mgr := NewManager(ManagerConfig{
+		Profiles: map[string]Profile{
+			"stink": {Host: "darkpawns.org", Port: 7778, TLS: true, Username: "Stink", Password: "secret"},
+		},
+	})
+	tlsFalse := false
+	for _, req := range []ConnectRequest{
+		{Profile: "stink", Host: "evil.example"},
+		{Profile: "stink", Port: 9999},
+		{Profile: "stink", TLS: &tlsFalse},
+	} {
+		if _, err := mgr.Connect(context.Background(), req); err == nil {
+			t.Fatalf("endpoint override on credentialed profile should fail: %+v", req)
+		}
+	}
+}
+
+func TestLoginRejectsWrongPassword(t *testing.T) {
+	host, port := startFakeMUD(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := Dial(ctx, ConnectConfig{
+		Host:     host,
+		Port:     port,
+		Username: "Stink",
+		Password: "wrong",
+	})
+	if err == nil {
+		t.Fatal("expected login error on wrong password")
+	}
+}
+
+func TestConcurrentSendCommandSerialized(t *testing.T) {
+	host, port := startFakeMUD(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, ConnectConfig{Host: host, Port: port, Username: "Stink", Password: "pw"})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 4)
+	for _, cmd := range []string{"look", "score", "who", "time"} {
+		wg.Add(1)
+		go func(cmd string) {
+			defer wg.Done()
+			res, err := c.SendCommand(ctx, cmd, 0, 2*time.Second)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if !res.PromptReceived {
+				errs <- io.ErrUnexpectedEOF
+			}
+		}(cmd)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent SendCommand failed: %v", err)
 	}
 }
