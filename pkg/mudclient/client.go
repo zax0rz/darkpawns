@@ -134,6 +134,7 @@ func (c *Client) Observe(afterSeq uint64) ObserveResult {
 	}
 	if c.recorder != nil {
 		_ = c.recorder.Record(TrajectoryRecord{
+			source:         c.buf,
 			SessionID:      c.sessionID,
 			Mode:           c.mode,
 			Timestamp:      time.Now().UTC(),
@@ -175,6 +176,7 @@ func (c *Client) Wait(ctx context.Context, d time.Duration, afterSeq uint64) Obs
 	}
 	if c.recorder != nil {
 		_ = c.recorder.Record(TrajectoryRecord{
+			source:         c.buf,
 			SessionID:      c.sessionID,
 			Mode:           c.mode,
 			Timestamp:      time.Now().UTC(),
@@ -262,6 +264,7 @@ func (c *Client) SendCommand(ctx context.Context, command string, afterSeq uint6
 	}
 	if c.recorder != nil {
 		_ = c.recorder.Record(TrajectoryRecord{
+			source:         c.buf,
 			SessionID:      c.sessionID,
 			Mode:           c.mode,
 			Timestamp:      time.Now().UTC(),

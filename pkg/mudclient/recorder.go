@@ -13,6 +13,10 @@ import (
 // TrajectoryRecord is one JSONL row captured for offline evaluation or
 // demonstration dataset curation.
 type TrajectoryRecord struct {
+	// source lets Record recover skipped events solely for line redaction.
+	// It is never serialized. Events remains the requested observation window.
+	source *EventBuffer
+
 	SessionID      string        `json:"session_id"`
 	Mode           Mode          `json:"mode"`
 	Timestamp      time.Time     `json:"ts"`
@@ -37,11 +41,12 @@ type Recorder struct {
 }
 
 type sessionLineState struct {
-	partial     string
-	lastSeq     uint64
-	lastTextSeq uint64
-	bySeq       map[uint64]redactedEntry
-	order       []uint64
+	discardToBoundary bool
+	partial           string
+	lastSeq           uint64
+	lastTextSeq       uint64
+	bySeq             map[uint64]redactedEntry
+	order             []uint64
 }
 
 type redactedEntry struct {
@@ -103,6 +108,11 @@ func (st *sessionLineState) ingest(ev Event) {
 	if ev.Seq <= st.lastSeq {
 		return
 	}
+	// A gap can start us in the middle of a private line after eviction.
+	if ev.Seq != st.lastSeq+1 {
+		st.partial = ""
+		st.discardToBoundary = true
+	}
 	st.lastSeq = ev.Seq
 
 	if ev.Kind == EventChannel && isPrivateChannel(ev.Channel) {
@@ -110,6 +120,7 @@ func (st *sessionLineState) ingest(ev Event) {
 		return
 	}
 	if ev.Kind == EventPrompt {
+		st.discardToBoundary = false
 		if st.partial != "" {
 			st.flushLine(st.lastTextSeq, false)
 		}
@@ -126,13 +137,22 @@ func (st *sessionLineState) ingest(ev Event) {
 	st.store(ev.Seq, redactedEntry{ev: evCopy, keep: false})
 	st.lastTextSeq = ev.Seq
 
+	if st.discardToBoundary {
+		_, suffix, ok := strings.Cut(ev.Text, "\n")
+		if !ok {
+			return
+		}
+		ev.Text = suffix
+		st.discardToBoundary = false
+	}
 	parts := strings.Split(ev.Text, "\n")
 	for i, part := range parts {
 		st.partial += part
 		if i < len(parts)-1 {
 			st.flushLine(ev.Seq, true)
 		} else if len(st.partial) > maxPartialLineBytes {
-			st.flushLine(ev.Seq, false)
+			st.partial = ""
+			st.discardToBoundary = true
 		}
 	}
 }
@@ -169,6 +189,17 @@ func (r *Recorder) Record(rec TrajectoryRecord) error {
 		if st == nil {
 			st = &sessionLineState{}
 			r.lineState[rec.SessionID] = st
+		}
+		// Advance the privacy filter over the whole stream through this
+		// snapshot, even if the caller only requested a suffix of it.
+		if rec.source != nil && rec.Seq > st.lastSeq {
+			events, _ := rec.source.Since(st.lastSeq)
+			for _, ev := range events {
+				if ev.Seq > rec.Seq {
+					break
+				}
+				st.ingest(ev)
+			}
 		}
 		rec = redactPrivateCommsWithState(rec, st)
 	}
