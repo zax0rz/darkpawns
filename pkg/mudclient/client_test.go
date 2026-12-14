@@ -443,3 +443,71 @@ func TestRedactPrivateCommsOverlapThenIncremental(t *testing.T) {
 		t.Fatalf("private tell leaked after switching from overlapping to incremental observe: %s", data)
 	}
 }
+
+func TestRedactPrivateCommsRetrySameCursor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "retry.jsonl")
+	r, err := NewRecorder(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Client{sessionID: "pippin", buf: NewEventBuffer(32), recorder: r}
+	c.handleText("Public room text.\r\n")
+	c.Observe(0)
+	c.handleText("Jo tells you, '")
+	a := c.Observe(0)
+	c.handleText("marigoldtest'\r\n")
+	c.Observe(a.Seq)
+	c.Observe(a.Seq) // retry same cursor
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "marigoldtest") {
+		t.Fatalf("private tell leaked on retry with identical after_seq: %s", data)
+	}
+}
+
+func TestRedactPrivateCommsReplayMatrix(t *testing.T) {
+	const line = "Jo tells you, 'marigoldtest'\r\n"
+	for _, mode := range []string{"incremental", "retry", "overlap", "history"} {
+		t.Run(mode, func(t *testing.T) {
+			for split := 1; split < len(line); split++ {
+				all := []Event{
+					{Kind: EventText, Seq: 1, Text: "Room.\r\n"},
+					{Kind: EventText, Seq: 2, Text: line[:split]},
+					{Kind: EventText, Seq: 3, Text: line[split:]},
+					{Kind: EventText, Seq: 4, Text: "Public message.\r\n"},
+					{Kind: EventPrompt, Seq: 5},
+				}
+				windows := [][]Event{all[:2], all[2:]}
+				switch mode {
+				case "retry":
+					windows = append(windows, all[2:])
+				case "overlap":
+					windows = [][]Event{all[:2], all, all[2:]}
+				case "history":
+					windows = append(windows, all)
+				}
+				var st sessionLineState
+				var output strings.Builder
+				for _, events := range windows {
+					raw, _ := collectTextAndPrompt(events)
+					rec := redactPrivateCommsWithState(TrajectoryRecord{Events: events, Text: raw}, &st)
+					if text, _ := collectTextAndPrompt(rec.Events); text != rec.Text {
+						t.Fatalf("events/text disagree at split %d", split)
+					}
+					output.WriteString(rec.Text)
+				}
+				if strings.Contains(output.String(), "marigoldtest") {
+					t.Fatalf("private tell leaked at mode=%s split=%d: %q", mode, split, output.String())
+				}
+				if !strings.Contains(output.String(), "Public message.") {
+					t.Fatalf("lost public message at mode=%s split=%d: %q", mode, split, output.String())
+				}
+			}
+		})
+	}
+}
