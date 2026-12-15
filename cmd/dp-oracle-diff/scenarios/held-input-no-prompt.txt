@@ -1,0 +1,49 @@
+# depth-case: descriptor.held-input-no-prompt
+# A line typed while the character is in WAIT_STATE stays on d->input: comm.c:597
+# takes it only when --(wait) <= 0, and comm.c:613 clears has_prompt only when a
+# line is taken, so the prompt pass (comm.c:646-648) writes nothing for a held
+# line. Quaff WAIT_STATEs PULSE_VIOLENCE (spell_parser.c:711); `look` and
+# `inventory` are typed before any ~dpclock pulse. keep-prompts keeps the
+# prompt frames the ordinary comparator strips as block-edge transport timing
+# (promptframe.go, PF-063), so a bare prompt after a held line can fail here.
+
+[fixture]
+quiet-mobs
+keep-prompts
+spawn-obj 7001 99 8162 80
+
+[setup:oracle]
+Mordecai
+Y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[setup:port]
+Mordecai
+y
+oraclepass
+oraclepass
+N
+M
+H
+W
+K
+Y
+<ENTER>
+1
+
+[probe]
+get juice
+quaff juice
+look
+inventory
+~dpclock pulse 20
+~dpclock pulse 20

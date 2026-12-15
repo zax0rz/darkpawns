@@ -383,7 +383,7 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	// --(d->character->wait) <= 0. Queue here before ClearPromptShown/SendPrompt
 	// so held lines emit neither output nor a premature prompt. Descriptor
 	// writing states stay ahead of the command queue cap per DP-1400.
-	if s.player != nil && (s.IsCharCreating() || s.IsMenuActive() || s.IsPaging()) {
+	if s.player != nil && (s.IsCharCreating() || s.IsMenuActive() || s.IsPaging() || s.inDescriptorEditor()) {
 		if s.queueNonPlayingLine(rawLine) {
 			return !s.SendClosed()
 		}
@@ -393,8 +393,15 @@ func (s *Session) TerminalLine(rawLine string) bool {
 	// with its prompt in the same pass (comm.c:626-642). This line's own
 	// prompt is queued below; the others its command reached (a say, an
 	// attack, a death) get theirs when it is done (DP-1307).
-	s.ClearPromptShown()
+	// A line the wait gate will hold is not taken yet: has_prompt stays as it
+	// is (comm.c:613) and no prompt is written for it (comm.c:646-648).
+	holdsPlaying := !s.IsCharCreating() && !s.IsMenuActive() && !s.IsPaging() &&
+		!s.inDescriptorEditor() && s.playingLineWouldHold()
+	if !holdsPlaying {
+		s.ClearPromptShown()
+	}
 	s.flushPendingAsync()
+	s.lineHeld.Store(false)
 	s.inputBusy.Store(true)
 	defer func() {
 		s.inputBusy.Store(false)
@@ -443,7 +450,7 @@ func (s *Session) TerminalLine(rawLine string) bool {
 		// queues the infobar repaint into d->output, which the next pass
 		// flushes (comm.c:644-649, 1613-1640; DP-1539).
 		s.terminalError(s.terminalCommand("", nil, rawLine))
-		if !s.SendClosed() {
+		if !s.SendClosed() && !s.lineHeld.Swap(false) {
 			s.infoBarRepaintPending.Store(true)
 			s.SendPrompt()
 		}
@@ -453,8 +460,9 @@ func (s *Session) TerminalLine(rawLine string) bool {
 		cmdWord, cmdArgs := SplitCommandInput(line)
 		s.terminalError(s.terminalCommand(cmdWord, cmdArgs, rawLine))
 		// Queued after the command so its output drains first, then the
-		// prompt, as C flushes before prompting.
-		if !s.SendClosed() {
+		// prompt, as C flushes before prompting. A held line has no output
+		// and no prompt: it is still on d->input (comm.c:597, 646-648).
+		if !s.SendClosed() && !s.lineHeld.Swap(false) {
 			s.SendPrompt()
 		}
 	}
@@ -529,4 +537,13 @@ func (s *Session) terminalError(err error) {
 // dialogue, routing errors), normalized like all terminal text.
 func (s *Session) sendTerminalText(text string) {
 	s.sendRawEvent(NormalizeCRLF(text))
+}
+
+// inDescriptorEditor reports a descriptor string editor or OLC state (C's
+// d->str, CON_REDIT, CON_MEDIT, CON_OEDIT, CON_ZEDIT, CON_SEDIT): the states
+// whose lines route through string_add or nanny at comm.c:614-627, behind the
+// same wait gate as every other line (comm.c:597).
+func (s *Session) inDescriptorEditor() bool {
+	return s.IsTextEditing() || s.IsRoomEditing() || s.IsMeditEditing() ||
+		s.IsOeditEditing() || s.IsZoneEditing() || s.IsSeditEditing()
 }
