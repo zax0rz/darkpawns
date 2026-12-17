@@ -539,6 +539,9 @@ func (c *Client) handlePrompt() {
 
 func (c *Client) handleGMCP(pkg, payload string) {
 	seq := c.buf.Append(Event{Kind: EventGMCP, Package: pkg})
+	if strings.TrimSpace(payload) == "null" {
+		return
+	}
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()
 
