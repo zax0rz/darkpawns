@@ -9,6 +9,7 @@ package mudclient
 
 import (
 	"encoding/json"
+	"reflect"
 	"time"
 )
 
@@ -190,10 +191,53 @@ type CommandResult struct {
 	PromptReceived bool          `json:"prompt_received"`
 }
 
-// MarshalJSON methods below guarantee that zero-value slices and maps serialize
-// as JSON arrays ([]) and objects ({}) rather than null, so MCP structured
-// output always satisfies the generated JSON Schema (including unknown/dark
-// room states under R4).
+// MarshalJSON preserves observed-empty slices and maps (such as known empty
+// inventory [] and worn equipment {}) while omitting value when the bucket is
+// unknown (Known == false) or holds a nil collection/pointer (R4/R5c).
+// Keeping omitempty on Tracked.Value's struct tag ensures MCP JSON Schema
+// inference continues to mark value optional so omitted unknown/nil values
+// validate cleanly.
+func (t Tracked[T]) MarshalJSON() ([]byte, error) {
+	if !t.Known || isNilTrackedValue(t.Value) {
+		return json.Marshal(struct {
+			Known bool   `json:"known"`
+			Fresh bool   `json:"fresh"`
+			Seq   uint64 `json:"seq,omitempty"`
+		}{
+			Known: t.Known,
+			Fresh: t.Fresh,
+			Seq:   t.Seq,
+		})
+	}
+	return json.Marshal(struct {
+		Known bool   `json:"known"`
+		Fresh bool   `json:"fresh"`
+		Seq   uint64 `json:"seq,omitempty"`
+		Value T      `json:"value"`
+	}{
+		Known: t.Known,
+		Fresh: t.Fresh,
+		Seq:   t.Seq,
+		Value: t.Value,
+	})
+}
+
+func isNilTrackedValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Slice, reflect.Map, reflect.Pointer, reflect.Interface, reflect.Chan, reflect.Func:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
+// MarshalJSON methods below guarantee that zero-value slices and maps inside
+// known struct payloads serialize as JSON arrays ([]) and objects ({}) rather
+// than null, so MCP structured output always satisfies the generated JSON Schema.
 
 // MarshalJSON ensures Affects always serializes as a JSON array.
 func (a Affects) MarshalJSON() ([]byte, error) {
