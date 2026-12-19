@@ -147,6 +147,10 @@ and update **[`docs/research/EVIDENCE_LEDGER.tsv`](docs/research/EVIDENCE_LEDGER
 agent prose as field notes until its citations survive contact with the repository, oracle output,
 Git history, or another named primary artifact.
 
+### Pull request artifacts
+
+For changes where a visual comparison, replay excerpt or regression report materially helps review, prepare a GitHub PR artifact tied to the tested head SHA. Use the target surface's design guide for HTML reports, including `observer/DESIGN.md` for Observer. Use only public-safe synthetic examples or explicitly cleared material. Never upload private player data, hidden state, credentials, raw oracle logs or held-out fixtures. Include reproduction steps, limitations and the relevant fidelity rules in the PR itself. Retain original evidence under the existing research and census rules. Artifacts supplement the required gates. Publish only when authorized, verify the commit association and refresh after changes.
+
 ## Build & Verify
 
 ```bash
