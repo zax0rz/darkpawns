@@ -24,9 +24,41 @@ type OutOfBandObserver interface {
 	// resolved through the same visibility rules, so an invisible speaker is
 	// "Someone").
 	ChannelLine(p *Player, channel, talker, line string)
+	// DoorShown fires after text that told the player the state of a door in
+	// their own room (roomVNum): a look at the exit, a move it blocked, or the
+	// player's own door command. state is what that text established — "open",
+	// "closed" or "locked" — which can be less than the world knows (a locked
+	// door a move bumped into is "closed"). dir is the exit's key (n e s w u
+	// d), or empty when neither the player nor the text named a direction; name
+	// is the door as the text named it, or empty when the text named none.
+	DoorShown(p *Player, roomVNum int, dir, name, state string)
 	// PointUpdated fires once after each point_update() tick, when silent
 	// regeneration has changed vitals without printing anything.
 	PointUpdated()
+}
+
+// Door states as the text that told the player established them.
+const (
+	DoorStateOpen   = "open"
+	DoorStateClosed = "closed"
+	DoorStateLocked = "locked"
+)
+
+// doorShown reports a door line the player was just sent about exit dir (an
+// index into dirs, or -1 when the player was not told which) of the room the
+// player is in.
+func (w *World) doorShown(p *Player, dir int, name, state string) {
+	if observer := w.outOfBand(); observer != nil && p != nil {
+		observer.DoorShown(p, p.GetRoom(), doorDirectionKey(dir), name, state)
+	}
+}
+
+// doorDirectionKey is the exit key GMCP reports a direction by.
+func doorDirectionKey(dir int) string {
+	if dir < 0 || dir >= len(dirs) {
+		return ""
+	}
+	return dirs[dir][:1]
 }
 
 // channelAct is Act for a line that belongs to a named communication

@@ -206,6 +206,7 @@ func (s *Session) gmcpSyncRichLocked() {
 		return
 	}
 	s.gmcpProgressionLocked(p)
+	s.gmcpSkillsLocked(p)
 	s.gmcpAffectsLocked(p)
 	s.gmcpCombatLocked(p)
 	s.gmcpItemsLocked(p)
@@ -236,6 +237,16 @@ func (s *Session) gmcpProgressionLocked(p *game.Player) {
 		Position:  posName,
 		Fighting:  p.IsFighting(),
 	}, &s.gmcp.lastProgression)
+}
+
+// gmcpSkillsLocked mirrors the list bare practice prints (do_practice →
+// list_skills): the same entries, order and words, including any mana cost
+// column. how_good's word is sent and the percent behind it never is (R4).
+func (s *Session) gmcpSkillsLocked(p *game.Player) {
+	if !s.gmcpWants("Char.Skills") {
+		return
+	}
+	s.sendGMCPChanged("Char.Skills", game.SkillListState(p), &s.gmcp.lastSkills)
 }
 
 // gmcpAffectsLocked mirrors the visible spell-affect list do_score prints

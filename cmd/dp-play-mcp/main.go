@@ -212,8 +212,8 @@ func registerResources(server *mcp.Server, mgr *mudclient.Manager) {
 		desc string
 		kind string
 	}{
-		{"mud://sessions/{id}/character", "character", "Freshness-annotated character vitals, status, progression, affects, and combat target", "character"},
-		{"mud://sessions/{id}/room", "room", "Current Room.Info and Room.Entities (marked unknown/stale in darkness or blindness)", "room"},
+		{"mud://sessions/{id}/character", "character", "Freshness-annotated character vitals, status, progression, skills, affects, and combat target", "character"},
+		{"mud://sessions/{id}/room", "room", "Current Room.Info and Room.Entities (marked unknown/stale in darkness or blindness), plus the door states the game has told this player about", "room"},
 		{"mud://sessions/{id}/inventory", "inventory", "Worn equipment and carried inventory", "inventory"},
 		{"mud://sessions/{id}/party", "party", "Grouped party members and vitals", "party"},
 		{"mud://sessions/{id}/transcript", "transcript", "Recent rendered text transcript", "transcript"},
@@ -252,6 +252,7 @@ func registerResources(server *mcp.Server, mgr *mudclient.Manager) {
 					"vitals":      st.Vitals,
 					"status":      st.Status,
 					"progression": st.Progression,
+					"skills":      st.Skills,
 					"affects":     st.Affects,
 					"combat":      st.Combat,
 					"world_time":  st.WorldTime,
@@ -260,6 +261,7 @@ func registerResources(server *mcp.Server, mgr *mudclient.Manager) {
 				payload = map[string]any{
 					"room":     st.Room,
 					"entities": st.Entities,
+					"doors":    st.Doors,
 				}
 			case "inventory":
 				payload = map[string]any{
@@ -296,6 +298,7 @@ func registerPrompts(server *mcp.Server) {
 				Content: &mcp.TextContent{Text: strings.TrimSpace(`
 You are playing Dark Pawns, a classic CircleMUD 3.0 dark-fantasy MUD, through an ordinary mortal client.
 - Move with n, e, s, w, u, d. Check exits and visible occupants via state.room and state.entities (if known=false, you are in darkness or blind — do not assume previous room contents!).
+- state.skills lists the skills the practice command shows you (words only); state.doors holds the door states the game has told you about in the current room, keyed by direction (unknown otherwise).
 - Target duplicate mobs or items with numbered keywords from state.entities (e.g. "kill 2.guard", "get 2.bread").
 - Track your seq cursor and pass after_seq to observe/send_command/wait so you never miss asynchronous combat or tells.
 - Manage hunger, thirst, hit points, mana, and movement deliberately (rest/sleep to regenerate; eat or drink only when needed).

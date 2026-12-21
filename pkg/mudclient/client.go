@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -524,6 +525,7 @@ func (c *Client) handleText(text string) {
 	if obscured {
 		c.state.Room = Tracked[RoomInfo]{}
 		c.state.Entities = Tracked[RoomEntities]{}
+		c.state.Doors.Fresh = false
 		c.darkTail = ""
 	}
 	c.stateMu.Unlock()
@@ -593,6 +595,14 @@ func (c *Client) handleGMCP(pkg, payload string) {
 		if json.Unmarshal([]byte(payload), &eq) == nil {
 			c.state.Equipment = Tracked[map[string]ItemEntry]{Known: true, Fresh: true, Seq: seq, Value: eq}
 		}
+	case "Char.Skills":
+		var sk Skills
+		if json.Unmarshal([]byte(payload), &sk) == nil && sk.Kind != "" {
+			if sk.Skills == nil {
+				sk.Skills = []SkillEntry{}
+			}
+			c.state.Skills = Tracked[Skills]{Known: true, Fresh: true, Seq: seq, Value: sk}
+		}
 	case "Room.Info":
 		var r RoomInfo
 		if json.Unmarshal([]byte(payload), &r) == nil {
@@ -600,7 +610,13 @@ func (c *Client) handleGMCP(pkg, payload string) {
 			if c.state.Entities.Known && c.state.Entities.Value.Num != r.Num {
 				c.state.Entities = Tracked[RoomEntities]{}
 			}
+			// Doors belong to the room they were reported in.
+			if c.state.Doors.Known && c.state.Doors.Value.Num != r.Num {
+				c.state.Doors = Tracked[RoomDoors]{}
+			}
 		}
+	case "Room.Door":
+		c.applyRoomDoor(seq, payload)
 	case "Room.Entities":
 		var e RoomEntities
 		if json.Unmarshal([]byte(payload), &e) == nil {
@@ -629,10 +645,48 @@ func (c *Client) handleGMCP(pkg, payload string) {
 	}
 }
 
+// applyRoomDoor folds one Room.Door event into the door state of the room the
+// client is known to be in. The event is only trusted for that room: one for
+// any other num, or a malformed one, changes nothing. An event without a
+// direction says some door changed but not which, so the known doors
+// are forgotten.
+// stateMu must be held.
+func (c *Client) applyRoomDoor(seq uint64, payload string) {
+	var d RoomDoorEvent
+	if json.Unmarshal([]byte(payload), &d) != nil || d.Num <= 0 ||
+		!slices.Contains([]string{"", "n", "e", "s", "w", "u", "d"}, d.Dir) ||
+		!slices.Contains([]string{"open", "closed", "locked"}, d.State) {
+		return
+	}
+	if !c.state.Room.Known || c.state.Room.Value.Num != d.Num {
+		return
+	}
+	if d.Dir == "" {
+		c.state.Doors = Tracked[RoomDoors]{}
+		return
+	}
+	doors := c.state.Doors
+	if !doors.Known || doors.Value.Num != d.Num {
+		doors = Tracked[RoomDoors]{Known: true, Value: RoomDoors{Num: d.Num, Doors: map[string]RoomDoor{}}}
+	}
+	// Copy on write: State() hands out the stored value, map included.
+	next := make(map[string]RoomDoor, len(doors.Value.Doors)+1)
+	for dir, door := range doors.Value.Doors {
+		next[dir] = door
+	}
+	if d.Name == "" {
+		d.Name = next[d.Dir].Name // a command's reply names no door; the exit's name has not changed
+	}
+	next[d.Dir] = RoomDoor{Name: d.Name, State: d.State}
+	doors.Value.Doors, doors.Fresh, doors.Seq = next, true, seq
+	c.state.Doors = doors
+}
+
 func (c *Client) markRoomStale() {
 	c.stateMu.Lock()
 	c.state.Room.Fresh = false
 	c.state.Entities.Fresh = false
+	c.state.Doors.Fresh = false
 	c.stateMu.Unlock()
 }
 

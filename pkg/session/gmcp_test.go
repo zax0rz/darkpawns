@@ -131,7 +131,7 @@ func TestGMCPSupportsAddSendsCurrentState(t *testing.T) {
 	s.HandleGMCP("Core.Supports.Add", `["Char 1"]`)
 	want := []string{
 		"Char.Name", "Char.Vitals", "Char.Status",
-		"Char.Progression", "Char.Affects", "Char.Combat",
+		"Char.Progression", "Char.Skills", "Char.Affects", "Char.Combat",
 		"Char.Items.Inv", "Char.Items.Eq",
 	}
 	if got := gmcpPackages(drainQueued(t, s)); !reflect.DeepEqual(got, want) {

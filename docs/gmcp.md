@@ -20,6 +20,9 @@ something the text withheld (R4):
   `look_at_room` prints "Darkness" and no room name, so no `Room.Info` is sent.
 - Exits follow `do_auto_exits`: closed doors are omitted for mortals and shown
   to immortals.
+- A door is reported only when a line told the player about it. Entering a
+  room names no door, so `Room.Info` and `Room.Entities` carry none and
+  `Room.Door` is not sent on entry (below).
 - A channel speaker is named exactly as the line named them: an unseen speaker
   is `"Someone"` in both.
 
@@ -48,16 +51,17 @@ Mudlet's starter UI both add it).
 
 | Module | Version | Packages |
 |---|---|---|
-| `Char` | 1 | `Char.Name`, `Char.Vitals`, `Char.Status`, `Char.Progression`, `Char.Affects`, `Char.Combat`, `Char.Items.Inv`, `Char.Items.Eq` |
-| `Room` | 1 | `Room.Info`, `Room.Entities` |
+| `Char` | 1 | `Char.Name`, `Char.Vitals`, `Char.Status`, `Char.Progression`, `Char.Skills`, `Char.Affects`, `Char.Combat`, `Char.Items.Inv`, `Char.Items.Eq` |
+| `Room` | 1 | `Room.Info`, `Room.Entities`, `Room.Door` |
 | `Comm.Channel` | 1 | `Comm.Channel.Text` |
 | `Group` | 1 | `Group.Info` |
 | `World` | 1 | `World.Time` |
 | `Help.Topic` | 1 | `Help.Topic` (explicit subscription only) |
 | `External.Discord` | 1 | `External.Discord.Info`, `External.Discord.Status` |
 
-Sub-modules (`Char.Progression`, `Char.Affects`, `Char.Combat`, `Char.Items`,
-`Room.Entities`) can also be enabled or disabled individually via `Core.Supports`.
+Sub-modules (`Char.Progression`, `Char.Skills`, `Char.Affects`, `Char.Combat`,
+`Char.Items`, `Room.Entities`, `Room.Door`) can also be enabled or disabled
+individually via `Core.Supports`.
 
 `Client.GUI` and `Client.Map` are Mudlet core messages rather than negotiated
 modules, and are sent when configured (`DP_MUDLET_PACKAGE_URL`,
@@ -133,6 +137,33 @@ Sent with `Char.Vitals`, when a value changed. `race` and `class` are C's
 Sent when a value changed. `tnl` is experience remaining to the next level
 (`0` for immortals); `position` is C's `position_types[]` string.
 
+### `Char.Skills`
+
+```json
+{"practices":0,"kind":"skill","skills":[{"name":"kick","proficiency":"average"}]}
+```
+
+The list bare `practice` prints (`list_skills`, `src/spec_procs.c:157`), so a
+client need not parse it. One walk produces both the text and this payload, so
+they cannot drift: same entries, order and words, through the level gate and
+the `**OVERFLOW**` stop.
+
+- `practices` and `kind`: the prelude's count and its `SPLSKL` word
+  (`spell`, `skill` or `art`; the text prints it with an `s`).
+- `skills`: one entry per listed line. `name` is the line's skill name;
+  `proficiency` is `how_good`'s word without its space and parentheses
+  (`not learned`, `awful`, ..., `superb`, `MASTER`).
+- `cost` and `cost_unit` (`mana` or `psi pts`) appear exactly when the line
+  shows a mana cost, and are omitted otherwise.
+
+The numeric skill percentage is never sent (R4): the text shows the word, and
+so does this. `skills` is `[]`, never `null`, when nothing is listed.
+
+Like the other `Char.*` state it is sent only when it changed, ahead of every
+prompt, and at once when the module is enabled. It reports the character the
+other `Char.*` messages report, which under a mob switch is the wizard's own
+body rather than the mob.
+
 ### `Char.Affects`
 
 ```json
@@ -186,7 +217,9 @@ render of the player's room and sends nothing.
 
 There is no `Room.WrongDir`. The game room numbers make it unnecessary: a
 mapper never has to guess where a move went, because the next `Room.Info`
-names the room.
+names the room. Peeking through an exit (`look north`) is not a render of the
+player's room: it sends no `Room.Info`, only a `Room.Door` if the peek
+reported one.
 
 ### `Room.Entities`
 
@@ -198,6 +231,54 @@ Sent immediately after `Room.Info` whenever a room is rendered (never in
 darkness or blindness). Every player, mob, and floor item is filtered by
 `ChCanSee` / `ChCanSeeObj` (R4). `target` is the disambiguated keyword string
 (for example `2.cityguard`).
+
+### `Room.Door`
+
+```json
+{"num":3001,"dir":"s","name":"door","state":"closed"}
+```
+
+An event, sent right after a line that told this player about a door in their
+own room, so a client need not parse the line. `num` is the room and `dir`
+(`n e s w u d`) the exit; `state` is `open`, `closed` or `locked`. `name` is the door as
+the line named it, and is omitted when the line named none.
+
+| The text | C source | Event |
+|---|---|---|
+| `The X is closed.` / `The X is open.` | `look_in_direction` (`src/act.informative.c:866-880`) | that state, with `name` |
+| `The X seems to be closed.` | `perform_move` (`src/act.movement.c:328-331`) | `closed`, with `name` |
+| `It seems to be closed.` | `perform_move` (`src/act.movement.c:333`) | `closed`, no `name` |
+| `But it's already closed!` | `do_gen_door` (`src/act.movement.c:621`) | `closed` |
+| `But it's currently open!` | `do_gen_door` (`src/act.movement.c:624`) | `open` |
+| `It seems to be locked.` | `do_gen_door` (`src/act.movement.c:630`) | `locked` |
+| The player's own successful `open`, `close`, `lock`, `unlock` or `pick` on a door | `do_doorcmd` | the resulting state: `open`, `closed`, `locked`, `closed`, `closed` |
+
+The door command rows carry no `name`: the command's own reply names no door.
+They carry `dir` only when the player typed one (`open door south`). For a bare
+`open door`, `find_door` (`src/act.movement.c:401-419`) picks the exit and no
+reply says which, so `dir` is omitted: some door in this room now has that
+state. A client should then forget the door states it holds for this room.
+
+This is what the player was last told, not live state. Another player, a
+mobile or a zone reset can change a door without an event.
+
+**Why closed doors are not listed on entry.** Neither exits message sends
+them. `do_auto_exits` skips a closed exit for mortals
+(`src/act.informative.c:664-665`) and `do_exits` skips one for everyone
+(`src/act.informative.c:695-696`), so a room render never tells a player a
+door exists. GMCP may only restate what the text told them (R4), so `exits`
+and `Room.Info` stay exactly as they are and a door first appears here when
+the player looks at it, bumps into it, or acts on it.
+
+The event states only what its line established, which can be less than the
+server knows: a locked door a move bumps into reports `closed`, because the
+line says only that. It is never sent when the text withheld the door:
+
+- a secret keyword without `ROOM_SECRET_MARK` (`Alas, you cannot go that way`,
+  `You see nothing special`), including when the same door is bumped into;
+- an exit with a `general_description` (`look` returns before any state line);
+- darkness and blindness refusals, containers, mobiles, `I see no X here`;
+- the other players in the room, who see only the act() line.
 
 ### `Group.Info`
 
