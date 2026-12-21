@@ -97,6 +97,37 @@ type (
 		Mobs    []RoomMob    `json:"mobs"`
 		Items   []RoomItem   `json:"items"`
 	}
+	// SkillEntry is one Char.Skills line: the words the practice list used,
+	// never the numeric proficiency behind them.
+	SkillEntry struct {
+		Name        string `json:"name"`
+		Proficiency string `json:"proficiency"`
+		Cost        int    `json:"cost,omitempty"`
+		CostUnit    string `json:"cost_unit,omitempty"`
+	}
+	Skills struct {
+		Practices int          `json:"practices"`
+		Kind      string       `json:"kind"`
+		Skills    []SkillEntry `json:"skills"`
+	}
+	// RoomDoor is the last state a Room.Door event reported for one exit of
+	// the tracked room. Name is empty when the game's text named no door.
+	RoomDoor struct {
+		Name  string `json:"name,omitempty"`
+		State string `json:"state"`
+	}
+	// RoomDoors are the doors reported for room Num, keyed by direction.
+	RoomDoors struct {
+		Num   int                 `json:"num"`
+		Doors map[string]RoomDoor `json:"doors"`
+	}
+	// RoomDoorEvent is the Room.Door event payload.
+	RoomDoorEvent struct {
+		Num   int    `json:"num"`
+		Dir   string `json:"dir,omitempty"`
+		Name  string `json:"name,omitempty"`
+		State string `json:"state"`
+	}
 	GroupMember struct {
 		Name     string `json:"name"`
 		Level    int    `json:"level"`
@@ -140,9 +171,11 @@ type StateSnapshot struct {
 	Progression Tracked[Progression]          `json:"progression"`
 	Affects     Tracked[Affects]              `json:"affects"`
 	Combat      Tracked[Combat]               `json:"combat"`
+	Skills      Tracked[Skills]               `json:"skills"`
 	Inventory   Tracked[[]ItemEntry]          `json:"inventory"`
 	Equipment   Tracked[map[string]ItemEntry] `json:"equipment"`
 	Room        Tracked[RoomInfo]             `json:"room"`
+	Doors       Tracked[RoomDoors]            `json:"doors"`
 	Entities    Tracked[RoomEntities]         `json:"entities"`
 	Group       Tracked[GroupInfo]            `json:"group"`
 	WorldTime   Tracked[WorldTime]            `json:"world_time"`
@@ -263,6 +296,26 @@ func (r RoomInfo) MarshalJSON() ([]byte, error) {
 	out := alias(r)
 	if out.Exits == nil {
 		out.Exits = map[string]int{}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON ensures Skills always serializes as a JSON array.
+func (s Skills) MarshalJSON() ([]byte, error) {
+	type alias Skills
+	out := alias(s)
+	if out.Skills == nil {
+		out.Skills = []SkillEntry{}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON ensures Doors always serializes as a JSON object.
+func (r RoomDoors) MarshalJSON() ([]byte, error) {
+	type alias RoomDoors
+	out := alias(r)
+	if out.Doors == nil {
+		out.Doors = map[string]RoomDoor{}
 	}
 	return json.Marshal(out)
 }

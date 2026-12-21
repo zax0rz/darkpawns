@@ -41,8 +41,10 @@ var gmcpModules = map[string]int{
 	"Char.Affects":     1,
 	"Char.Combat":      1,
 	"Char.Items":       1,
+	"Char.Skills":      1,
 	"Room":             1,
 	"Room.Entities":    1,
+	"Room.Door":        1,
 	"Comm.Channel":     1,
 	"Group":            1,
 	"World":            1,
@@ -96,6 +98,16 @@ type (
 		Talker  string `json:"talker"`
 		Text    string `json:"text"`
 	}
+	// gmcpRoomDoor is one door line the player was just sent: num is their
+	// own room, state what that line established, and name the door as the
+	// line named it (omitted when it named none). dir is omitted when the
+	// player typed no direction, because the reply does not say which exit.
+	gmcpRoomDoor struct {
+		Num   int    `json:"num"`
+		Dir   string `json:"dir,omitempty"`
+		Name  string `json:"name,omitempty"`
+		State string `json:"state"`
+	}
 	gmcpClientGUI struct {
 		Version string `json:"version"`
 		URL     string `json:"url"`
@@ -143,6 +155,7 @@ type gmcpState struct {
 	lastEq          string
 	lastGroup       string
 	lastWorldTime   string
+	lastSkills      string
 	// discordStartTime pins the Unix timestamp reported in External.Discord.Status
 	// for the lifetime of this session.
 	discordStartTime int64
@@ -277,6 +290,7 @@ func (s *Session) applyGMCPSupports(op string, entries []string) {
 		s.gmcp.lastProgression, s.gmcp.lastAffects, s.gmcp.lastCombat = "", "", ""
 		s.gmcp.lastInv, s.gmcp.lastEq = "", ""
 		s.gmcp.lastGroup, s.gmcp.lastWorldTime = "", ""
+		s.gmcp.lastSkills = ""
 	}
 	s.gmcp.mu.Unlock()
 	if added && s.player != nil && s.IsAuthenticated() {
@@ -555,6 +569,19 @@ func (o gmcpObserver) ChannelLine(p *game.Player, channel, talker, line string) 
 		o.m.mu.RUnlock()
 		if matches {
 			s.gmcpChannelText(channel, talker, line)
+		}
+	}
+}
+
+// DoorShown mirrors one door line to the player who was sent it, and to
+// nobody else in the room: the room's own act() line is text only.
+func (o gmcpObserver) DoorShown(p *game.Player, roomVNum int, dir, name, state string) {
+	if s, ok := o.m.bodySessionByName(p.Name); ok && s != nil {
+		o.m.mu.RLock()
+		matches := s.player == p
+		o.m.mu.RUnlock()
+		if matches {
+			s.sendGMCP("Room.Door", gmcpRoomDoor{Num: roomVNum, Dir: dir, Name: name, State: state})
 		}
 	}
 }
