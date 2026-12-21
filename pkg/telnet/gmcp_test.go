@@ -495,6 +495,68 @@ func TestGMCPPlainClientSeesIdenticalText(t *testing.T) {
 	}
 }
 
+func TestGMCPHelpTopicSocket(t *testing.T) {
+	world := gmcpTestWorld(t)
+	world.HelpTable = []game.HelpEntry{
+		{Keyword: "fill", Entry: "FILL\r\nVisible fill instructions.\r\n"},
+		{Keyword: "hidden", Entry: "HIDDEN\r\nwizonly\r\n"},
+	}
+	manager := newTelnetManagerWithPlayers(t, world, "Gmcptwina", "Gmcptwinb")
+	t.Cleanup(Stop)
+	port := listenerEntryPort(t)
+	if err := Listen(port, manager); err != nil {
+		t.Fatal(err)
+	}
+
+	script := []string{"help fi", "help hidden", "quit"}
+	preamble := append(mudletPreamble(), gmcpFrame("Core.Supports.Add", `["Help.Topic 1"]`)...)
+	rich := parseTelnetStream(t, runTelnetScript(t, port, preamble, "Gmcptwina", script))
+	frames := gmcpFrames(rich, "Help.Topic")
+	if len(frames) != 1 {
+		t.Fatalf("help frames: %+v", frames)
+	}
+	var reply struct {
+		Topic, Text string
+		More        bool
+	}
+	if json.Unmarshal([]byte(frames[0].payload), &reply) != nil || reply.Topic != "FILL" || reply.More || reply.Text != "Visible fill instructions.\r\n" {
+		t.Fatalf("help payload: %q", frames[0].payload)
+	}
+	var preceding strings.Builder
+	for _, ev := range rich {
+		if ev.pkg == "Help.Topic" {
+			break
+		}
+		if ev.kind == "text" {
+			preceding.WriteString(ev.text)
+		}
+	}
+	if !strings.Contains(preceding.String(), reply.Text) {
+		t.Fatal("help payload before visible text")
+	}
+	waitSessionGone(t, manager, "Gmcptwina")
+	plain := parseTelnetStream(t, runTelnetScript(t, port, nil, "Gmcptwinb", script))
+
+	for _, event := range plain {
+		if event.kind != "text" {
+			t.Fatalf("plain client received out-of-band %s event: %+v", event.kind, event)
+		}
+	}
+	// The script helper requires both clients to see the quit menu and then
+	// exit. Its independent extraction ticker can place the last playing
+	// prompt on either side of that menu. Compare the complete gameplay
+	// transcript up to the quit transition, not the teardown interleaving.
+	const quitNotice = "Goodbye, friend.. Come back soon!"
+	got, _, gotQuit := strings.Cut(visibleText(plain), quitNotice)
+	want, _, wantQuit := strings.Cut(visibleText(rich), quitNotice)
+	if !gotQuit || !wantQuit {
+		t.Fatal("both sessions must reach the quit transition")
+	}
+	if got != want {
+		t.Fatalf("plain client gameplay text differs from GMCP client text:\nplain: %q\n gmcp: %q", got, want)
+	}
+}
+
 func waitSessionGone(t *testing.T, manager *session.Manager, name string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

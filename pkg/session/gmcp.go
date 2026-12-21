@@ -46,6 +46,7 @@ var gmcpModules = map[string]int{
 	"Comm.Channel":     1,
 	"Group":            1,
 	"World":            1,
+	"Help.Topic":       1,
 	"External.Discord": 1,
 }
 
@@ -303,7 +304,7 @@ func lookupGMCPModule(module string) (int, bool) {
 }
 
 // gmcpWants reports whether the client should receive package pkg: GMCP is
-// on, and either the client never negotiated modules or it enabled pkg's
+// on, and either the client accepts the defaults or it enabled pkg's
 // module or a parent of it ("Char" covers "Char.Vitals").
 func (s *Session) gmcpWants(pkg string) bool {
 	s.gmcp.mu.Lock()
@@ -312,7 +313,8 @@ func (s *Session) gmcpWants(pkg string) bool {
 		return false
 	}
 	if !s.gmcp.negotiated {
-		return true
+		// Help is a potentially large reply. Only subscribers receive it.
+		return !strings.EqualFold(pkg, "Help.Topic")
 	}
 	name := strings.ToLower(pkg)
 	for {

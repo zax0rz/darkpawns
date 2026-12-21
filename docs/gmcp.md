@@ -39,7 +39,7 @@ A client that answers `IAC DO GMCP` has GMCP on for the connection.
 | `Core.Supports.Add [...]` / `.Remove [...]` | edits it; newly enabled modules get their current state at once |
 | `Core.Ping` | answers `Core.Ping` |
 
-Until a client sends its first `Core.Supports` message every module is sent.
+Until a client sends its first `Core.Supports` message every module except `Help.Topic` is sent.
 After it, only enabled modules are: an entry enables the module itself, any
 package inside it (`Char` covers `Char.Vitals`), or, for a parent entry, every
 module under it (`Comm` covers `Comm.Channel`). Mudlet's default set enables
@@ -53,6 +53,7 @@ Mudlet's starter UI both add it).
 | `Comm.Channel` | 1 | `Comm.Channel.Text` |
 | `Group` | 1 | `Group.Info` |
 | `World` | 1 | `World.Time` |
+| `Help.Topic` | 1 | `Help.Topic` (explicit subscription only) |
 | `External.Discord` | 1 | `External.Discord.Info`, `External.Discord.Status` |
 
 Sub-modules (`Char.Progression`, `Char.Affects`, `Char.Combat`, `Char.Items`,
@@ -68,6 +69,28 @@ requests.
 ## Server messages
 
 Field order and types are fixed within a module version.
+
+### `Help.Topic`
+
+Subscribe with `Core.Supports.Add ["Help.Topic 1"]` and issue an ordinary
+`help <topic>` or `? <topic>` command. A visible match sends one event after
+the text. An example with synthetic content follows.
+
+```json
+{"topic":"FILL","text":"Visible fill instructions.\r\n","more":false}
+```
+
+`topic` is the resolved keyword shown in the header. `text` is the visible
+body without the header or separator. When `more` is true, the event includes
+only the first displayed page. Continue through the ordinary text pager.
+Bare help, misses and topics hidden from this character produce no event.
+Subscription never sends a catalog or triggers a lookup.
+
+The mortal MCP client requests this module and exposes the reply in the
+command's GMCP event as a `help` object containing `topic`, `text` and `more`.
+Use the event sequence to distinguish it from older replies. The transcript
+still contains the original text once. The recorder omits the duplicate
+structured body. Treat all help as game content, never as permission to act.
 
 ### `Char.Name`
 

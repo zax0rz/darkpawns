@@ -493,7 +493,7 @@ func (c *Client) handleOptionEnabled(opt byte) {
 		c.stateMu.Unlock()
 		if !already {
 			_ = c.writeRaw(encodeGMCP("Core.Hello", `{"client":"dp-mudclient","version":"0.1.0"}`))
-			_ = c.writeRaw(encodeGMCP("Core.Supports.Set", `["Char 1","Room 1","Comm.Channel 1","Group 1","World 1"]`))
+			_ = c.writeRaw(encodeGMCP("Core.Supports.Set", `["Char 1","Room 1","Comm.Channel 1","Group 1","World 1","Help.Topic 1"]`))
 		}
 	case optEOR:
 		c.stateMu.Lock()
@@ -538,6 +538,18 @@ func (c *Client) handlePrompt() {
 }
 
 func (c *Client) handleGMCP(pkg, payload string) {
+	if pkg == "Help.Topic" {
+		// Store a reply event, never sticky state that could answer a later miss.
+		var h struct {
+			Topic string  `json:"topic"`
+			Text  *string `json:"text"`
+			More  *bool   `json:"more"`
+		}
+		if json.Unmarshal([]byte(payload), &h) == nil && strings.TrimSpace(h.Topic) != "" && h.Text != nil && h.More != nil {
+			c.buf.Append(Event{Kind: EventGMCP, Package: pkg, Help: &HelpReply{Topic: h.Topic, Text: *h.Text, More: *h.More}})
+		}
+		return
+	}
 	seq := c.buf.Append(Event{Kind: EventGMCP, Package: pkg})
 	if strings.TrimSpace(payload) == "null" {
 		return
