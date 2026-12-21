@@ -107,6 +107,10 @@ func serveFakeConn(conn net.Conn) {
 			return
 		}
 		switch cmd {
+		case "help fi":
+			_, _ = conn.Write([]byte("Visible fill instructions.\r\n"))
+			_, _ = conn.Write(encodeGMCP("Help.Topic", `{"topic":"FILL","text":"Visible fill instructions.\r\n","more":false}`))
+			_, _ = conn.Write([]byte{iac, eor})
 		case "n":
 			// Move into darkness: server emits C's real darkness text and suppresses Room.Info/Entities (R4).
 			_, _ = conn.Write([]byte("Darkness\r\n\r\nIt is too dark here to see much of anything...\r\n<21hp 10m 49mv> "))

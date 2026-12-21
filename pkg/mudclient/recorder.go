@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -202,6 +203,18 @@ func (r *Recorder) Record(rec TrajectoryRecord) error {
 			}
 		}
 		rec = redactPrivateCommsWithState(rec, st)
+	}
+	// The ordinary transcript already carries help. Do not record a second
+	// copy outside the text redactor or modify the live observation slice.
+	copied := false
+	for i, ev := range rec.Events {
+		if ev.Kind == EventGMCP && ev.Package == "Help.Topic" {
+			if !copied {
+				rec.Events = slices.Clone(rec.Events)
+				copied = true
+			}
+			rec.Events[i].Help = nil
+		}
 	}
 	if rec.Events == nil {
 		rec.Events = []Event{}

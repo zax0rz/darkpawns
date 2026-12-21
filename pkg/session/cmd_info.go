@@ -1520,6 +1520,19 @@ func cmdHelpTextForBody(s *Session, level int, bodyName, argument string) error 
 		helpBody = helpBody[i+1:]
 	}
 	PageString(s, helpBody)
+	// R1/R4: mirror only the visible hit after do_help's access check
+	// (src/act.informative.c:1636). Never reveal pages the player skipped.
+	if s.gmcpWants("Help.Topic") {
+		more := s.IsPaging()
+		if more {
+			helpBody = string(s.pagerPages[0])
+		}
+		s.sendGMCP("Help.Topic", struct {
+			Topic string `json:"topic"`
+			Text  string `json:"text"`
+			More  bool   `json:"more"`
+		}{topic, helpBody, more})
+	}
 	return nil
 }
 

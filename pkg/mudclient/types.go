@@ -161,13 +161,21 @@ const (
 
 // Event is one timestamped, monotonically sequenced observation from the game.
 type Event struct {
-	Seq       uint64    `json:"seq"`
-	Timestamp time.Time `json:"ts"`
-	Kind      EventKind `json:"kind"`
-	Text      string    `json:"text,omitempty"`
-	Package   string    `json:"package,omitempty"`
-	Channel   string    `json:"channel,omitempty"`
-	Talker    string    `json:"talker,omitempty"`
+	Seq       uint64     `json:"seq"`
+	Timestamp time.Time  `json:"ts"`
+	Kind      EventKind  `json:"kind"`
+	Text      string     `json:"text,omitempty"`
+	Package   string     `json:"package,omitempty"`
+	Channel   string     `json:"channel,omitempty"`
+	Talker    string     `json:"talker,omitempty"`
+	Help      *HelpReply `json:"help,omitempty"`
+}
+
+// HelpReply mirrors the displayed portion of one successful help lookup.
+type HelpReply struct {
+	Topic string `json:"topic"`
+	Text  string `json:"text"`
+	More  bool   `json:"more"`
 }
 
 // ObserveResult is returned by Observe and Wait.
