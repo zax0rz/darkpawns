@@ -98,10 +98,10 @@ func TestSkillListTextMatchesGoldenBeforeSharedWalk(t *testing.T) {
 		want[label] = sum
 	}
 	seen := 0
-	for class := 0; class < 12; class++ {
+	for class := range 12 {
 		for _, level := range goldenLevels {
-			for pattern := 0; pattern < 2; pattern++ {
-				for color := 0; color < 2; color++ {
+			for pattern := range 2 {
+				for color := range 2 {
 					c := goldenCase{class, level, pattern, color}
 					h := sha256.New()
 					for _, practices := range []int{0, 1, 5} {
@@ -152,10 +152,10 @@ func TestSkillListTextLiterals(t *testing.T) {
 // printed before an **OVERFLOW** stop and none after it.
 func TestSkillListStateEqualsText(t *testing.T) {
 	overflow, empty, withCost := 0, 0, 0
-	for class := 0; class < 12; class++ {
+	for class := range 12 {
 		for _, level := range goldenLevels {
-			for pattern := 0; pattern < 2; pattern++ {
-				for color := 0; color < 2; color++ {
+			for pattern := range 2 {
+				for color := range 2 {
 					for _, practices := range []int{0, 1, 5} {
 						c := goldenCase{class, level, pattern, color}
 						p := goldenPlayer(c, practices)
