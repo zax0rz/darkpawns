@@ -697,8 +697,10 @@ func mayChangeRoomView(cmd string) bool {
 	}
 	switch fields[0] {
 	case "n", "north", "e", "east", "s", "south", "w", "west", "u", "up", "d", "down",
-		"l", "look", "flee", "recall", "enter", "leave", "goto", "teleport":
+		"flee", "recall", "enter", "leave", "goto", "teleport":
 		return true
+	case "l", "look":
+		return len(fields) == 1 // looking at something sends no new room
 	default:
 		return false
 	}
