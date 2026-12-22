@@ -232,6 +232,10 @@ darkness or blindness). Every player, mob, and floor item is filtered by
 `ChCanSee` / `ChCanSeeObj` (R4). `target` is the disambiguated keyword string
 (for example `2.cityguard`).
 
+It is not sent again when somebody arrives, leaves or dies; the text says so. A
+client that keeps the list should drop whoever a line says died or left, as
+`pkg/mudclient` does, and use `look` to pick up arrivals.
+
 ### `Room.Door`
 
 ```json

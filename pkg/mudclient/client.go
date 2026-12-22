@@ -41,6 +41,7 @@ type Client struct {
 	stateMu  sync.RWMutex
 	state    StateSnapshot
 	darkTail string
+	lineTail string // text after the last newline, for trackDepartures
 
 	buf       *EventBuffer
 	promptCh  chan struct{}
@@ -507,7 +508,7 @@ func (c *Client) handleText(text string) {
 	if text == "" {
 		return
 	}
-	c.buf.Append(Event{Kind: EventText, Text: text})
+	seq := c.buf.Append(Event{Kind: EventText, Text: text})
 
 	// R4: when Dark Pawns renders darkness or blindness, it intentionally
 	// suppresses Room.Info and Room.Entities (src/act.informative.c:691,739,745;
@@ -528,6 +529,7 @@ func (c *Client) handleText(text string) {
 		c.state.Doors.Fresh = false
 		c.darkTail = ""
 	}
+	c.trackDepartures(seq, text)
 	c.stateMu.Unlock()
 }
 
