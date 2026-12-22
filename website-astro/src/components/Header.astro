@@ -1,28 +1,29 @@
 ---
 // Masthead + the one persistent section bar.
-// Nav encodes priority by position: player content left, utility right.
+// Nav encodes priority by position: what people come for left, utility right.
+// Each entry owns its section's pages, so /map/ marks World and a game log
+// marks Archive. The longest matching prefix wins: /docs/support/ marks
+// Support, not Docs.
 const { mobileNavLabel = 'Menu', showMobileNavLabel = false, compact = false } = Astro.props;
-const path = Astro.url.pathname;
-const primary = [
-  { name: 'Play', href: '/play/' },
-  { name: 'World', href: '/world/' },
-  { name: 'Map', href: '/map/' },
-  { name: 'Database', href: '/database/' },
+const path = Astro.url.pathname.replace(/\/?$/, '/');
+interface NavItem { name: string; href: string; owns?: string[] }
+const primary: NavItem[] = [
+  { name: 'Play', href: '/play/', owns: ['/connect/'] },
+  { name: 'World', href: '/world/', owns: ['/map/', '/database/', '/zones/', '/rooms/', '/mobs/', '/items/'] },
   { name: 'Archive', href: '/archive/' },
-  { name: 'Logs', href: '/archive/logs/' },
+  { name: 'Host', href: '/download/' },
   { name: 'Blog', href: '/blog/' },
 ];
-const secondary = compact
-  ? [{ name: 'Docs', href: '/docs/' }]
-  : [
-      { name: 'Docs', href: '/docs/' },
-      { name: 'About', href: '/about/' },
-    ];
-const isActive = (href: string) => {
-  if (href === '/') return path === '/';
-  if (href === '/archive/') return path.startsWith('/archive/') && !path.startsWith('/archive/logs/');
-  return path.startsWith(href);
-};
+const secondary: NavItem[] = [
+  { name: 'Docs', href: '/docs/' },
+  { name: 'About', href: '/about/', owns: ['/credits/'] },
+  { name: 'Support', href: '/docs/support/', owns: ['/contact/', '/discord/'] },
+];
+const match = (item: NavItem) => Math.max(0, ...[item.href, ...(item.owns ?? [])]
+  .filter((prefix) => path.startsWith(prefix)).map((prefix) => prefix.length));
+const longest = Math.max(...[...primary, ...secondary].map(match));
+const isActive = (item: NavItem) => longest > 0 && match(item) === longest;
+const current = (item: NavItem) => (path === item.href ? 'page' : isActive(item) ? 'true' : undefined);
 ---
 <header class:list={['masthead', { 'masthead-compact': compact }]}>
   {compact ? (
@@ -55,7 +56,7 @@ const isActive = (href: string) => {
             <ul class="nav-primary">
               {primary.map((s) => (
                 <li>
-                  <a href={s.href} class={isActive(s.href) ? 'active' : ''} aria-current={isActive(s.href) ? 'page' : undefined}>{s.name}</a>
+                  <a href={s.href} class={isActive(s) ? 'active' : ''} aria-current={current(s)}>{s.name}</a>
                 </li>
               ))}
             </ul>
@@ -71,7 +72,7 @@ const isActive = (href: string) => {
               </li>
               {secondary.map((s) => (
                 <li>
-                  <a href={s.href} class={isActive(s.href) ? 'active' : ''} aria-current={isActive(s.href) ? 'page' : undefined}>{s.name}</a>
+                  <a href={s.href} class={isActive(s) ? 'active' : ''} aria-current={current(s)}>{s.name}</a>
                 </li>
               ))}
             </ul>
@@ -116,7 +117,7 @@ const isActive = (href: string) => {
       <ul class="nav-primary">
         {primary.map((s) => (
           <li>
-            <a href={s.href} class={isActive(s.href) ? 'active' : ''} aria-current={isActive(s.href) ? 'page' : undefined}>{s.name}</a>
+            <a href={s.href} class={isActive(s) ? 'active' : ''} aria-current={current(s)}>{s.name}</a>
           </li>
         ))}
       </ul>
@@ -133,7 +134,7 @@ const isActive = (href: string) => {
         </li>
         {secondary.map((s) => (
           <li>
-            <a href={s.href} class={isActive(s.href) ? 'active' : ''} aria-current={isActive(s.href) ? 'page' : undefined}>{s.name}</a>
+            <a href={s.href} class={isActive(s) ? 'active' : ''} aria-current={current(s)}>{s.name}</a>
           </li>
         ))}
       </ul>
