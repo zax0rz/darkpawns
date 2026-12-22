@@ -9,6 +9,11 @@ const dist = new URL('../dist/', import.meta.url).pathname;
 const site = 'https://darkpawns.org';
 const locs = (file) => [...readFileSync(join(dist, file), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
+// Everything public should be findable in the site's own search. Mob and item
+// results open the database, and API operations are reached from their overview.
+const searchable = new Set(JSON.parse(readFileSync(join(dist, 'data/search-index.json'), 'utf8')).map((e) => e.u.split('#')[0]));
+const searchExempt = /^\/$|^\/(mobs|items)\/\d+\/$|^\/docs\/reference\/api\/(admin|public)\/operations\//;
+
 const problems = [];
 let count = 0;
 for (const sitemap of locs('sitemap-index.xml')) {
@@ -20,6 +25,7 @@ for (const sitemap of locs('sitemap-index.xml')) {
   for (const url of locs(file)) {
     count++;
     const path = new URL(url).pathname;
+    if (!searchable.has(path) && !searchExempt.test(path)) problems.push(`missing from the site search: ${url}`);
     const html = join(dist, path, path.endsWith('/') ? 'index.html' : '');
     if (!url.startsWith(`${site}/`) || !path.endsWith('/')) problems.push(`not a canonical page URL: ${url}`);
     if (!existsSync(html)) { problems.push(`not built: ${url}`); continue; }
