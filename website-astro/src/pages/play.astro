@@ -87,6 +87,10 @@ import '@xterm/xterm/css/xterm.css';
         <div id="terminal" class="terminal-box" role="region" aria-label="Dark Pawns game terminal" aria-describedby="terminal-help">
           <div id="terminal-screen" class="terminal-screen"></div>
         </div>
+        <p id="phone-connect-help" class="phone-connect-help">
+          New here? Type a name to make a character, or <strong>guest</strong> to look around.{' '}
+          <a href="/docs/play/first-hour/">Your first hour</a>
+        </p>
         <form id="phone-input-form" class="phone-input-bar" autocomplete="off">
           <label id="phone-cmd-label" for="phone-cmd" class="visually-hidden">Character name</label>
           <input
@@ -108,6 +112,9 @@ import '@xterm/xterm/css/xterm.css';
             <h2 id="connect-help-heading">At the prompt</h2>
             <p>
               Enter an existing character name, create a new character, or type <strong>guest</strong> for an ephemeral visit.
+            </p>
+            <p class="connect-help-link">
+              New to this? <a href="/docs/play/first-hour/">Your first hour</a>.
             </p>
             <p class="connect-help-link">
               Prefer a desktop client? <a href="/connect/">How to connect</a>.
@@ -976,6 +983,11 @@ import '@xterm/xterm/css/xterm.css';
     cursor: pointer;
   }
 
+  /* ── Phone sign-in help (hidden on desktop, where the dock says it) ── */
+  .phone-connect-help {
+    display: none;
+  }
+
   /* ── Phone bottom tab bar (hidden on desktop) ── */
   .phone-tabbar {
     display: none;
@@ -1040,6 +1052,24 @@ import '@xterm/xterm/css/xterm.css';
 
     .terminal-box {
       padding: var(--space-xs) var(--space-xs);
+    }
+
+    .phone-connect-help:not(.hidden) {
+      display: block;
+      flex: none;
+      margin: 0;
+      padding: var(--space-sm) var(--space-sm) 0;
+      background: var(--crt);
+      color: var(--crt-ink);
+      font-size: var(--text-sm);
+      line-height: var(--leading-body);
+    }
+
+    .phone-connect-help a {
+      display: inline-block;
+      padding-block: var(--space-2xs);
+      color: var(--crt-ink);
+      text-decoration: underline;
     }
 
     .phone-input-bar {

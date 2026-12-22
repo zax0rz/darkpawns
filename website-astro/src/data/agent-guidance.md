@@ -21,9 +21,9 @@ The canonical site is https://darkpawns.org/. Source code is maintained at https
 
 ## Project and history
 
-- [About Dark Pawns](https://darkpawns.org/about/): Project history and links to the active DarkPawns Returns community.
+- [About Dark Pawns](https://darkpawns.org/about/): Project history, and the DPReturns community revival at darkpawns.net.
 - [Project activity](https://darkpawns.org/about/project/): Repository activity and contribution information.
-- [Community archive](https://darkpawns.org/archive/): 37 records recovered from dp-players.com (2004) and darkpawns.com (2002-2005): 19 forum threads, site pages, guides, a text map, and a board index listing topics whose pages were never archived. Every record cites its original URL and its Wayback capture, states whether it is complete or partial, and is marked verbatim or edited-excerpt.
+- [Community archive](https://darkpawns.org/archive/): {{archiveRecords}} records recovered from dp-players.com (2004), darkpawns.com (2002-2005) and public Usenet groups (1996-2002): forum threads, advertisements, site pages, guides, a text map, and a board index listing topics whose pages were never archived. Every record cites its original source and the copy used to recover it, states whether it is complete or partial, and is marked verbatim or edited-excerpt.
 - [Blog](https://darkpawns.org/blog/): Current project writing and clearly labelled historical reconstructions.
 - [Credits](https://darkpawns.org/credits/): Contributors and the archived staff list.
 - [Contact](https://darkpawns.org/contact/): Private contact form for former players and contributors.

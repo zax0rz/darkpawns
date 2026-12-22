@@ -24,5 +24,8 @@ export async function GET() {
     ...logs.map(entry => `- [${line(entry.data.title).replaceAll(']','\\]')}](https://darkpawns.org/archive/logs/${entry.id}.md): ${line(describeLog(entry.data))}`),
   ].join('\n');
 
-  return new Response(guidance.trim()+'\n\n## Documentation\n\nGenerated from the documentation collections in sidebar order. Every link below opens the page’s Markdown copy. [All documentation in one file](https://darkpawns.org/llms-full.txt).\n\n'+index+'\n\n'+logSection+'\n', {headers:{'Content-Type':'text/plain; charset=utf-8'}});
+  const archiveRecords = await getCollection('archive', ({ data }) => !data.draft);
+  const intro = guidance.trim().replace('{{archiveRecords}}', String(archiveRecords.length));
+
+  return new Response(intro+'\n\n## Documentation\n\nGenerated from the documentation collections in sidebar order. Every link below opens the page’s Markdown copy. [All documentation in one file](https://darkpawns.org/llms-full.txt).\n\n'+index+'\n\n'+logSection+'\n', {headers:{'Content-Type':'text/plain; charset=utf-8'}});
 }

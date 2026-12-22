@@ -125,6 +125,11 @@ export function initPlayApp() {
 
   // Pre-login vs in-game dock panels
   const connectHelpEl = document.getElementById('sidebar-connect-panel');
+  const phoneConnectHelpEl = document.getElementById('phone-connect-help');
+  const showConnectHelp = (visible: boolean) => {
+    connectHelpEl?.classList.toggle('hidden', !visible);
+    phoneConnectHelpEl?.classList.toggle('hidden', !visible);
+  };
   const roomPanelEl = document.getElementById('room-panel');
 
   // Desktop dock tabs (Chat / Directions)
@@ -264,7 +269,7 @@ export function initPlayApp() {
     vitalsGroup?.classList.toggle('hidden', !hasPlayer);
     phoneVitalsBar?.classList.toggle('hidden', !hasPlayer);
     if (hasPlayer) {
-      connectHelpEl?.classList.add('hidden');
+      showConnectHelp(false);
       roomPanelEl?.classList.remove('hidden');
     }
 
@@ -328,7 +333,7 @@ export function initPlayApp() {
       charIdentityGroup?.classList.add('hidden');
       vitalsGroup?.classList.add('hidden');
       phoneVitalsBar?.classList.add('hidden');
-      connectHelpEl?.classList.remove('hidden');
+      showConnectHelp(true);
       roomPanelEl?.classList.add('hidden');
       roomPanel.setRoom(null);
       chatPanel.clear();
@@ -439,7 +444,7 @@ export function initPlayApp() {
       if (pkg === 'Room.Info' && payload && typeof payload === 'object') {
         const info = payload as GMCPInfoRoom;
         if (Number.isInteger(info.num) && typeof info.name === 'string') {
-          connectHelpEl?.classList.add('hidden');
+          showConnectHelp(false);
           roomPanelEl?.classList.remove('hidden');
           roomPanel.setRoom(info);
           directionsPanel.onRoomInfo(info.num, info.name);
@@ -471,7 +476,7 @@ export function initPlayApp() {
   setDesktopTab('chat');
   setPhoneView('game');
   if (!loggedIn) {
-    connectHelpEl?.classList.remove('hidden');
+    showConnectHelp(true);
     roomPanelEl?.classList.add('hidden');
   }
 }
