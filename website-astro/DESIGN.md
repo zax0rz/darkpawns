@@ -248,7 +248,7 @@ On a phone the log follows the title, then how to play and how to host, in that 
 
 Every figure is read at build time from the data the map and database pages ship. A home-page excerpt is a quotation: reproduced exactly, labelled with its source, and linked to the canonical copy. A paraphrase presented as an excerpt is a lie about the archive.
 
-*Status, 2026-12-22: the first screen is built. The sections below it still have their earlier contents and order.*
+The world section is four figures, and each figure is the link to what it counts. Quotations from the game are cut from its own files when the site is built, and the build fails if the words are not there.
 
 ## Imagery
 
