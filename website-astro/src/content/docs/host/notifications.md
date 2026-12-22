@@ -26,8 +26,8 @@ without credentials. Subscriptions start off.
 
 ## Events
 
-Only **Discord alerts** and **Pushover** let you select events. Guests and
-invisible staff are excluded from every observation. The gossip mirror sends
+Only **Discord alerts** and **Pushover** let you select events. Invisible
+staff are excluded from every observation. The gossip mirror sends
 public gossip lines; the heartbeat sends its timed check-in.
 
 | Event ID | Observation boundary | Message |

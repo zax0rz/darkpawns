@@ -47,7 +47,7 @@ It is not a MUD framework, a remake, or a SaaS product. The community revival at
 
 ## Ways in
 
-- **Browser:** `/play/`. Typing `guest` at the name prompt gives a visit without making a character.
+- **Browser:** `/play/`. A new name at the prompt starts making a character. There is no guest login: the original never had one, and v1.0.0 removed it.
 - **Any MUD client or telnet:** `darkpawns.org`, port `7777`. Unencrypted, so a password sent there can be read on the way.
 - **Encrypted:** the same host, port `7778` with TLS. Recommended for anyone with a password to protect.
 - **Your own server:** the install command on the home page and `/download/`, for macOS, Linux and Windows.

@@ -339,7 +339,7 @@ export function initPlayApp() {
       chatPanel.clear();
       if (phoneInput) {
         phoneInput.type = 'text';
-        phoneInput.placeholder = 'Character name, or guest';
+        phoneInput.placeholder = 'Character name';
       }
       if (phoneInputLabel) phoneInputLabel.textContent = 'Character name';
     }
@@ -431,7 +431,7 @@ export function initPlayApp() {
       if (phoneInput) {
         if (out.entry) {
           phoneInput.type = out.secret ? 'password' : 'text';
-          phoneInput.placeholder = out.secret ? 'Password' : 'Character name, or guest';
+          phoneInput.placeholder = out.secret ? 'Password' : 'Character name';
           if (phoneInputLabel) phoneInputLabel.textContent = out.secret ? 'Password' : 'Character name';
         } else if (out.prompt) {
           phoneInput.type = 'text';
