@@ -344,6 +344,14 @@ const current = (item: NavItem) => (path === item.href ? 'page' : isActive(item)
     .sectionbar a { display: flex; align-items: center; min-height: 44px; }
     .nav-search-btn { min-height: 44px; }
   }
+  /* The app bar shares its row with the wordmark, so it runs out of room first. */
+  @media (max-width: 959px) {
+    .compact-bar,
+    .compact-disclosure > .compact-nav-inner,
+    .compact-nav .nav-primary { gap: var(--space-md); }
+    .compact-nav .nav-secondary { gap: var(--space-sm-plus); }
+    .compact-bar { padding-inline: var(--space-md); }
+  }
   .nav-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
   @media (forced-colors: active) { .nav-toggle:focus-visible { outline-color: Highlight; } }
   @media (max-width: 640px) {

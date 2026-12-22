@@ -13,7 +13,7 @@ import '@xterm/xterm/css/xterm.css';
     <h1 class="visually-hidden">Play Dark Pawns</h1>
 
     <!-- Desktop character bar + connection controls -->
-    <div class="char-bar" role="region" aria-label="Character status and connection">
+    <div id="char-bar" class="char-bar" role="region" aria-label="Character status and connection">
       <div id="char-identity-group" class="char-identity hidden">
         <span id="char-name" class="char-name"></span>
         <span id="char-meta" class="char-meta"></span>
@@ -50,7 +50,7 @@ import '@xterm/xterm/css/xterm.css';
       </div>
 
       <div class="char-actions">
-        <span id="conn-status" class="conn-status disconnected" role="status" aria-live="polite">
+        <span id="session-status" class="session-status disconnected" role="status" aria-live="polite">
           <span class="status-dot" aria-hidden="true"></span>
           <span id="conn-label">Disconnected</span>
         </span>
@@ -76,13 +76,14 @@ import '@xterm/xterm/css/xterm.css';
         <span class="phone-vital-label">MV <strong id="phone-move-text">0/0</strong></span>
         <span class="vital-track" aria-hidden="true"><span id="phone-move-bar" class="vital-fill vital-move"></span></span>
       </div>
+      <button id="phone-options-btn" type="button" class="phone-options-btn" aria-expanded="false" aria-controls="char-bar">Options</button>
     </div>
 
     <!-- Main workspace: terminal + 420px dock on desktop; one view at a time on phone -->
     <div class="play-workspace">
       <div class="terminal-pane">
         <p class="visually-hidden" id="terminal-help">
-          Type in the terminal; press Tab to leave it, or Escape in the dock to return. Screen reader mode announces new game text.
+          Type commands in the box below the game text and press Enter. Up and Down repeat earlier commands, and Page Up and Page Down scroll the game text. Escape in the side panel returns to the command box. Screen reader mode announces new game text.
         </p>
         <div id="terminal" class="terminal-box" role="region" aria-label="Dark Pawns game terminal" aria-describedby="terminal-help">
           <div id="terminal-screen" class="terminal-screen"></div>
@@ -91,18 +92,24 @@ import '@xterm/xterm/css/xterm.css';
           New here? Type the name you want, and the game walks you through making a character.{' '}
           <a href="/docs/play/first-hour/">Your first hour</a>
         </p>
-        <form id="phone-input-form" class="phone-input-bar" autocomplete="off">
-          <label id="phone-cmd-label" for="phone-cmd" class="visually-hidden">Character name</label>
+        <div id="conn-notice" class="conn-notice" role="alert">
+          <p id="conn-notice-text" class="hidden"></p>
+          <button id="conn-notice-btn" type="button" class="conn-notice-btn hidden">Reconnect</button>
+        </div>
+        <form id="cmd-form" class="cmd-bar" autocomplete="off">
+          <label id="cmd-label" for="cmd-input" class="visually-hidden">Character name</label>
           <input
-            id="phone-cmd"
+            id="cmd-input"
             type="text"
-            class="phone-cmd-input"
+            class="cmd-input"
             placeholder="Character name"
             autocapitalize="none"
             autocorrect="off"
             spellcheck="false"
+            enterkeyhint="send"
+            aria-describedby="terminal-help"
           />
-          <button type="submit" class="phone-send-btn">Send</button>
+          <button type="submit" class="cmd-send">Send</button>
         </form>
       </div>
 
@@ -174,6 +181,11 @@ import '@xterm/xterm/css/xterm.css';
 <style>
   :global(body.app-shell) {
     overflow: hidden;
+  }
+
+  /* The app never scrolls the page, so it needs no reserved scrollbar strip. */
+  :global(html:has(body.app-shell)) {
+    scrollbar-gutter: auto;
   }
 
   .play-app {
@@ -289,19 +301,19 @@ import '@xterm/xterm/css/xterm.css';
     text-transform: uppercase;
   }
 
-  .conn-status {
+  .session-status {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     color: var(--ink-muted);
     white-space: nowrap;
   }
 
-  .conn-status.connected {
+  .session-status.connected {
     color: var(--online-text);
   }
 
-  .conn-status.disconnected {
+  .session-status.disconnected {
     color: var(--accent);
   }
 
@@ -313,11 +325,11 @@ import '@xterm/xterm/css/xterm.css';
     flex: none;
   }
 
-  .conn-status.connected .status-dot {
+  .session-status.connected .status-dot {
     background: var(--online);
   }
 
-  .conn-status.disconnected .status-dot {
+  .session-status.disconnected .status-dot {
     background: var(--offline);
   }
 
@@ -382,8 +394,95 @@ import '@xterm/xterm/css/xterm.css';
     width: 100%;
   }
 
-  .phone-input-bar {
-    display: none;
+  /* ── Command line, the one place to type at every width ── */
+  .cmd-bar {
+    display: flex;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-md) var(--space-sm);
+    background: var(--crt);
+    flex: none;
+  }
+
+  .cmd-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0 var(--space-sm);
+    border: 1px solid var(--crt-dim);
+    border-radius: 2px;
+    background: var(--crt);
+    color: var(--crt-ink);
+    font-family: var(--font-mono);
+    font-size: var(--text-base);
+  }
+
+  .cmd-input::placeholder {
+    color: var(--crt-dim);
+  }
+
+  .cmd-input:focus-visible {
+    outline: 2px solid var(--accent-on-dark);
+    outline-offset: -1px;
+  }
+
+  .cmd-send,
+  .conn-notice-btn {
+    min-height: 2.75rem;
+    min-width: 4rem;
+    padding: 0 var(--space-sm-plus);
+    border: 1px solid var(--accent-on-dark);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--accent-on-dark);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .conn-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding-inline: var(--space-md);
+    background: var(--crt);
+    color: var(--ansi-white);
+    flex: none;
+  }
+
+  .conn-notice p {
+    margin: 0;
+    max-width: none;
+    padding-block: var(--space-sm);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
+  .conn-notice-btn {
+    flex: none;
+    margin-block: var(--space-xs);
+    background: var(--accent-on-dark);
+    color: var(--crt);
+  }
+
+  .phone-options-btn {
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0 var(--space-xs);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    cursor: pointer;
+  }
+
+  .phone-options-btn[aria-expanded='true'] {
+    background: var(--ink);
+    color: var(--paper);
   }
 
   /* ── Right dock (420px / 26.25rem) ── */
@@ -993,10 +1092,45 @@ import '@xterm/xterm/css/xterm.css';
     display: none;
   }
 
+  /* ── Small tablets: the game keeps the larger share ── */
+  @media (max-width: 959px) {
+    .play-workspace {
+      grid-template-columns: minmax(0, 1fr) 20rem;
+    }
+  }
+
   /* ── Phone layout (<= 800px) ── */
   @media (max-width: 800px) {
+    /* Status, screen reader mode and Quit: always up before sign-in, behind
+       the Options button during play so the game keeps the height. */
     .char-bar {
+      min-height: 0;
+      padding: var(--space-xs) var(--space-sm);
+    }
+
+    .play-app.in-game:not(.show-options) .char-bar,
+    .char-bar .char-identity,
+    .char-bar .vitals-group {
       display: none;
+    }
+
+    .char-actions {
+      flex: 1;
+      margin-left: 0;
+      flex-wrap: wrap;
+    }
+
+    .char-actions .session-status {
+      flex: 1;
+    }
+
+    /* The notice above the command line has the one Reconnect a phone needs. */
+    .play-app.offline #quit-btn {
+      display: none;
+    }
+
+    .bar-btn {
+      min-height: 2.75rem;
     }
 
     .phone-vitals {
@@ -1014,7 +1148,10 @@ import '@xterm/xterm/css/xterm.css';
       font-size: var(--text-sm);
       color: var(--ink);
       white-space: nowrap;
-      flex: none;
+      flex: 0 1 auto;
+      max-width: 5rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .phone-vital-item {
@@ -1072,45 +1209,13 @@ import '@xterm/xterm/css/xterm.css';
       text-decoration: underline;
     }
 
-    .phone-input-bar {
-      display: flex;
-      gap: var(--space-xs);
+    .cmd-bar {
       padding: var(--space-xs);
-      background: var(--crt);
       border-top: 1px solid var(--crt-dim);
-      flex: none;
     }
 
-    .phone-cmd-input {
-      flex: 1;
-      min-width: 0;
-      min-height: 2.75rem;
-      padding: 0 var(--space-sm);
-      border: 1px solid var(--crt-dim);
-      border-radius: 2px;
-      background: var(--crt);
-      color: var(--crt-ink);
-      font-family: var(--font-mono);
-      font-size: var(--text-base);
-    }
-
-    .phone-cmd-input::placeholder {
-      color: var(--crt-dim);
-    }
-
-    .phone-send-btn {
-      min-height: 2.75rem;
-      min-width: 4rem;
-      padding: 0 var(--space-sm);
-      border: 1px solid var(--accent-on-dark);
-      border-radius: 2px;
-      background: transparent;
-      color: var(--accent-on-dark);
-      font-family: var(--font-mono);
-      font-size: var(--text-xs);
-      letter-spacing: var(--tracking-caps);
-      text-transform: uppercase;
-      cursor: pointer;
+    .conn-notice {
+      padding-inline: var(--space-sm);
     }
 
     .play-dock {

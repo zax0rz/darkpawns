@@ -12,19 +12,17 @@ Dark Pawns is played by typing commands and reading text, so you can play it wit
 
 A MUD client is a program for playing games like this one. Any that works with your screen reader will work here, because the game sends text. If you already have one, use it: [Connect a client](/docs/play/connect-client/) has the address and ports.
 
-The [web client](/play/) also has a **Screen reader** button in the bar above the game. Turn it on and new game text is announced as it arrives. Your browser remembers the choice.
-
-:::note[Phones and narrow windows]
-The web client hides the **Screen reader** button when the window is 800 pixels wide or less. Use a wider window or a MUD client for now.
-:::
+The [web client](/play/) also has a **Screen reader** button in the bar above the game. Turn it on and new game text is announced as it arrives. Your browser remembers the choice. On a phone or in a narrow window, once you're playing, press **Options** first.
 
 ## Can I play with only a keyboard?
 
 Yes. In the web client:
 
-- type in the game and press Enter to send;
-- press Tab to leave the game and reach the other controls;
-- press Escape in the side panel to go back to the game.
+- type in the box below the game text and press Enter to send;
+- press the Up and Down arrows to bring back earlier commands;
+- press Page Up and Page Down to scroll the game text;
+- press Tab and Shift+Tab to reach the other controls;
+- press Escape in the side panel to go back to the box.
 
 ## Can I make the game send less text?
 

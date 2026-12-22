@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createMudClient, wrapNarrowOutput, compactNarrowGreeting } from './mud-client.js';
+import { createMudClient, wrapNarrowOutput, reflowNarrowProse, compactNarrowGreeting } from './mud-client.js';
 
 test('a greeting cannot release a pasted password before the secret prompt', async () => {
   const previous = {
@@ -465,4 +465,96 @@ test('a host query parameter cannot redirect the WebSocket away from the current
     globalThis.fetch = previous.fetch;
     globalThis.location = previous.location;
   }
+});
+
+test('arrow and function keys never type into the command', () => {
+  const previous = { WebSocket: globalThis.WebSocket, location: globalThis.location };
+  const sent = [];
+  class FakeWebSocket {
+    static OPEN = 1;
+    constructor() { this.readyState = FakeWebSocket.OPEN; FakeWebSocket.latest = this; }
+    send(message) { sent.push(JSON.parse(message)); }
+    close() {}
+  }
+  globalThis.WebSocket = FakeWebSocket;
+  globalThis.location = { search: '', protocol: 'https:', host: 'darkpawns.org' };
+  let input;
+  const terminal = { write() {}, writeln() {}, onData: (callback) => { input = callback; }, cols: 80 };
+  const doc = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+  try {
+    const client = createMudClient({ terminal, doc });
+    FakeWebSocket.latest.onopen();
+    for (const data of ['l', '\x1b[A', 'o', '\x1b[1;5C', 'o', '\x1bOP', 'k', '\x1b[3~', '\r']) input(data);
+    assert.deepEqual(sent.at(-1), { type: 'line', data: { line: 'look' } });
+    client.disconnect();
+  } finally {
+    globalThis.WebSocket = previous.WebSocket;
+    globalThis.location = previous.location;
+  }
+});
+
+test('announceConnection: false keeps connection notes out of the terminal', () => {
+  const previous = { WebSocket: globalThis.WebSocket, location: globalThis.location };
+  class FakeWebSocket {
+    static OPEN = 1;
+    constructor() { this.readyState = FakeWebSocket.OPEN; FakeWebSocket.latest = this; }
+    send() {}
+    close() {}
+  }
+  globalThis.WebSocket = FakeWebSocket;
+  globalThis.location = { search: '', protocol: 'https:', host: 'darkpawns.org' };
+  const doc = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+  const run = (options) => {
+    const lines = [];
+    const client = createMudClient({ terminal: { write() {}, writeln: (line) => lines.push(line), onData() {}, cols: 80 }, doc, ...options });
+    FakeWebSocket.latest.onopen();
+    client.disconnect();
+    return lines.join('\n');
+  };
+  try {
+    assert.match(run({}), /Connecting to wss:\/\/darkpawns\.org\/ws[\s\S]*Connected\./);
+    assert.equal(run({ announceConnection: false }), '');
+  } finally {
+    globalThis.WebSocket = previous.WebSocket;
+    globalThis.location = previous.location;
+  }
+});
+
+test('reflowNarrowProse rejoins hand-broken room text and leaves everything else alone', () => {
+  const room = [
+    '   This vestibule is perfectly circular, with four marble columns supporting',
+    'the arched ceiling high above your head.  The floor here is made of perfect,',
+    'veinless white marble and inlaid with obsidian rings, forming a pattern of',
+    'concentric circles on the floor.  Ornate marble arches lead north, south,',
+    'and east.',
+    '[ Exits: north east south ]',
+  ].join('\r\n');
+  const joined = reflowNarrowProse(room, 45).split('\r\n');
+  assert.equal(joined.length, 2);
+  assert.match(joined[0], /supporting the arched .* a pattern of concentric .* south, and east\.$/);
+  // No character is lost: only line breaks become spaces.
+  assert.equal(joined.join(' ').replace(/\s+/g, ' '), room.replace(/\s+/g, ' '));
+  assert.equal(reflowNarrowProse(room, 80), room);
+
+  // A colored word later in the next line doesn't stop the join.
+  assert.equal(
+    reflowNarrowProse('intrepid mortals who came before you.  A spiral staircase leads down\r\nto another part of this room.  There is a \x1b[1msign\x1b[0m here.', 45),
+    'intrepid mortals who came before you.  A spiral staircase leads down to another part of this room.  There is a \x1b[1msign\x1b[0m here.',
+  );
+
+  const long = 'x'.repeat(66);
+  for (const kept of [
+    // a prompt, then the next line of output
+    `398H 269M 216V Ghostwheel:(awful) Ying:(quite a few wounds) > headbutt\r\nYou bang heads with Ghostwheel, leaving it dazed!`,
+    // two spoken lines
+    `Kiljaeden tells the group, 'tell me when you are ready for ghostwheel'\r\nJyan says, 'get all'`,
+    // chat history
+    `Crowley: But unless he pickes the exact number again hatsumi has it on the dot\r\nJyan: boo`,
+    // two finished sentences, columns, color, indentation, a short line
+    `${long} blood!\r\nLady Amber punches Jamaro very hard.`,
+    `sword                 dagger                shield                 helmet\r\nboots                 cloak                 ring                   belt`,
+    `${long}\r\n\x1b[33mNimos is standing here.\x1b[0m`,
+    `${long}\r\n   An indented paragraph starts here.`,
+    `You are standing.\r\nYou are hungry.`,
+  ]) assert.equal(reflowNarrowProse(kept, 45), kept);
 });

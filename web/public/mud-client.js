@@ -239,6 +239,37 @@ export function wrapNarrowOutput(text, cols) {
   return out;
 }
 
+// The game's prose was broken by hand at about 75 columns. Wrapping those lines
+// again on a phone leaves a stray word or two after every full line. This joins
+// a line to the next only where the break was plainly a forced one: a long line
+// that stops mid-sentence, followed by an unindented word that would not have
+// fitted. Anything with columns, a prompt, speech, a next line that opens in color, or
+// punctuation at the break stays as the server sent it.
+const PROSE_WIDTH = 66;
+const PROSE_MAX_WIDTH = 85;
+const PROMPT_RE = /\d+H \d+M \d+V/;
+const COLUMNS_RE = /\S {3,}\S/;
+
+function isForcedBreak(line, next) {
+  if (!/^[A-Za-z'"(]/.test(next) || /^\S+: /.test(next)) return false;
+  const text = line.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trimEnd();
+  if (text.length > PROSE_MAX_WIDTH || !/[A-Za-z0-9,-]$/.test(text)) return false;
+  if (PROMPT_RE.test(text) || COLUMNS_RE.test(text) || COLUMNS_RE.test(next)) return false;
+  return text.length + 1 + next.split(' ', 1)[0].length >= PROSE_WIDTH;
+}
+
+/** Rejoin hand-broken prose on narrow terminals, ready for wrapNarrowOutput. */
+export function reflowNarrowProse(text, cols) {
+  if (!text || !cols || cols < 1 || cols >= NARROW_MAX_COLS) return text;
+  const parts = text.split(/(\r\n|\n)/);
+  let out = parts[0];
+  for (let i = 1; i < parts.length; i += 2) {
+    const next = parts[i + 1];
+    out = isForcedBreak(parts[i - 1], next) ? out.trimEnd() + ' ' + next : out + parts[i] + next;
+  }
+  return out;
+}
+
 /**
  * Attach a Dark Pawns client to a terminal.
  *
@@ -257,6 +288,7 @@ export function createMudClient(options) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = options.wsUrl || `${proto}//${location.host}/ws`;
   const wrapNarrow = Boolean(options.wrapNarrow);
+  const announce = options.announceConnection !== false;
 
   // Every one of these is optional. The splash has the connection chrome and
   // the status bar; the admin Terminal has neither; /play drives its own dock
@@ -436,6 +468,7 @@ export function createMudClient(options) {
       return text;
     }
     let formatted = !inGame ? compactNarrowGreeting(text, term.cols) : text;
+    formatted = reflowNarrowProse(formatted, term.cols);
     formatted = wrapNarrowOutput(formatted, term.cols);
     return formatted;
   }
@@ -475,7 +508,7 @@ export function createMudClient(options) {
 
   function connect() {
     setStatus('disconnected');
-    term.writeln('\x1b[2mConnecting to ' + wsUrl + '...\x1b[0m');
+    if (announce) term.writeln('\x1b[2mConnecting to ' + wsUrl + '...\x1b[0m');
     try {
       ws = new WebSocket(wsUrl);
     } catch (e) {
@@ -485,7 +518,7 @@ export function createMudClient(options) {
 
     ws.onopen = function () {
       setStatus('connected');
-      term.writeln('\x1b[32mConnected.\x1b[0m\r\n');
+      if (announce) term.writeln('\x1b[32mConnected.\x1b[0m\r\n');
       ws.send(JSON.stringify({ type: 'terminal' }));
       // The admin console already knows who is signed in, so it answers the
       // name prompt for them. The server still asks for the password.
@@ -567,7 +600,9 @@ export function createMudClient(options) {
 
   term.onData(function (data) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    queuedInput += data.replace(/\r\n/g, '\r');
+    // Arrow and function keys arrive as escape sequences. Input is line mode,
+    // so drop them whole; dropping only ESC typed their tails into the command.
+    queuedInput += data.replace(/\x1b(?:\[[0-9;?<=>]*[ -/]*[@-~]|O[ -~])/g, '').replace(/\r\n/g, '\r');
     drainInput();
   });
 
