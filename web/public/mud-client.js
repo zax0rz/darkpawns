@@ -270,6 +270,27 @@ export function reflowNarrowProse(text, cols) {
   return out;
 }
 
+// The server's pager breaks text after 22 lines of 78 columns (pkg/session/
+// pager.go, C's next_page). A page that fills all 22 has another after it.
+const PAGE_LINES = 22;
+const PAGE_COLS = 78;
+
+function fillsPage(text) {
+  let line = 1;
+  let col = 1;
+  for (const c of text.replace(/\x1b[^m]*m/g, '')) {
+    if (c === '\r') {
+      col = 1;
+    } else if (c === '\n' || col > PAGE_COLS) {
+      col = 1;
+      line += 1;
+    } else {
+      col += 1;
+    }
+  }
+  return line > PAGE_LINES;
+}
+
 /**
  * Attach a Dark Pawns client to a terminal.
  *
@@ -456,6 +477,43 @@ export function createMudClient(options) {
   let awaitingEntryReply = false;
   let queuedInput = '';
 
+  // The main menu's background story is the one reply outside the game that
+  // comes without an entry or prompt flag: the server pages it as plain text.
+  // So while the story is being read, a plain frame answers the line. Nowhere
+  // else may one do so, because the server also sends plain frames between a
+  // password and its next question.
+  let atMenu = false;
+  let readingStory = false;
+  let storyHasMore = false;
+
+  // Record what a line sent outside the game must wait for.
+  function awaitReplyTo(line) {
+    if (inGame) return;
+    awaitingEntryReply = true;
+    if (atMenu) {
+      atMenu = false;
+      readingStory = /^[ \t]*3/.test(line);
+      storyHasMore = false;
+    } else if (readingStory && storyHasMore && /^\s*q/i.test(line)) {
+      // Quitting before the last page gets no reply at all; the next line
+      // brings the menu back. On the last page, q brings the menu itself.
+      awaitingEntryReply = false;
+      readingStory = false;
+    }
+  }
+
+  function noteStoryFrame(text) {
+    // The pager's complaint about an unknown command leaves the page as it was.
+    if (!text.startsWith('Valid commands while paging')) storyHasMore = fillsPage(text);
+  }
+
+  function resetEntryWait() {
+    awaitingEntryReply = false;
+    atMenu = false;
+    readingStory = false;
+    storyHasMore = false;
+  }
+
   // Server output waits while the terminal is unfitted. A terminal measured
   // before its box is laid out gets xterm's two-column minimum; text written
   // then wraps two characters to a line, and xterm cannot reflow the cursor's
@@ -540,6 +598,7 @@ export function createMudClient(options) {
         if (msg.type === 'out') {
           const out = msg.data || {};
           writeOutput(out.text || '');
+          const storyFrame = readingStory && !out.entry && !out.prompt && Boolean(out.text);
           if (out.entry) {
             inGame = false;
             charInputSecret = Boolean(out.secret);
@@ -551,6 +610,11 @@ export function createMudClient(options) {
             options.onOut(out);
           }
           if (out.entry || out.prompt) {
+            resetEntryWait();
+            atMenu = Boolean(out.entry) && !out.secret && /Make your choice: $/.test(out.text || '');
+            drainInput();
+          } else if (storyFrame) {
+            noteStoryFrame(out.text);
             awaitingEntryReply = false;
             drainInput();
           }
@@ -575,7 +639,7 @@ export function createMudClient(options) {
       term.writeln('\x1b[31m\r\n--- Connection lost ---\x1b[0m');
       inGame = false;
       charInputSecret = false;
-      awaitingEntryReply = false;
+      resetEntryWait();
       queuedInput = '';
       inputBuffer = '';
       heldOutput = '';
@@ -619,7 +683,7 @@ export function createMudClient(options) {
       if (!charInputSecret) term.writeln('');
       const input = inputBuffer;
       inputBuffer = '';
-      if (!inGame) awaitingEntryReply = true;
+      awaitReplyTo(input);
       ws.send(JSON.stringify({ type: 'line', data: { line: input } }));
     } else if (data === '\x7f' || data === '\b') {
       if (inputBuffer.length > 0) {
@@ -648,14 +712,14 @@ export function createMudClient(options) {
     } else {
       inputBuffer = '';
     }
-    if (!inGame) awaitingEntryReply = true;
+    awaitReplyTo(text);
     ws.send(JSON.stringify({ type: 'line', data: { line: text } }));
   }
 
   function resetSession() {
     inGame = false;
     charInputSecret = false;
-    awaitingEntryReply = false;
+    resetEntryWait();
     inputBuffer = '';
     queuedInput = '';
   }

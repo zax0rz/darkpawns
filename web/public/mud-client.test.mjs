@@ -558,3 +558,143 @@ test('reflowNarrowProse rejoins hand-broken room text and leaves everything else
     `You are standing.\r\nYou are hungry.`,
   ]) assert.equal(reflowNarrowProse(kept, 45), kept);
 });
+
+// The main menu and the background story, as the server frames them
+// (pkg/session/menu.go choice 3; frames captured from a running server).
+const MENU = {
+  text: '\n\rWelcome to Dark Pawns!\n\r0) Exit from Dark Pawns.\n\r1) Enter the game.\r\n' +
+    '2) Enter description.\r\n3) Read the background story.\r\n4) Change password.\r\n' +
+    '5) Delete this character.\r\n\r\n   Make your choice: ',
+  entry: true,
+};
+const STORY_PAGE_1 = { text: [
+  '',
+  '  The gods have always been, and always will be. And having free will, given ',
+  'to them by Chaos, they created on their own, and brought forth likenesses, ',
+  'who strive to become as gods, and join them in their omnipotence.',
+  '  Like a great game of chess, the world has become a board filled with bishops',
+  'and kings, stately queens, white knights and dark pawns striving to rise ',
+  'through the ranks into godhood.',
+  '  The races of the world have become holed up in their cities and towns, hiding',
+  'behind mortar walls and fending off the forces of nature (and other races) with',
+  'cold steel and blood spilt by the persuasion of gold. Outside those thick walls',
+  'that enable "civilised" persons to sleep so well lies an untamed land, some',
+  'parts still ruled by the power of fangs, claws, and magick. The other parts',
+  'of the savage land are not ruled at all; twisted and warped by forgotten arts',
+  "into a vision that would make any sane man's nightmare seem like a pleasant",
+  'summer daydream.',
+  '  Beware the unseen, adventurer. The power is there, cloaked in a forgotten',
+  "tomb or a dragon's hoard, but it is there. But beware.",
+  '-"The letter of Friar Drake to the cities of Kir-Oshi, Kir Drax\'in, and Haven",',
+  '',
+].join('\r\n') };
+const STORY_PAGE_2 = { text: ' circa 185\r\n' };
+const PAGER_HELP = { text: 'Valid commands while paging are RETURN, Q, R, B, or a numeric value.\r\n' };
+const OLD_PASSWORD = { text: '\r\nEnter your old password: ', entry: true, secret: true };
+
+function withMenuClient(run) {
+  const previous = { WebSocket: globalThis.WebSocket, location: globalThis.location };
+  class FakeWebSocket {
+    static OPEN = 1;
+    constructor() { this.readyState = FakeWebSocket.OPEN; this.sent = []; FakeWebSocket.latest = this; }
+    send(message) { this.sent.push(JSON.parse(message)); }
+    close() {}
+  }
+  globalThis.WebSocket = FakeWebSocket;
+  globalThis.location = { search: '', protocol: 'https:', host: 'darkpawns.org' };
+  const writes = [];
+  let type;
+  const terminal = {
+    write: text => writes.push(text),
+    writeln: text => writes.push(text + '\n'),
+    onData: callback => { type = callback; },
+    cols: 80,
+  };
+  const doc = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+  try {
+    const client = createMudClient({ terminal, doc });
+    const socket = FakeWebSocket.latest;
+    socket.onopen();
+    const receive = data => socket.onmessage({ data: JSON.stringify({ type: 'out', data }) });
+    receive(MENU);
+    run({
+      type,
+      receive,
+      lines: () => socket.sent.filter(m => m.type === 'line').map(m => m.data.line),
+      screen: () => writes.join(''),
+    });
+    client.disconnect();
+  } finally {
+    globalThis.WebSocket = previous.WebSocket;
+    globalThis.location = previous.location;
+  }
+}
+
+test('the background story can be read through and leads back to a working menu', () => {
+  withMenuClient(({ type, receive, lines }) => {
+    type('3\r');
+    receive(STORY_PAGE_1);
+    type('\r');
+    assert.deepEqual(lines(), ['3', '']);
+    receive(STORY_PAGE_2);
+    type('\r');
+    assert.deepEqual(lines(), ['3', '', '']);
+    receive(MENU);
+    type('1\r');
+    assert.deepEqual(lines(), ['3', '', '', '1']);
+  });
+});
+
+test('quitting the story before its last page does not wait for a reply that never comes', () => {
+  withMenuClient(({ type, receive, lines }) => {
+    type('3\r');
+    receive(STORY_PAGE_1);
+    type('zz\r');
+    receive(PAGER_HELP);
+    type('q\r'); // The server says nothing.
+    type('\r');
+    assert.deepEqual(lines(), ['3', 'zz', 'q', '']);
+    receive(MENU);
+    type('1\r');
+    assert.deepEqual(lines(), ['3', 'zz', 'q', '', '1']);
+  });
+});
+
+test('a password pasted behind the story is held until the secret prompt', () => {
+  // [pasted lines, replies in order; null where the server says nothing]
+  const paths = [
+    [['3', '', '', '4'], [STORY_PAGE_1, STORY_PAGE_2, MENU]],
+    [['3', 'q', '', '4'], [STORY_PAGE_1, null, MENU]],
+    [['3', '', 'q', '4'], [STORY_PAGE_1, STORY_PAGE_2, MENU]],
+  ];
+  for (const [pasted, replies] of paths) {
+    withMenuClient(({ type, receive, lines, screen }) => {
+      type([...pasted, 'hunter2'].join('\r') + '\r');
+      for (const reply of replies) {
+        if (reply) receive(reply);
+      }
+      assert.deepEqual(lines(), pasted);
+      assert.equal(screen().includes('hunter2'), false);
+      receive(OLD_PASSWORD);
+      assert.deepEqual(lines(), [...pasted, 'hunter2']);
+      assert.equal(screen().includes('hunter2'), false);
+    });
+  }
+});
+
+test('plain frames elsewhere at the menu never release typeahead', () => {
+  withMenuClient(({ type, receive, lines, screen }) => {
+    // A wrong password on the first try, with more pasted behind it.
+    type('4\rwrong\r4\rhunter2\r');
+    receive(OLD_PASSWORD);
+    receive({ text: '\r\n\r\nIncorrect password.\r\n' });
+    assert.deepEqual(lines(), ['4', 'wrong']);
+    receive(MENU);
+    receive({ text: '\r\n' });
+    assert.deepEqual(lines(), ['4', 'wrong', '4']);
+    assert.equal(screen().includes('hunter2'), false);
+    receive(OLD_PASSWORD);
+    assert.deepEqual(lines(), ['4', 'wrong', '4', 'hunter2']);
+    assert.equal(screen().includes('hunter2'), false);
+  });
+});
