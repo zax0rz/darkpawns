@@ -21,9 +21,9 @@ Use this page when you're trying to play on darkpawns.org and something stops yo
 
 ## "Invalid name, please try another"
 
-**Why it happens:** Names are 2 to 20 letters, with no spaces, numbers or punctuation. The game also refuses ordinary words it reserves and names on its banned list.
+**Why it happens:** Names are 2 to 20 letters, with no spaces, numbers or punctuation. The game also refuses ordinary words it reserves and names on its banned list. You also see this for your own character when another window or program is partway through signing in with the same name.
 
-**Fix it:** Type a different name at the `Name:` prompt.
+**Fix it:** If the character is yours, close the other window and connect again. Otherwise, type a different name at the `Name:` prompt.
 
 ## "Illegal password"
 
