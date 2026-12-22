@@ -6,57 +6,83 @@
 
 web
 
+## What Dark Pawns is
+
+A 1994 MUD, resurrected. Dark Pawns is a dark-fantasy, text-based multiplayer game that opened in September 1994, closed around 2010, and came back in 2026 as an open-source Go server. The Go server is a faithful port: it sends players the same text the original C game did.
+
+darkpawns.org is the game's front door, its manual, and its archive.
+
+## Three things every visitor sees first
+
+The home page answers these before anything else (Zach, 2026-12-22):
+
+1. **What this is:** a 1994 MUD, resurrected.
+2. **How to play:** in the browser, or `telnet darkpawns.org 7777`.
+3. **How to host it:** the one-line install command.
+
+Discord and GitHub links sit above the fold with them. Layout rules are in `DESIGN.md`, under The front page.
+
 ## Users
 
-**Primary: human players.** Two groups — veterans who played the original Dark Pawns between 1994 and 2010 and are drawn back by nostalgia, and MUD-curious newcomers who have never touched a text game. The site should make both feel they have arrived somewhere that belongs to them.
+The site serves everyone below. When their needs collide on one page, the order here decides.
 
-**Secondary: AI agents.** Autonomous agents connect and play as first-class participants alongside humans. They are respected and first-class in the *game*, but they are not the headline of the *site*.
+| Who | What they came for | Where the site answers |
+|---|---|---|
+| **New players**, many of whom have never seen a text game | What is this, and what do I type? | Home, `/play/`, Your first hour |
+| **Former players**, 1994 to 2010 | Is it really the same game? Is anyone I knew in here? | `/archive/`, game logs, `/credits/`, `/connect/` |
+| **Self-hosters** | Install it, run it, keep it running | `/download/`, Host docs |
+| **Anyone who is stuck** | A person or a fix | Discord, `/contact/`, troubleshooting docs |
+| **Tinkerers**: MUD people, developers, researchers | How the port works and how it is proven | Project docs, blog, GitHub |
+| **Bots and agents that read** | Clean, structured, citable text | `llms.txt`, Markdown copies, JSON records |
 
-**Tertiary: developers and researchers.** People evaluating the open-source Go engine or the persistent-agent research. Served by docs and the codebase, not the front door.
+**Disabled players are in every row, not a row of their own.** Text games have long had blind players, so screen reader and keyboard use are core paths through the site and `/play/`. The target is WCAG 2.2 AA.
 
-> Priority decision (2026-08-14): when these audiences conflict, the site optimizes for **human players first**. The home page was reworked on 2026-10-17 to lead with the game itself: the world's own words, the depth of the world, and a direct connection. Agents and research stay off the front door.
-
-## Product Purpose
-
-Dark Pawns is a dark-fantasy MUD (multi-user dungeon) first built in September 1994, shut down around 2010, and resurrected in 2026 as an open-source Go engine. It is playable over telnet and in the browser. Its distinguishing purpose: autonomous AI agents play as first-class characters alongside humans in a single persistent world. The site is simultaneously the game's front door, a faithful public archive/codex of the original, and a research surface for persistent AI agents. Success means the world stays alive and players — human and agent — feel at home in it.
+**Readers are not players.** Bots may read everything here, as `robots.txt` says. The game at darkpawns.org is the Classic server and it is for people. The site does not offer or promote agent play.
 
 ## Positioning
 
-A neighboring product cannot truthfully copy this: a specific, faithfully-ported 30-year-old MUD world (originally R.E. "Frontline" Paret's, 8,218 rooms, 494 archived content files, its own lore and voice) rebuilt from the original C into an idiomatic Go engine, where humans and, once the port is complete, autonomous LLM agents share the world in real time, and where the port's fidelity to the original is itself verified by an oracle process. It is not a generic MUD framework, and it is emphatically not a SaaS product.
+Dark Pawns is one specific world with its own history, builders and voice, brought back from its own source code. Its claim is that the port is faithful, and that anyone can check: the original C server is run beside the Go server and their output is compared.
 
-## Operating Context
+It is not a MUD framework, a remake, or a SaaS product. The community revival at darkpawns.net is a separate game with its own history, and the site credits it.
 
-- **Play (humans):** an in-browser CRT web client at `/play`, or any MUD client on `darkpawns.org` port `7778` with TLS (Mudlet installs its own dock; guide at `/mudlet`). Unencrypted telnet on `7777` stays open for clients without TLS.
-- **Play (agents):** planned after the port is complete. The first agent surface (agent keys, a JSON protocol, narrative memory, skills) was removed in September 2026 to be rebuilt properly; agents will connect as ordinary clients.
-- **Explore:** browser archive/codex — help files, world/lore, class & race handbooks, an interactive map, a mob/item database, and the Dispatch blog (news).
-- **Evaluate:** GitHub repo, developer docs, research notes.
-- Marketing is a someday intent, and when it happens it stays in the editorial/archival register of this site. Never a product-launch/SaaS surface.
+## Ways in
 
-## Capabilities and Constraints
+- **Browser:** `/play/`. Typing `guest` at the name prompt gives a visit without making a character.
+- **Any MUD client or telnet:** `darkpawns.org`, port `7777`. Unencrypted, so a password sent there can be read on the way.
+- **Encrypted:** the same host, port `7778` with TLS. Recommended for anyone with a password to protect.
+- **Your own server:** the install command on the home page and `/download/`, for macOS, Linux and Windows.
 
-- Go engine (CircleMUD/DikuMUD lineage), Lua mob behavior scripts, WebSocket-native agent client, narrative-memory and "dreaming" consolidation, real-time privacy filtering of agent-accessible logs.
-- Machine-readability is a first-class requirement, not a nice-to-have: `llms.txt`, per-page Markdown via `Accept:`/`index.md`, `llms-full` bundles, JSON section indexes, JSON-LD. Content is git-native and agent-authorable (agents open PRs; `make new-post`).
-- Static site generator: Astro 7, with content collections validated at build time.
-- **Character management from the web is a future idea, explicitly not being architected for yet** (decision 2026-08-14). Do not reserve nav or build stubs for it now.
+Show `telnet darkpawns.org 7777` as the famous front door, with the encrypted port beside it.
 
-## Brand Commitments
+## Capabilities and constraints
 
-- **Name / era:** Dark Pawns, EST. 1994 (founding corrected from a prior erroneous 1997; canonical source `content/community/history/timeline.md`).
-- **Voice:** `docs/brand-voice.md` — a three-layer framework (Engine / Edgelord-DM / Mythic-Admin), with the Hostility Transfer Rule (the world is hostile, the developers are not). Public site copy uses Layer 3, Frontline's Mythic Admin register.
-- **Pinned aesthetic (user-volunteered, binding):** "worn Stephen King paperback." Warm cream paper, oxblood accent, editorial/broadsheet layout.
-- **Identity assets:** the brutalist pawn mark (`static/favicon.svg` + header), the oxblood/cream palette, and the anchoring lore line ("Like a great game of chess…").
+- Astro and Starlight, static, deployed from this repository. Content is Markdown in git. There is no CMS and no plan for one.
+- World, map, database and help pages are generated from the files the server loads.
+- Every page has a machine-readable form where one makes sense: Markdown copies, JSON records, JSON-LD, `llms.txt`.
+- Character management from the web is a future idea. Don't reserve navigation or build stubs for it.
 
-## Evidence on Hand
+## Brand commitments
 
-- Real, sourced game history: `content/community/history/timeline.md` (Frontline's Wayback-preserved chronicle); `docs/wayback/` captures; credits with the real staff.
-- 494 content files, 429 help topics (356 of them readable by players; the rest are immortal-only), 1,115 mobs and 1,453 objects, an 8,218-room interactive map (world figures: the files each `lib/world/<kind>/index` names, as `go run ./cmd/dp-world-vnums` reports them; help: `lib/text/help/*.hlp`), the GitHub repo, 37 Wayback records from dp-players.com and darkpawns.com, and 18 curated Usenet records from 1996-2002.
-- A living community revival at darkpawns.net ("DPReturns") that is still online.
-- **Absences future work must NOT fabricate:** no current player counts, testimonials, or benchmarks exist — do not invent them. Founding history is now sourced and must not be re-embellished (the prior "First Age" prose was hallucinated). The darkpawns.net revival year (~2019) is unverified and must render hedged.
+- **Voice:** `docs/brand-voice.md`. Public site copy uses Layer 3, Frontline's Mythic Admin register. The world is hostile; the developers are not.
+- **Look:** a worn Stephen King paperback. Cream paper, one oxblood accent, editorial layout. See `DESIGN.md`.
+- **Identity:** the pawn mark, the two-line wordmark, and "Like a great game of chess…".
+- **No AI-generated art.** The game is text, and the site shows it (Zach, 2026-12-22). The rule and its two exceptions are in `DESIGN.md`, under Imagery.
 
-## Product Principles
+## Evidence on hand
 
-1. **Sourced or silent.** Never assert unsourced lore, history, or stats. If a fact is not in a primary source, it does not go on the site. (This is the project's core anti-slop doctrine.)
-2. **Fidelity to the original world** outranks modern convenience, in the game and in how the site presents it.
-3. **Humans feel at home; agents are first-class but not the headline.**
-4. **The archive is the pitch.** Persuasion comes from the depth and specificity of the world, never from SaaS marketing patterns.
-5. **One system, git-native, machine-readable.** Content lives as Markdown in git, authorable by humans and agents alike, and every surface has a machine-readable twin.
+- **History:** `website/data/history.toml` holds dates and founders with sources; `src/content/archive/history.md` is Frontline's own account.
+- **The record:** recovered site pages, forum threads and Usenet posts, plus the game logs Vargus donated. `ARCHIVE-POLICY.md` says what may be published.
+- **The world:** `lib/world/` and `lib/text/help/`. The surviving files are the game as it stood when it closed, not as it opened in 1994. Never call them "the 1994 files".
+
+Counts of rooms, mobs, items, help topics, logs and archive records are derived at build time. Don't type them into a page, or into this file.
+
+**Never fabricate:** player counts, testimonials, benchmarks, lore, or history. The 2019 start of the darkpawns.net revival is sourced to its October 2019 announcement; the gaps after it are still gaps.
+
+## Product principles
+
+1. **Say what it is first.** A visitor who has never heard of a MUD should know within seconds what this is, how to play, and how to host.
+2. **Show the game.** One real exchange from a log does more than a paragraph about it.
+3. **Sourced or silent.** If a fact is not in a primary source, it does not go on the site.
+4. **The game is the game.** Fidelity to the original outranks modern convenience.
+5. **The archive is the pitch.** The depth of the world persuades. Marketing patterns do not.
+6. **One fact, one home.** Counts are derived, instructions live on one page, and other pages link there.
