@@ -29,6 +29,7 @@ The route-by-route list is generated: `content-inventory.csv`. This page is the 
 | Commands, spells and help text | `/docs/reference/commands/` | quotes it exactly, with a link |
 | Classes, races, skills, zones | `/world/` | links here |
 | The timeline | `/about/` | links here |
+| Other Dark Pawns servers | `/about/#which-dark-pawns` | links here |
 | Original documents | `/archive/` | a page that reprints one names the archive copy as canonical |
 | How the port is checked | `/docs/project/port-fidelity/` | links here |
 
