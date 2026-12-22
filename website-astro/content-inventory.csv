@@ -663,8 +663,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/releases/v1-0-1/,docs/releases/v1.0.1.md,docs,generated release reference,3,verify generated source and representative output,412,,,docs/releases/v1.0.1.md
 /docs/support.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,191,,,
 /docs/support/,src/content/docs/support/index.mdx,docs,authored technical documentation,3,technical accuracy review,191,,,
-/docs/support/accessibility.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,392,,,
-/docs/support/accessibility/,src/content/docs/support/accessibility.md,docs,authored technical documentation,3,technical accuracy review,392,,,
+/docs/support/accessibility.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,421,,,
+/docs/support/accessibility/,src/content/docs/support/accessibility.md,docs,authored technical documentation,3,technical accuracy review,421,,,
 /docs/support/cannot-connect.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,495,,,
 /docs/support/cannot-connect/,src/content/docs/support/cannot-connect.md,docs,authored technical documentation,3,technical accuracy review,495,,,
 /download.md,src/pages/download.md.ts,agent-markdown,generated Markdown representation,3,schema-and-sample QA,,,,

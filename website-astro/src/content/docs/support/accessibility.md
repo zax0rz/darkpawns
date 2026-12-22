@@ -24,6 +24,8 @@ Yes. In the web client:
 - press Tab and Shift+Tab to reach the other controls;
 - press Escape in the side panel to go back to the box.
 
+While you make a character, a panel explains each question and has a button for each answer. You never need the buttons: type the letter the game asks for.
+
 ## Can I make the game send less text?
 
 Each of these is a command you type in the game. Type `brief` or `compact` again to undo them, and `color on` to bring color back.
