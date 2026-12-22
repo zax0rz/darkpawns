@@ -25,10 +25,11 @@ const redirects = Object.fromEntries(Object.entries({
   ...docsRedirects,
   ...unloadedWorldRedirects,
   ...docsHelpRedirects(),
-  '/mudlet': '/connect/#mudlet',
-  '/connect/client-downloads': '/connect/',
-  '/connect/connection-instructions': '/connect/',
-  '/connect/contact-info': '/connect/',
+  '/mudlet': '/docs/play/mudlet/',
+  '/connect': '/docs/play/connect-client/',
+  '/connect/client-downloads': '/docs/play/connect-client/',
+  '/connect/connection-instructions': '/docs/play/connect-client/',
+  '/connect/contact-info': '/contact/',
   '/connect/external-links': '/archive/',
   '/changelog': '/',
   '/about/features': '/world/',
@@ -155,13 +156,14 @@ export default defineConfig({
       filter: (page) => {
         const path = new URL(page).pathname;
         return !page.endsWith('.json') && !page.endsWith('.md') && path !== '/404/'
+          && !path.startsWith('/rooms/') // noindex: see SITE-MAP.md, rule 5
           && !(path.replace(/\/$/, '') in redirects) && !nonCanonical.has(path);
       },
       serialize: (item) => {
         const date = blogDates.get(new URL(item.url).pathname);
         return date ? { ...item, lastmod: date } : item;
       },
-      chunks: Object.fromEntries(['rooms', 'mobs', 'items', 'zones', 'docs', 'archive', 'blog'].map((section) => [
+      chunks: Object.fromEntries(['mobs', 'items', 'zones', 'docs', 'archive', 'blog'].map((section) => [
         section, (item) => (new URL(item.url).pathname.startsWith(`/${section}/`) ? item : undefined),
       ])),
     }),

@@ -60,6 +60,19 @@ const postCards = posts.map((post) => ({
 }));
 const [lead, ...morePosts] = postCards;
 
+const gameLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'VideoGame',
+  name: 'Dark Pawns',
+  url: 'https://darkpawns.org/',
+  description: 'A text-only, multiplayer dark-fantasy MUD, first opened in 1994.',
+  genre: ['MUD', 'Role-playing game'],
+  playMode: 'MultiPlayer',
+  gamePlatform: ['Web browser', 'Telnet', 'MUD client'],
+  isAccessibleForFree: true,
+  sameAs: ['https://github.com/zax0rz/darkpawns'],
+});
+
 // Each figure is also the way in to what it counts.
 const worldDoors = [
   { href: '/map/', label: 'rooms', figure: count(rooms), action: 'See the map' },
@@ -86,9 +99,10 @@ const dreamHelp = passage(infoHelp, 'It is rumored that in the magick-rich', 'be
 ---
 
 <Base
-  title="Dark Pawns | A fantasy world from 1994"
-  description="Dark Pawns is a dark-fantasy MUD first opened in September 1994, restored in Go from the surviving C source and world files. Play in your browser or download and host a world of your own."
+  title="Dark Pawns: the 1994 MUD, restored and self-hosted"
+  description="Dark Pawns is a dark-fantasy MUD from 1994, restored and running again. Play free in your browser or a MUD client, or host the original world yourself."
 >
+  <script slot="head" type="application/ld+json" set:html={gameLd} />
   <div class="home-page" style={{ '--book-paper': `url("${bookPaper.src}")` }}>
     <section class="cover container" aria-labelledby="cover-heading">
       <div class="cover-invitation">
@@ -109,7 +123,7 @@ const dreamHelp = passage(infoHelp, 'It is rumored that in the magick-rich', 'be
         <section aria-labelledby="client-heading">
           <h2 id="client-heading">Play</h2>
           <CopyCommand command="telnet darkpawns.org 7777" label="In a terminal" id="home-telnet" />
-          <p>Port 7778 has TLS, for privacy. <a href="/connect/">Set up a client</a> or read <a href="/docs/play/first-hour/">Your first hour</a></p>
+          <p>Port 7778 has TLS, for privacy. <a href="/docs/play/connect-client/">Set up a client</a> or read <a href="/docs/play/first-hour/">Your first hour</a></p>
         </section>
         <section aria-labelledby="host-heading">
           <h2 id="host-heading">Host your own</h2>

@@ -336,7 +336,18 @@ parse-world-json:
 	python3 website/scripts/precompute_graph.py
 	python3 website/scripts/unloaded_world.py
 
-build-site: parse-world-json site-check generate-caddy-redirects
+build-site: parse-world-json site-check generate-caddy-redirects check-generated
+
+# The search index is built from the site's own content, so CI can check it.
+.PHONY: check-search-index check-generated
+check-search-index:
+	python3 website-astro/scripts/gen_search_index.py
+	@git diff --exit-code --stat -- website/static/data/search-index.json || { echo "check-search-index: the committed search index is out of date; commit the regenerated file"; exit 1; }
+
+# Run after parse-world-json, a site build and generate-caddy-redirects, as
+# build-site does: anything they changed was committed stale.
+check-generated:
+	@git diff --exit-code --stat -- website/static/map website/static/data website-astro/src/data website/deploy/redirects.caddy || { echo "check-generated: committed files no longer match their source; commit the regenerated files"; exit 1; }
 
 # Create a dated blog post:
 #   make new-post TITLE=my-headline

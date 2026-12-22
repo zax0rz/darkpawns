@@ -8,7 +8,7 @@ const { mobileNavLabel = 'Menu', showMobileNavLabel = false, compact = false } =
 const path = Astro.url.pathname.replace(/\/?$/, '/');
 interface NavItem { name: string; href: string; owns?: string[] }
 const primary: NavItem[] = [
-  { name: 'Play', href: '/play/', owns: ['/connect/'] },
+  { name: 'Play', href: '/play/' },
   { name: 'World', href: '/world/', owns: ['/map/', '/database/', '/zones/', '/rooms/', '/mobs/', '/items/'] },
   { name: 'Archive', href: '/archive/' },
   { name: 'Host', href: '/download/' },

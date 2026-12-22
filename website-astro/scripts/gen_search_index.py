@@ -233,7 +233,7 @@ def index_markdown_content():
     # 3. World Collection
     world_dir = CONTENT_DIR / "world"
     if world_dir.exists():
-        for md_file in world_dir.glob("*.md"):
+        for md_file in sorted(world_dir.glob("*.md")):
             if md_file.name.startswith("_"):
                 continue
             slug = md_file.stem
@@ -261,7 +261,7 @@ def index_markdown_content():
     # 4. Blog Collection
     blog_dir = CONTENT_DIR / "blog"
     if blog_dir.exists():
-        for md_file in blog_dir.glob("*.md"):
+        for md_file in sorted(blog_dir.glob("*.md")):
             if md_file.name.startswith("_"):
                 continue
             slug = md_file.stem
@@ -289,7 +289,7 @@ def index_markdown_content():
     # 5. Archive Collection
     archive_dir = CONTENT_DIR / "archive"
     if archive_dir.exists():
-        for md_file in archive_dir.glob("*.md"):
+        for md_file in sorted(archive_dir.glob("*.md")):
             if md_file.name.startswith("_"):
                 continue
             slug = md_file.stem
