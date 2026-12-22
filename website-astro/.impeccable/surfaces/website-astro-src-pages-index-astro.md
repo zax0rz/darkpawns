@@ -7,6 +7,8 @@ related_targets: ["src/pages/download.astro", "src/components/Footer.astro", "sr
 
 # Homepage chapter opening and downloads
 
+> **Superseded in part, 2026-12-22 (Zach).** The altar art is removed and its files deleted: no AI-generated art on the site. The next homepage pass follows `DESIGN.md`, The front page: the first screen answers what this is, how to play (`telnet darkpawns.org 7777`) and how to host (the install command), with Discord and GitHub on it. Log excerpt chosen by Zach: `gkfun102700.log`, 27 October 2000, the room as Vargus walks in (lines 92 to 98), a marked cut, then the backstab through "I can fix that." (lines 120 to 128). The room lines carry the color: the C colors a blow only for the player who lands or takes it, and Vargus was watching. Aiko, who opens the fight, was Zach's character. Where the older sections below disagree, this note wins.
+
 Visitor modes: Persuade (homepage), Operate/Read (downloads). Human players come first, followed by people installing a separate world. Scope: homepage opening, `/download/`, shared copy control, footer discovery, search, and Markdown representation.
 
 User-approved chapter direction, October 23, 2026: enlarge the same approved altar image, remove the opening Temple Altar room-description, and center the image, title, and play action like a first chapter. Preserve the real paper texture. The latest correction gives always-visible MUD-client instructions equal importance to hosting, restores news immediately after the world overview, removes unsupported geography from map summaries, and uses the evergreen history heading “Over thirty years in the record”. This contract supersedes earlier compositions; mock studies remain under `mocks/`.

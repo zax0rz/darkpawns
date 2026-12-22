@@ -4,8 +4,10 @@ import CopyCommand from '../components/CopyCommand.astro';
 import EraLedger from '../components/EraLedger.astro';
 import SocialLinks from '../components/SocialLinks.astro';
 import bookPaper from '../assets/paper/book-page.jpg';
-import coverVignette from '../assets/chapter/cover-vignette.png';
-import { unixInstall, windowsInstall } from '../lib/download';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { unixInstall } from '../lib/download';
+import { Colorizer, loadWorldText } from '../lib/mudlog/colorize';
 import { getCollection } from 'astro:content';
 // Counts come from the same generated assets the map and database pages ship,
 // resolved at build time. The front page cannot advertise a world the rest of
@@ -28,6 +30,19 @@ const helpCount: number = helpIndexFiles(helpIndex)
   .filter(playerReadable).length;
 const handbooks = await getCollection('world', ({ data }) => !data.draft);
 const archiveRecords = await getCollection('archive', ({ data }) => !data.draft);
+
+// Two passages from one real scene, colored as `color complete` showed them:
+// the room as Vargus walked in, then Aiko opening the fight. The cut between
+// them (sixteen players arriving) is marked on screen. The whole capture goes
+// through the colorizer because color depends on context.
+const SESSION: [number, number][] = [[92, 98], [120, 128]];
+const sessionLog = readFileSync(resolve(process.cwd(), 'src/content/logs/gkfun102700.log'), 'utf8');
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const sessionLines = new Colorizer(loadWorldText()).colorize(sessionLog);
+const sessionHtml = SESSION.map(([from, to]) => sessionLines.slice(from - 1, to).map((runs) => `<span class="ln">${runs.map((run) => run.color
+    ? `<span class="c-${run.color}">${escapeHtml(run.text)}</span>`
+    : escapeHtml(run.text)).join('') || ' '}</span>`).join(''))
+  .join('<span class="ln cut"><span aria-hidden="true">. . .</span><span class="visually-hidden">Lines omitted.</span></span>');
 
 const count = (value: number) => value.toLocaleString('en-US');
 
@@ -67,40 +82,29 @@ const fieldGuides = [
   <div class="home-page" style={{ '--book-paper': `url("${bookPaper.src}")` }}>
     <section class="cover container" aria-labelledby="cover-heading">
       <div class="cover-invitation">
-        <img class="chapter-vignette" src={coverVignette.src} width={coverVignette.width} height={coverVignette.height} alt="" />
         <h1 id="cover-heading">When you type,<br />the world answers.</h1>
-        <p class="lede">A multiplayer text RPG, first opened in 1994.<br /> Play here, or run a world of your own.</p>
-        <a class="btn-primary btn-lg" href="/play/">Enter the game</a>
-        <p class="play-note">Play in your browser.</p>
-        <SocialLinks links={['discord', 'github']} variant="hero" label="Dark Pawns on Discord and GitHub" />
+        <p class="lede">Dark Pawns is a 1994 MUD, resurrected. Text only, multiplayer, and no kinder than it used to be.</p>
+        <div class="cover-actions">
+          <a class="btn-primary btn-lg" href="/play/">Enter the game</a>
+          <SocialLinks links={['discord', 'github']} variant="hero" label="Dark Pawns on Discord and GitHub" />
+        </div>
       </div>
 
-      <div class="entry-options">
-        <section class="client-choice" aria-labelledby="client-heading">
-          <h2 id="client-heading">Play with a MUD client</h2>
-          <p>Connect to the shared game with your own client.</p>
-          <dl class="connection-settings">
-            <div class="connection-host"><dt>Host</dt><dd>darkpawns.org</dd></div>
-            <div><dt>TLS port</dt><dd>7778</dd></div>
-            <div><dt>Classic telnet</dt><dd>7777</dd></div>
-          </dl>
-          <p class="client-guide"><a href="/connect/">Client setup &amp; connection guide <span aria-hidden="true">→</span></a></p>
+      <figure class="session">
+        <pre tabindex="0" role="region" aria-label="Excerpt from a game log"><code set:html={sessionHtml} /></pre>
+        <figcaption>27 October 2000, recorded by Vargus. <a href={`/archive/logs/gkfun102700/#L${SESSION[0][0]}`}>Read the whole fight</a></figcaption>
+      </figure>
+
+      <div class="ways-in">
+        <section aria-labelledby="client-heading">
+          <h2 id="client-heading">Play</h2>
+          <CopyCommand command="telnet darkpawns.org 7777" label="In a terminal" id="home-telnet" />
+          <p>Port 7778 has TLS, which keeps your password private. <a href="/connect/">Set up a client</a></p>
         </section>
-        <section class="host-choice" aria-labelledby="host-heading">
-          <h2 id="host-heading">Run your own world</h2>
-          <p>Install the open-source Go server and original 1994 world files. The setup wizard takes it from there.</p>
-          <div class="host-command">
-            <CopyCommand command={unixInstall} label="macOS / Linux" id="home-install" />
-            <details class="windows-expander">
-              <summary>Windows (PowerShell 5.1+)</summary>
-              <div class="windows-expander-body">
-                <CopyCommand command={windowsInstall} label="Windows PowerShell" id="home-windows-install" />
-              </div>
-            </details>
-            <p class="host-links">
-              <a href="/download/">All downloads &amp; hosting instructions <span aria-hidden="true">→</span></a>
-            </p>
-          </div>
+        <section aria-labelledby="host-heading">
+          <h2 id="host-heading">Host your own</h2>
+          <CopyCommand command={unixInstall} label="On macOS or Linux" id="home-install" />
+          <p>Comes with the original world. <a href="/download/">Windows and other downloads</a></p>
         </section>
       </div>
     </section>
@@ -304,26 +308,33 @@ const fieldGuides = [
   .home-page { isolation: isolate; }
   .home-page::before { content: ''; position: fixed; inset: 0; z-index: var(--z-below); background-image: var(--book-paper); background-size: cover; background-position: center; opacity: .22; mix-blend-mode: multiply; pointer-events: none; }
   @media (forced-colors: active) { .home-page::before { display: none; } }
-  /* A centered chapter opening on worn paper. */
-  .cover { padding-block: var(--space-lg); }
-  .cover-invitation { max-width: 48rem; margin-inline: auto; text-align: center; }
-  .chapter-vignette { display: block; width: min(26rem, 84vw); height: auto; margin: 0 auto var(--space-md); }
+  /* The first screen: what this is, how to play, how to host. The log sits
+     beside the title on a wide page and directly under it on a phone. */
+  .cover { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "title log" "ways ways"; gap: var(--space-md-plus) calc(var(--space-lg) + var(--space-md)); align-items: center; padding-block: var(--space-md-plus) var(--space-lg); }
+  .cover-invitation { grid-area: title; }
   .cover h1 { margin-bottom: var(--space-md); font-size: var(--text-cover); line-height: 1.04; letter-spacing: -.025em; text-wrap: initial; }
-  .lede { max-width: 44ch; font-size: var(--text-base); line-height: 1.6; margin: 0 auto var(--space-md); color: var(--ink-muted); }
-  .play-note { color: var(--ink-muted); font-size: var(--text-sm); margin: var(--space-xs) auto 0; }
-  .entry-options { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: var(--space-xl); align-items: start; border-block: 1px solid var(--rule); padding-block: var(--space-lg); margin-top: var(--space-md-plus); }
-  .entry-options h2 { font-size: var(--text-lg); margin-bottom: var(--space-xs); }
-  .entry-options section > p { margin: 0; font-size: var(--text-sm); color: var(--ink-muted); }
-  .host-command { min-width: 0; margin-top: var(--space-md); }
-  .windows-expander { margin-top: var(--space-sm); border-top: 1px solid color-mix(in srgb, var(--rule) 35%, transparent); padding-top: var(--space-xs); }
-  .windows-expander summary { font-family: var(--font-display); font-size: var(--text-sm); color: var(--ink); cursor: pointer; padding-block: var(--space-xs); }
-  .windows-expander summary:hover { color: var(--accent); }
-  .windows-expander-body { margin-top: var(--space-xs); }
-  .host-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-sm); font-size: var(--text-sm); color: var(--ink-muted); margin: var(--space-sm) 0 0; }
-  .connection-settings { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm) var(--space-lg); margin: var(--space-md) 0; }
-  .connection-host { grid-column: 1 / -1; }
-  .connection-settings dt { font-size: var(--text-sm); color: var(--ink-muted); }
-  .connection-settings dd { margin: var(--space-xs) 0 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink); }
+  .lede { max-width: 27em; font-size: var(--text-md); line-height: 1.6; margin: 0 0 var(--space-md-plus); color: var(--ink-muted); }
+  .cover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md-plus); }
+  .cover-actions :global(.social-links--hero) { margin-top: 0; }
+  .ways-in { grid-area: ways; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg) calc(var(--space-lg) + var(--space-md)); border-top: 2px solid var(--rule); padding-top: var(--space-md); }
+  .ways-in h2 { font-size: var(--text-title); margin-bottom: var(--space-xs); }
+  .ways-in section > p { margin: var(--space-sm) 0 0; font-size: var(--text-sm); color: var(--ink-muted); }
+  .ways-in :global(textarea) { min-height: 44px; }
+  .session { grid-area: log; min-width: 0; }
+  .session pre { margin: 0; padding: var(--space-md); background: var(--crt); color: var(--crt-ink); border: var(--rule-frame) solid var(--ink); border-radius: 0; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .session pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .session code { font: inherit; background: none; border: 0; padding: 0; color: inherit; }
+  .session :global(.ln) { display: block; padding-left: 2ch; text-indent: -2ch; }
+  .session :global(.cut) { color: var(--crt-dim); }
+  .session ::selection { background: var(--crt-select); color: var(--ansi-white); }
+  .session :global(.c-red) { color: var(--ansi-red); }
+  .session :global(.c-green) { color: var(--ansi-green); }
+  .session :global(.c-yellow) { color: var(--ansi-yellow); }
+  .session :global(.c-blue) { color: var(--ansi-blue); }
+  .session :global(.c-magenta) { color: var(--ansi-magenta); }
+  .session :global(.c-cyan) { color: var(--ansi-cyan); }
+  .session :global(.c-white) { color: var(--ansi-white); }
+  .session figcaption { font-family: var(--font-body); font-size: var(--text-sm); }
   .world-introduction { padding-block: var(--space-lg) var(--space-xl); }
   .world-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); }
   .world-heading h2 { margin: 0; }
@@ -510,8 +521,12 @@ const fieldGuides = [
     .facts > div:nth-child(even) { border-left: 1px solid var(--rule); padding-left: var(--space-md); padding-right: 0; }
     .facts > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
   }
+  @media (max-width: 799px) {
+    .cover { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "log" "ways"; }
+    .ways-in { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+  }
   @media (max-width: 959px), (pointer: coarse) {
-    .client-guide a, .host-links a, .world-heading > a,
+    .world-heading > a,
     .dispatch-head > a, .dispatch-read, .record-references a, .restoration-cta a {
       display: inline-block;
       min-height: 44px;
@@ -521,13 +536,9 @@ const fieldGuides = [
     .dispatch-lead h3 a, .dispatch-more h3 a { display: block; min-height: 44px; }
   }
   @media (max-width: 640px) {
-    .cover { padding-block: var(--space-md-plus); }
+    .cover { padding-block: var(--space-md) var(--space-lg); gap: var(--space-md); }
     .cover h1 { font-size: clamp(2rem, 8.5vw, 3rem); margin-bottom: var(--space-md); }
-    .chapter-vignette { width: 14rem; margin-bottom: var(--space-sm); }
     .lede { font-size: var(--text-base); margin-bottom: var(--space-md); }
-    .lede br { display: none; }
-    .entry-options { grid-template-columns: 1fr; gap: var(--space-lg); margin-top: var(--space-md); padding-block: var(--space-md); }
-    .host-choice { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
     .cover.container { padding-inline: var(--space-md); }
 
     .letter { padding: var(--space-md); }
