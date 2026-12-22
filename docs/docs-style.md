@@ -22,6 +22,7 @@ A reader should know in five seconds whether this is their page, and find their 
 | Section | For | Examples |
 |---|---|---|
 | **Play** | players | Your first hour, clients, classes, the help files |
+| **Support** | everyone | get help, can't connect or sign in, accessibility |
 | **Host** | operators | install, first login, the admin console page by page, updates, backup and restore, troubleshooting |
 | **Build** | builders | webOLC, zones, scripts |
 | **Reference** | everyone | commands, configuration, the admin and public APIs, glossary |

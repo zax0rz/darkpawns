@@ -29,7 +29,7 @@ The site serves everyone below. When their needs collide on one page, the order 
 | Who | What they came for | Where the site answers |
 |---|---|---|
 | **New players**, many of whom have never seen a text game | What is this, and what do I type? | Home, `/play/`, Your first hour |
-| **Former players**, 1994 to 2010 | Is it really the same game? Is anyone I knew in here? | `/archive/`, game logs, `/credits/`, `/connect/` |
+| **Former players**, 1994 to 2010 | Is it really the same game? Is anyone I knew in here? | `/archive/`, game logs, `/credits/`, `/docs/play/connect-client/` |
 | **Self-hosters** | Install it, run it, keep it running | `/download/`, Host docs |
 | **Anyone who is stuck** | A person or a fix | Discord, `/contact/`, troubleshooting docs |
 | **Tinkerers**: MUD people, developers, researchers | How the port works and how it is proven | Project docs, blog, GitHub |

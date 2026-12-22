@@ -1,31 +1,51 @@
 ---
-title: "Connect a client"
-description: "Dark Pawns lets you run up to three characters at once. Set up TinTin++, Mudlet, MUSHclient, the web client, or telnet to run your party."
+title: "Connect a MUD client"
+description: "Connect to Dark Pawns at darkpawns.org, port 7778, with Mudlet, TinTin++, MUSHclient, your browser or telnet, and run up to three characters at once."
 type: guide
 audience: players
-verified: v0.1.8
+verified: v1.0.1
 ---
 
 import { Tabs, TabItem, Steps } from '@astrojs/starlight/components';
 
-Dark Pawns is tuned for a party. You can run up to three characters at once, and past the starter rooms you'll want them: a level 1 character can trade punches with a level 1 mob, but by level 15 a solo adventurer is mostly dragon food. A real MUD client keeps all three sessions open so you can lead with your tank and heal from another tab without losing your scrollback.
+You can play in the [web client](/play/) with nothing to install. A MUD client, a program made for games like this one, adds a longer scrollback, aliases, triggers and maps, and keeps several characters open at once.
 
-> Each player may have a Total of 3 characters at any given time. ... Please note, linkdead characters that are still in game count towards your three multis. Log 'em out if you aren't using them.
->
-> `help MULTI`
+| Setting | Enter |
+|---|---|
+| **Host** | `darkpawns.org` |
+| **Port** | `7778`, with TLS (your client may call it Secure or SSL) |
+| **Port without TLS** | `7777` |
+
+Use 7778 if your client can. Anything you send to 7777 can be read on the way, your password included.
 
 ## Before you start
 
-- **The server address.** For darkpawns.org it's `darkpawns.org`, port **7778** (TLS encrypted) or **7777** (classic telnet). Playing on a private world? Ask its operator for the host and port.
-- **Up to three character names.** You can roll the characters as you connect.
-
-:::tip[Group your three characters together]
-Once all three characters are standing in the same room, have the second and third type `follow <leader>`, then have the leader type `group all`. Now when the leader moves, the whole party walks together.
-:::
+- **The server address**, from the table above. Playing on a private world? Ask its operator for the host and port.
+- **A character name**, or up to three. You can roll the characters as you connect.
 
 ## Choose a client
 
+- **Mudlet:** windows, buttons and a map that follows you, on Windows, macOS and Linux. [Play in Mudlet](/docs/play/mudlet/) covers everything it adds.
+- **TinTin++:** runs in a terminal, with scripting and an automapper. Get it from [its download page](https://tintin.mudhalla.net/download.php).
+- **MUSHclient:** a long-standing Windows client.
+- **Web client or plain telnet:** nothing to learn, one character per tab or window.
+
 <Tabs>
+  <TabItem label="Mudlet">
+    Mudlet saves each connection as a profile, so make one per character. On the first connection it installs the Dark Pawns dock.
+
+    <Steps>
+
+    1. In Mudlet's connection window, choose **New**.
+    2. Name the profile after the character. Enter `darkpawns.org` and port `7778`, and tick **Secure**.
+    3. Connect, then log in or create the character.
+    4. Repeat for the other two.
+    5. Switch between profiles, or turn on MultiView to see them side by side.
+
+    </Steps>
+
+    Mudlet's [connection window manual](https://wiki.mudlet.org/w/Manual%3AConnection_Window) covers profiles; its [profile preferences manual](https://wiki.mudlet.org/w/Manual%3AProfile_Preferences) covers MultiView.
+  </TabItem>
   <TabItem label="TinTin++">
     TinTin++ calls each connection a session, and you switch between them by name. Type the commands below exactly as shown, curly braces included: TinTin++ uses them to group each argument.
 
@@ -40,23 +60,6 @@ Once all three characters are standing in the same room, have the second and thi
     </Steps>
 
     No encryption support in your build? Use `#session` instead of `#ssl`, with port 7777. The [TinTin++ session manual](https://tintin.mudhalla.net/manual/session.php) covers the rest.
-  </TabItem>
-  <TabItem label="Mudlet">
-    Mudlet saves each connection as a profile, so make one per character.
-
-    <Steps>
-
-    1. In Mudlet's connection window, choose **New**.
-    2. Name the profile after the character. Enter `darkpawns.org` and port `7778`, and tick **Secure**.
-    3. Connect, then log in or create the character.
-    4. Repeat for the other two.
-    5. Switch between profiles, or turn on MultiView to see them side by side.
-
-    </Steps>
-
-    Mudlet's [connection window manual](https://wiki.mudlet.org/w/Manual%3AConnection_Window) covers profiles; its [profile preferences manual](https://wiki.mudlet.org/w/Manual%3AProfile_Preferences) covers MultiView.
-
-    ![Mudlet connected to Dark Pawns, with the player dock, vitals and the Temple Altar map.](/media/docs/mudlet-dock.png)
   </TabItem>
   <TabItem label="MUSHclient">
     MUSHclient saves each connection as a world, one per character.
@@ -105,18 +108,30 @@ Once all three characters are standing in the same room, have the second and thi
   </TabItem>
 </Tabs>
 
+## Run a party of three
+
+Dark Pawns is tuned for a party. You can run up to three characters at once, and past the starter rooms you'll want them: a level 1 character can trade punches with a level 1 mob, but by level 15 a solo adventurer is mostly dragon food. A real MUD client keeps all three sessions open so you can lead with your tank and heal from another tab without losing your scrollback.
+
+> Each player may have a Total of 3 characters at any given time. ... Please note, linkdead characters that are still in game count towards your three multis. Log 'em out if you aren't using them.
+>
+> `help MULTI`
+
+:::tip[Group your three characters together]
+Once all three characters are standing in the same room, have the second and third type `follow <leader>`, then have the leader type `group all`. Now when the leader moves, the whole party walks together.
+:::
+
 ## Did it work?
 
-Each character has its own window, tab or session, and each one shows its own prompt. You can switch between them without anyone logging out.
+The game asks for your name, then shows a prompt once you're in. If you're running a party, each character has its own window, tab or session, and each one shows its own prompt. You can switch between them without anyone logging out.
 
 ## If it didn't work
 
-- **The connection times out.** Check the address and port, then see [Players can't connect](/docs/host/players-cannot-connect/).
+- **The connection times out.** Check the address and port, then see [Can't connect or sign in](/docs/support/cannot-connect/).
 - **You connect but never get a login prompt.** Disconnect and try again. If it keeps happening, tell us in the [Discord](https://darkpawns.org/discord/) which client you used and when.
 - **A second tab or session kicks out the first.** You logged in with the same character name twice, which takes over that character's active body and disconnects the old session. Log each tab in as a different character.
 
 ## Related
 
 - [Your first hour](/docs/play/first-hour/)
-- [Color](/docs/play/color/)
-- [Players can't connect](/docs/host/players-cannot-connect/)
+- [Play in Mudlet](/docs/play/mudlet/)
+- [Can't connect or sign in](/docs/support/cannot-connect/)

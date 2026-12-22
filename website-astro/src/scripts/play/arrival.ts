@@ -187,7 +187,7 @@ export class Arrival {
           ],
           aside: [
             'A new character answers eight short questions: name, password, color, sex, race, class, home town and ability scores. This panel explains each one.',
-            '<a href="/docs/play/first-hour/">Your first hour</a> · <a href="/connect/">Use another client</a>',
+            '<a href="/docs/play/first-hour/">Your first hour</a> · <a href="/docs/play/connect-client/">Use another client</a>',
           ],
         };
       case 'confirm':

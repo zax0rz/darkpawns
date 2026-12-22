@@ -13,12 +13,12 @@ const description = descriptionFor(item.s, item.l, item.k);
 const decodedValues = describeItemValues(item);
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'Product',
+  // A thing in a game, not something for sale: 'Product' put these pages in
+  // front of people trying to buy a muddy spear.
+  '@type': 'Thing',
   name: item.s,
   description: item.l,
-  sku: String(item.v),
-  category: item.type,
-  isRelatedTo: { '@type': 'VideoGame', name: 'Dark Pawns', url: 'https://darkpawns.org/' },
+  isPartOf: { '@type': 'VideoGame', name: 'Dark Pawns', url: 'https://darkpawns.org/' },
   additionalProperty: [
     { '@type': 'PropertyValue', name: 'Dark Pawns item VNUM', value: item.v },
     { '@type': 'PropertyValue', name: 'Properties', value: decodedValues },

@@ -251,6 +251,9 @@ jobs:
     - name: Check content inventory
       run: python3 website-astro/scripts/content_inventory.py --check
 
+    - name: Check the site search index is current
+      run: make check-search-index
+
   security:
     runs-on: ubuntu-latest
     steps:

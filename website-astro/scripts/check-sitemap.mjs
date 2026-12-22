@@ -27,6 +27,8 @@ for (const sitemap of locs('sitemap-index.xml')) {
     const canonical = head.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
     if (canonical !== url) problems.push(`canonical is ${canonical ?? 'missing'}: ${url}`);
     if (/<meta name="robots" content="[^"]*noindex/.test(head)) problems.push(`noindex: ${url}`);
+    // Google showed item pages to people shopping for a muddy spear.
+    if (/"@type":\s*"(Product|Offer)"/.test(head)) problems.push(`marked up as something for sale: ${url}`);
     if (/http-equiv="refresh"/.test(head)) problems.push(`redirect stub: ${url}`);
   }
 }
