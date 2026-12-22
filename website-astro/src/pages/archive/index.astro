@@ -113,6 +113,11 @@ const missing = [
       used to recover it.
     </p>
 
+    <p class="archive-links">
+      <a class="btn-secondary" href="/archive/logs/">Game logs</a>
+      <a class="btn-secondary" href="/archive/logs/characters/">Characters in the logs</a>
+    </p>
+
     <dl class="tally">
       <div><dd>{tally.records}</dd><dt>Records</dt></div>
       <div><dd>{tally.threads}</dd><dt>Conversations</dt></div>
@@ -236,6 +241,7 @@ const missing = [
  padding-block: var(--space-xl) var(--space-lg); }
   .archive-hub > * { max-width: var(--archive-width); }
   .lede { max-width: 58ch; color: var(--ink-muted); font-size: var(--text-md); }
+  .archive-links { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: var(--space-md) 0; }
 
   /* An accession block off a library card: four ruled cells, figures in the
      display face, labels in the machine face. The rules are the only structure
