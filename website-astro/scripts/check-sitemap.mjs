@@ -2,7 +2,7 @@
 // built, its own canonical, not noindex, not a refresh-redirect stub. Search
 // Console reports each of those as an error against the sitemap, and the
 // spec asks for canonical URLs only (specification.website/spec/seo/xml-sitemaps/).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dist = new URL('../dist/', import.meta.url).pathname;
@@ -33,9 +33,20 @@ for (const sitemap of locs('sitemap-index.xml')) {
   }
 }
 
+// Room pages stay on the site but out of search (SITE-MAP.md, rule 5).
+let rooms = 0;
+for (const entry of readdirSync(join(dist, 'rooms'), { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue;
+  const head = readFileSync(join(dist, 'rooms', entry.name, 'index.html'), 'utf8').slice(0, 20000);
+  if (/http-equiv="refresh"/.test(head)) continue;
+  rooms++;
+  if (!/<meta name="robots" content="noindex, follow"/.test(head)) problems.push(`room page open to search: /rooms/${entry.name}/`);
+}
+if (!rooms) problems.push('no room pages were built');
+
 if (problems.length) {
   console.error(problems.slice(0, 40).join('\n'));
   console.error(`check-sitemap: ${problems.length} problems in ${count} URLs`);
   process.exit(1);
 }
-console.log(`check-sitemap: ${count} URLs, all canonical and indexable`);
+console.log(`check-sitemap: ${count} URLs, all canonical and indexable; ${rooms} room pages kept out of search`);

@@ -37,7 +37,8 @@ const trail = [
 const targetName = (vnum: number) => roomById.get(vnum)?.name ?? null;
 ---
 
-<Base title={`${room.name} | Room ${room.id} | Dark Pawns`} {description} ogType="article">
+{/* Kept out of search: 8,000 one-paragraph pages crowded out the rest of the site. SITE-MAP.md, rule 5. */}
+<Base title={`${room.name} | Room ${room.id} | Dark Pawns`} {description} ogType="article" noindex>
   <Fragment slot="head">
     <link rel="alternate" type="application/json" href={jsonUrl} title={`${room.name} as JSON`} />
     <script type="application/ld+json" set:html={safeJsonLd}></script>

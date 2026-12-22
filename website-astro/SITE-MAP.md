@@ -39,4 +39,5 @@ The route-by-route list is generated: `content-inventory.csv`. This page is the 
 2. **A redirect goes straight to the final page**, never to another redirect.
 3. **Titles say what the page is to someone who has never heard of it.** On the home page that includes the word MUD.
 4. **Structured data tells the truth.** Things in the game are never marked up as products, places to visit or real people.
-5. **Generated files are committed fresh.** `make check-generated` fails when the committed world data, search index or redirect list no longer matches its source.
+5. **Room pages stay out of search engines.** They are for the map and for links between records. Each is marked `noindex` and left out of the sitemap, and must not be blocked in `robots.txt`, or search engines can't read the mark.
+6. **Generated files are committed fresh.** `make check-generated` fails when the committed world data, search index or redirect list no longer matches its source.

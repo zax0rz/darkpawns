@@ -156,13 +156,14 @@ export default defineConfig({
       filter: (page) => {
         const path = new URL(page).pathname;
         return !page.endsWith('.json') && !page.endsWith('.md') && path !== '/404/'
+          && !path.startsWith('/rooms/') // noindex: see SITE-MAP.md, rule 5
           && !(path.replace(/\/$/, '') in redirects) && !nonCanonical.has(path);
       },
       serialize: (item) => {
         const date = blogDates.get(new URL(item.url).pathname);
         return date ? { ...item, lastmod: date } : item;
       },
-      chunks: Object.fromEntries(['rooms', 'mobs', 'items', 'zones', 'docs', 'archive', 'blog'].map((section) => [
+      chunks: Object.fromEntries(['mobs', 'items', 'zones', 'docs', 'archive', 'blog'].map((section) => [
         section, (item) => (new URL(item.url).pathname.startsWith(`/${section}/`) ? item : undefined),
       ])),
     }),
