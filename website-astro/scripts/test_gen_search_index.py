@@ -5,6 +5,7 @@ Unit tests for Astro Unified Search Index Generator
 
 import unittest
 import json
+import re
 from pathlib import Path
 import subprocess
 
@@ -77,6 +78,24 @@ class TestSearchIndexGenerator(unittest.TestCase):
             {entry["u"] for entry in help_entries}, set(expected.values()),
         )
         self.assertTrue(all("#help-" in entry["u"] for entry in help_entries))
+
+    def test_every_room_is_findable(self):
+        world = json.loads((INDEX_FILE.parent.parent / "map" / "world.json").read_text(encoding="utf-8"))
+        expected = {room["id"] for zone in world["zones"] for room in zone["rooms"]}
+        data = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
+        rooms = [entry for entry in data if entry["u"].startswith("/rooms/")]
+        found = [vnum for entry in rooms for vnum in entry.get("r", [entry["v"]])]
+        self.assertEqual(sorted(found), sorted(expected))
+
+    def test_suggested_searches_find_something(self):
+        # "midgaard", stock CircleMUD's city, was suggested here for months. It
+        # isn't in this world, and the search came back empty.
+        modal = (ASTRO_ROOT / "src" / "components" / "SearchModal.astro").read_text(encoding="utf-8")
+        queries = re.findall(r'data-query="([^"]+)"', modal)
+        self.assertTrue(queries)
+        titles = [entry["t"].lower() for entry in json.loads(INDEX_FILE.read_text(encoding="utf-8"))]
+        for query in queries:
+            self.assertTrue(any(query in title for title in titles), f"nothing is titled {query!r}")
 
 if __name__ == "__main__":
     unittest.main()
