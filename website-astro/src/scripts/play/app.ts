@@ -5,6 +5,8 @@ import type { RoutesData } from '../../lib/routes/planner';
 import { RoomPanel, type GMCPInfoRoom } from './room-panel';
 import { ChatPanel, type ChannelLine } from './chat-panel';
 import { DirectionsPanel } from './directions-panel';
+import { Arrival, PASSWORD_MAX } from './arrival.ts';
+import { ArrivalPanel } from './arrival-panel.ts';
 
 const SCREEN_READER_KEY = 'dp.play.screenReader';
 const PHONE_QUERY = '(max-width: 800px)';
@@ -127,13 +129,7 @@ export function initPlayApp() {
   const phoneMoveText = document.getElementById('phone-move-text');
   const phoneMoveBar = document.getElementById('phone-move-bar');
 
-  // Pre-login vs in-game dock panels
-  const connectHelpEl = document.getElementById('sidebar-connect-panel');
-  const phoneConnectHelpEl = document.getElementById('phone-connect-help');
-  const showConnectHelp = (visible: boolean) => {
-    connectHelpEl?.classList.toggle('hidden', !visible);
-    phoneConnectHelpEl?.classList.toggle('hidden', !visible);
-  };
+  // Room panel, shown once the character is in a room
   const roomPanelEl = document.getElementById('room-panel');
 
   // Desktop dock tabs (Chat / Directions)
@@ -160,6 +156,62 @@ export function initPlayApp() {
   const focusCommand = () => {
     if (!isPhone()) cmdInput.focus({ preventScroll: true });
   };
+
+  // Arrival guide: explains each sign-in question and offers its answers
+  const arrival = new Arrival();
+  const arrivalEl = document.getElementById('arrival-guide')!;
+  const arrivalIdentity = document.getElementById('arrival-identity');
+  const arrivalName = document.getElementById('arrival-name');
+  const arrivalDetail = document.getElementById('arrival-detail');
+  const cmdHelp = document.getElementById('cmd-help');
+  const cmdCount = document.getElementById('cmd-count');
+  const cmdOver = document.getElementById('cmd-over');
+  const arrivalPanel = new ArrivalPanel({
+    root: arrivalEl,
+    onSend: (value) => {
+      if (!client || connState !== 'connected') return;
+      answerArrival(value);
+      client.sendLine(value);
+      term.scrollToBottom();
+      focusCommand();
+    },
+    onHide: () => {
+      arrival.hide();
+      showArrival();
+      focusCommand();
+    },
+  });
+  function showPasswordCount() {
+    const choosing = arrival.choosingPassword();
+    const over = cmdInput.value.length - PASSWORD_MAX;
+    cmdHelp?.classList.toggle('hidden', !choosing);
+    cmdInput.setAttribute('aria-describedby', choosing ? 'terminal-help cmd-help' : 'terminal-help');
+    if (cmdCount) cmdCount.textContent = choosing && over <= 0 ? `${cmdInput.value.length} of ${PASSWORD_MAX}` : '';
+    if (cmdOver) cmdOver.textContent = choosing && over > 0 ? `${over} too many` : '';
+  }
+  function answerArrival(value: string) {
+    const before = arrival.step;
+    arrival.answered(value);
+    if (arrival.step === before) return;
+    setCommandPrompt(arrival.label());
+    showArrival();
+  }
+  function showArrival() {
+    arrivalPanel.show(arrival.guide());
+    const { name, detail } = arrival.summary();
+    if (arrivalName) arrivalName.textContent = name;
+    if (arrivalDetail) arrivalDetail.textContent = detail;
+    arrivalIdentity?.classList.toggle('hidden', loggedIn);
+    showPasswordCount();
+  }
+  cmdInput.addEventListener('input', showPasswordCount);
+  // On a phone the side panel is another view, so the guide sits with the game.
+  const placeArrival = () => {
+    if (isPhone()) document.getElementById('conn-notice')?.before(arrivalEl);
+    else roomPanelEl?.after(arrivalEl);
+  };
+  placeArrival();
+  window.matchMedia(PHONE_QUERY).addEventListener('change', placeArrival);
 
   // Lost-connection notice and the phone's Options row
   const noticeText = document.getElementById('conn-notice-text');
@@ -306,7 +358,6 @@ export function initPlayApp() {
     vitalsGroup?.classList.toggle('hidden', !hasPlayer);
     phoneVitalsBar?.classList.toggle('hidden', !hasPlayer);
     if (hasPlayer) {
-      showConnectHelp(false);
       roomPanelEl?.classList.remove('hidden');
     }
 
@@ -373,9 +424,9 @@ export function initPlayApp() {
     if (state === 'connected') {
       opening = false;
       showNotice('');
-      showConnectHelp(true);
-      // The server's greeting asks for a name but isn't flagged as a question.
-      setCommandPrompt('Character name');
+      arrival.reset('name');
+      showArrival();
+      setCommandPrompt(arrival.label());
       if (offerLastName && lastName && !cmdInput.value) {
         cmdInput.value = lastName;
         cmdInput.select();
@@ -403,13 +454,12 @@ export function initPlayApp() {
     charIdentityGroup?.classList.add('hidden');
     vitalsGroup?.classList.add('hidden');
     phoneVitalsBar?.classList.add('hidden');
-    showConnectHelp(true);
-    // On a phone the notice needs the room more than the newcomer's hint does.
-    phoneConnectHelpEl?.classList.toggle('hidden', !connecting);
     roomPanelEl?.classList.add('hidden');
     roomPanel.setRoom(null);
     chatPanel.clear();
     setCommandPrompt(connecting ? 'Connecting…' : 'Not connected');
+    arrival.reset(connecting ? null : 'offline');
+    showArrival();
   }
 
   function reconnect() {
@@ -449,8 +499,10 @@ export function initPlayApp() {
     }
     historyIndex = -1;
     draft = '';
+    if (cmdInput.type !== 'password') answerArrival(value);
     cmdInput.value = '';
     client.sendLine(value);
+    showPasswordCount();
     term.scrollToBottom();
   }
 
@@ -559,20 +611,22 @@ export function initPlayApp() {
     onStatus: updateConnectionUI,
     onPlayerState: updateVitalsUI,
     onOut: (out: MudOutFrame) => {
-      if (out.entry || out.prompt === true) {
-        const question = (out.text ?? '').trimEnd().split('\n').pop() ?? '';
-        if (out.secret) setCommandPrompt('Password', true);
-        else if (!out.entry) setCommandPrompt('Enter command');
-        else setCommandPrompt(/\bname\b/i.test(question) ? 'Character name' : 'Your answer');
+      if (out.prompt === true) {
+        setCommandPrompt('Enter command');
+      } else if (out.entry) {
+        arrival.asked(out.text ?? '');
+        setCommandPrompt(arrival.label(), out.secret === true);
+        showArrival();
       }
     },
     onGMCP: (pkg: string, payload: unknown) => {
       if (pkg === 'Room.Info' && payload && typeof payload === 'object') {
         const info = payload as GMCPInfoRoom;
         if (Number.isInteger(info.num) && typeof info.name === 'string') {
-          showConnectHelp(false);
           roomPanelEl?.classList.remove('hidden');
           roomPanel.setRoom(info);
+          arrival.entered(info.num);
+          showArrival();
           directionsPanel.onRoomInfo(info.num, info.name);
         }
       } else if (pkg === 'Comm.Channel.Text' && payload && typeof payload === 'object') {
@@ -603,7 +657,7 @@ export function initPlayApp() {
   setDesktopTab('chat');
   setPhoneView('game');
   if (!loggedIn) {
-    showConnectHelp(true);
+    showArrival();
     roomPanelEl?.classList.add('hidden');
   }
 }

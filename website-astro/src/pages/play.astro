@@ -19,6 +19,11 @@ import '@xterm/xterm/css/xterm.css';
         <span id="char-meta" class="char-meta"></span>
       </div>
 
+      <div id="arrival-identity" class="char-identity">
+        <span id="arrival-name" class="char-name">Not signed in</span>
+        <span id="arrival-detail" class="char-meta"></span>
+      </div>
+
       <div id="vitals-group" class="vitals-group hidden" role="group" aria-label="Vitals">
         <div class="vital">
           <div class="vital-row">
@@ -88,10 +93,6 @@ import '@xterm/xterm/css/xterm.css';
         <div id="terminal" class="terminal-box" role="region" aria-label="Dark Pawns game terminal" aria-describedby="terminal-help">
           <div id="terminal-screen" class="terminal-screen"></div>
         </div>
-        <p id="phone-connect-help" class="phone-connect-help">
-          New here? Type the name you want, and the game walks you through making a character.{' '}
-          <a href="/docs/play/first-hour/">Your first hour</a>
-        </p>
         <div id="conn-notice" class="conn-notice" role="alert">
           <p id="conn-notice-text" class="hidden"></p>
           <button id="conn-notice-btn" type="button" class="conn-notice-btn hidden">Reconnect</button>
@@ -111,23 +112,18 @@ import '@xterm/xterm/css/xterm.css';
           />
           <button type="submit" class="cmd-send">Send</button>
         </form>
+        <p id="cmd-help" class="cmd-help hidden">
+          <span>3 to 10 characters</span>
+          <span id="cmd-count" aria-hidden="true"></span>
+          <span id="cmd-over" class="cmd-over" role="status"></span>
+        </p>
       </div>
 
       <aside class="play-dock" aria-label="Player dock">
         <div class="dock-top">
-          <section id="sidebar-connect-panel" class="connect-help" aria-labelledby="connect-help-heading">
-            <h2 id="connect-help-heading">At the prompt</h2>
-            <p>
-              Type your character's name. If it's new, the game walks you through making one.
-            </p>
-            <p class="connect-help-link">
-              New to this? <a href="/docs/play/first-hour/">Your first hour</a>.
-            </p>
-            <p class="connect-help-link">
-              Prefer a desktop client? <a href="/connect/">How to connect</a>.
-            </p>
-          </section>
           <section id="room-panel" class="room-panel hidden" aria-labelledby="room-heading"></section>
+          <!-- Below 800px the script moves this above the command line. -->
+          <section id="arrival-guide" class="arrival-guide" aria-labelledby="arrival-heading"></section>
         </div>
 
         <section class="dock-bottom" aria-label="Chat and directions">
@@ -143,7 +139,7 @@ import '@xterm/xterm/css/xterm.css';
           <div id="dock-panel-chat" class="dock-tabpanel" role="tabpanel" aria-labelledby="dock-tab-chat">
             <div class="chat-body">
               <div id="chat-chips" class="chat-chips" role="group" aria-label="Channels"></div>
-              <p id="chat-empty" class="chat-empty">Channel messages appear here during play.</p>
+              <p id="chat-empty" class="chat-empty">Nobody has said anything yet. Channel messages appear here.</p>
               <ol id="chat-messages" class="chat-messages" tabindex="0" aria-label="Chat history" aria-live="off"></ol>
             </div>
           </div>
@@ -501,23 +497,186 @@ import '@xterm/xterm/css/xterm.css';
     flex: none;
   }
 
-  .connect-help h2 {
-    margin: 0 0 var(--space-xs);
+  /* ── Arrival guide: explains the question the game is asking ── */
+  .arrival-guide {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-sm-plus);
+  }
+
+  .arrival-guide.hidden {
+    display: none;
+  }
+
+  .room-panel:not(.hidden) + .arrival-guide {
+    margin-top: var(--space-md-plus);
+    padding-top: var(--space-sm-plus);
+    border-top: 1px solid var(--ink);
+  }
+
+  .arrival-guide :global(h2) {
+    margin: 0;
     font-family: var(--font-display);
     font-weight: 400;
     font-size: var(--text-xl);
     line-height: var(--leading-display);
   }
 
-  .connect-help p {
-    margin: 0 0 var(--space-xs);
+  .arrival-guide :global(h2:focus) {
+    outline: none;
+  }
+
+  .arrival-guide :global(p) {
+    margin: 0;
+    max-width: none;
     font-size: var(--text-sm);
-    color: var(--ink-muted);
     line-height: var(--leading-body);
   }
 
-  .connect-help-link a {
+  .arrival-guide :global(a) {
     color: var(--accent);
+  }
+
+  .arrival-guide :global(.arrival-count) {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .arrival-guide :global(p.arrival-aside),
+  .arrival-guide :global(.arrival-detail) {
+    font-size: var(--text-sm);
+    color: var(--ink-muted);
+  }
+
+  .arrival-guide :global(.arrival-list) {
+    align-self: stretch;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-bottom: 1px solid var(--rule-faint);
+  }
+
+  .arrival-guide :global(.arrival-list li) {
+    display: flex;
+    gap: var(--space-sm);
+    margin: 0;
+    border-top: 1px solid var(--rule-faint);
+  }
+
+  .arrival-guide :global(button) {
+    border-radius: 2px;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .arrival-guide :global(button:disabled) {
+    cursor: default;
+  }
+
+  .arrival-guide :global(.arrival-pick) {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.5rem 1fr;
+    align-items: baseline;
+    min-height: 2.75rem;
+    padding: var(--space-sm) 0;
+    border: 0;
+    background: transparent;
+    font-family: var(--font-body);
+    line-height: var(--leading-snug);
+    text-align: left;
+  }
+
+  .arrival-guide :global(.arrival-key) {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--accent);
+  }
+
+  .arrival-guide :global(.arrival-name) {
+    display: block;
+    font-family: var(--font-display);
+    font-size: var(--text-md);
+  }
+
+  @media (hover: hover) {
+    .arrival-guide :global(.arrival-pick:hover .arrival-name) {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .arrival-guide :global(.arrival-btn:hover) {
+      background: var(--ink);
+      color: var(--paper);
+    }
+  }
+
+  .arrival-guide :global(.arrival-more) {
+    min-width: 2.75rem;
+    min-height: 1.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    text-align: left;
+    text-decoration: underline;
+    color: var(--accent);
+  }
+
+  .arrival-guide :global(.arrival-buttons) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
+  .arrival-guide :global(.arrival-btn) {
+    min-height: 2.75rem;
+    padding: 0 var(--space-md);
+    border: 1px solid var(--ink);
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
+  .arrival-guide :global(.arrival-btn .arrival-aside) {
+    font-size: var(--text-xs);
+  }
+
+  .arrival-guide :global(.arrival-btn.main) {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  /* Chat and directions have nothing to show until there's a character. */
+  .play-app:not(.in-game) .dock-bottom {
+    display: none;
+  }
+
+  .cmd-help {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-md);
+    margin: 0;
+    max-width: none;
+    padding: 0 var(--space-md) var(--space-sm);
+    background: var(--crt);
+    color: var(--crt-ink);
+    font-size: var(--text-sm);
+    flex: none;
+  }
+
+  .cmd-help.hidden,
+  .cmd-over:empty {
+    display: none;
+  }
+
+  .cmd-over {
+    color: var(--ansi-red);
   }
 
   /* ── Room panel ── */
@@ -1082,11 +1241,6 @@ import '@xterm/xterm/css/xterm.css';
     cursor: pointer;
   }
 
-  /* ── Phone sign-in help (hidden on desktop, where the dock says it) ── */
-  .phone-connect-help {
-    display: none;
-  }
-
   /* ── Phone bottom tab bar (hidden on desktop) ── */
   .phone-tabbar {
     display: none;
@@ -1125,6 +1279,7 @@ import '@xterm/xterm/css/xterm.css';
     }
 
     /* The notice above the command line has the one Reconnect a phone needs. */
+    .play-app.offline .arrival-guide,
     .play-app.offline #quit-btn {
       display: none;
     }
@@ -1191,22 +1346,56 @@ import '@xterm/xterm/css/xterm.css';
       padding: var(--space-xs) var(--space-xs);
     }
 
-    .phone-connect-help:not(.hidden) {
-      display: block;
+    /* Above the command line; the game always keeps more than half. */
+    .arrival-guide {
       flex: none;
-      margin: 0;
-      padding: var(--space-sm) var(--space-sm) 0;
-      background: var(--crt);
-      color: var(--crt-ink);
-      font-size: var(--text-sm);
-      line-height: var(--leading-body);
+      gap: var(--space-sm);
+      max-height: 46%;
+      padding: var(--space-sm);
+      overflow-y: auto;
+      border-top: 1px solid var(--rule);
+      background: var(--paper);
     }
 
-    .phone-connect-help a {
-      display: inline-block;
-      padding-block: var(--space-2xs);
-      color: var(--crt-ink);
-      text-decoration: underline;
+    .arrival-guide :global(h2) {
+      font-size: var(--text-lg);
+    }
+
+    .arrival-guide :global(.arrival-aside),
+    .arrival-guide :global(.arrival-detail),
+    .arrival-guide :global(.arrival-list .arrival-more) {
+      display: none;
+    }
+
+    .arrival-guide :global(.arrival-list) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+      border: 0;
+    }
+
+    .arrival-guide :global(.arrival-list li) {
+      border: 1px solid var(--ink);
+      border-radius: 2px;
+    }
+
+    .arrival-guide :global(.arrival-pick) {
+      grid-template-columns: auto auto;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: 0 var(--space-sm);
+    }
+
+    .arrival-guide :global(.arrival-name) {
+      font-size: var(--text-base);
+    }
+
+    .arrival-guide :global(.arrival-more) {
+      min-height: 2.75rem;
+    }
+
+    .cmd-help {
+      padding: 0 var(--space-sm) var(--space-sm);
     }
 
     .cmd-bar {
@@ -1251,6 +1440,10 @@ import '@xterm/xterm/css/xterm.css';
     .chat-chips :global(.channel-chip),
     .directions-body :global(.dir-switch) {
       min-height: 2.75rem;
+    }
+
+    .play-app:not(.in-game) .phone-tabbar {
+      display: none;
     }
 
     .phone-tabbar {
