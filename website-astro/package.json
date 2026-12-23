@@ -30,7 +30,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "astro": "^7.4.13",
-    "linkedom": "0.18.12",
+    "linkedom": "0.18.15",
     "mermaid": "12.2.0",
     "playwright": "1.58.2",
     "starlight-openapi": "0.27.0",
@@ -40,6 +40,8 @@
     "typescript": "^7.0.2"
   },
   "overrides": {
-    "form-data": "4.0.6"
+    "form-data": "4.0.6",
+    "domutils": "^4.1.2",
+    "css-what": "^8.1.0"
   }
 }
