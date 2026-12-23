@@ -157,6 +157,7 @@ export default defineConfig({
         const path = new URL(page).pathname;
         return !page.endsWith('.json') && !page.endsWith('.md') && path !== '/404/'
           && !path.startsWith('/rooms/') // noindex: see SITE-MAP.md, rule 5
+          && path !== '/discord/' // the web server sends it straight to the invite
           && !(path.replace(/\/$/, '') in redirects) && !nonCanonical.has(path);
       },
       serialize: (item) => {
