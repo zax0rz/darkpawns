@@ -327,8 +327,12 @@ func (s *Service) Run(ctx context.Context, progressed func() time.Time) {
 				select {
 				case <-ctx.Done():
 					return
-				case now := <-ticker.C:
-					s.heartbeat(now, progressed())
+				case <-ticker.C:
+					// Read the clock after the pulse time, not from the tick: a
+					// pulse finishing in between must not appear to be in the
+					// future, which skips the check-in on a healthy loop.
+					last := progressed()
+					s.heartbeat(time.Now(), last)
 				}
 			}
 		}()
