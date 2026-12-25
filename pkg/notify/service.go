@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/zax0rz/darkpawns/internal/loophealth"
 	"golang.org/x/time/rate"
 )
 
@@ -337,7 +338,7 @@ func (s *Service) Run(ctx context.Context, progressed func() time.Time) {
 func (s *Service) heartbeat(now, last time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cfg.Heartbeat && !last.IsZero() && !last.After(now) && now.Sub(last) < 30*time.Second {
+	if s.cfg.Heartbeat && loophealth.Progressing(last, now) {
 		_ = s.enqueue(Heartbeat, job{revision: s.cfg.Revision})
 	}
 }

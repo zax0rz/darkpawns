@@ -1524,7 +1524,7 @@ export interface paths {
         };
         /**
          * Liveness probe
-         * @description Returns 200 OK while the server process is serving. Unauthenticated.
+         * @description Returns 200 OK while the server is serving and its game loop is progressing. Returns 503 when no game pulse has completed for 30 seconds. Unauthenticated.
          */
         get: operations["get-health"];
         put?: never;
@@ -6046,13 +6046,13 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description The game loop has stalled */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
+                    "text/plain": string;
                 };
             };
         };

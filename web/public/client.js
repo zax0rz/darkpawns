@@ -31,6 +31,11 @@ import { showConnections } from './connection-info.js';
   function refresh() {
     fetch('/health', { cache: 'no-store' })
       .then(function (res) {
+        // 503 is the server's own answer: it is up, but its game loop stalled.
+        if (res.status === 503) {
+          setState('is-down', 'The game has stopped responding');
+          return;
+        }
         if (!res.ok) throw new Error('health ' + res.status);
         setState('is-up', 'This server is running');
       })

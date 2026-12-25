@@ -51,13 +51,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/zax0rz/darkpawns/internal/bootmarker"
 	"github.com/zax0rz/darkpawns/internal/dpclock"
 	"github.com/zax0rz/darkpawns/internal/launchctl"
+	"github.com/zax0rz/darkpawns/internal/loophealth"
 	"github.com/zax0rz/darkpawns/mudlet"
 	"github.com/zax0rz/darkpawns/pkg/admin"
 	"github.com/zax0rz/darkpawns/pkg/apidoc"
@@ -740,16 +740,10 @@ func main() {
 	}
 	manager.SetNotifications(notifications)
 	gameWorld.SetGossipObserver(notifications.PublishGossip)
-	var lastCompletedPulse atomic.Int64
+	loopHealth := loophealth.NewTracker()
 	notificationCtx, stopNotifications := context.WithCancel(context.Background())
 	defer stopNotifications()
-	notifications.Run(notificationCtx, func() time.Time {
-		n := lastCompletedPulse.Load()
-		if n == 0 {
-			return time.Time{}
-		}
-		return time.Unix(0, n)
-	})
+	notifications.Run(notificationCtx, loopHealth.LastCompleted)
 
 	// Start game loop (heartbeat, mobile activity, combat ticks).
 	// PointUpdate shares the hourly heartbeat in live and DP_CLOCK modes.
@@ -757,7 +751,7 @@ func main() {
 		OnBeginOutputTurn: manager.BeginHeartbeatOutput,
 		OnEndOutputTurn: func() {
 			manager.EndHeartbeatOutput()
-			lastCompletedPulse.Store(time.Now().UnixNano())
+			loopHealth.PulseCompleted()
 		},
 		OnDrainInput: func() {
 			// DP-1201: per-pulse command drain (comm.c:603). Drains one queued
@@ -843,7 +837,7 @@ func main() {
 	// its migrated operations to it.
 	apiDoc := apidoc.New()
 	rootAPI := apiDoc.NewAPI(rootMux)
-	apidoc.RegisterHealth(rootAPI)
+	apidoc.RegisterHealth(rootAPI, loopHealth.Check)
 	apidoc.RegisterSetupStatus(rootAPI, func() (int, error) {
 		if database == nil {
 			return 0, fmt.Errorf("persistent player store unavailable")
