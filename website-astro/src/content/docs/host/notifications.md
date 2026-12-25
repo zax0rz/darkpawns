@@ -120,6 +120,10 @@ you when this server is down: a crashed process can't send its own alert.
 Set the check's period to one minute and its grace time to about two. A longer
 period hides an outage for that long.
 
+On v1.0.2 and earlier, use a five-minute period and ten minutes of grace instead.
+Those versions skip many check-ins while the game is healthy, so the shorter
+schedule reports outages that didn't happen.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
@@ -128,7 +132,7 @@ period hides an outage for that long.
 | Save refused after another admin edited the page | The settings revision moved. Reload settings and reapply your change. |
 | Credential save fails with a storage message | The master key is missing, replaced or unreadable, or the settings directory isn't writable by the server account. Restore the matching key file from the same backup as the settings file, then check its access permissions. |
 | Test queued but nothing arrives | Check Delivery for the provider's answer. A rejected request records the failure and increments the skipped count. |
-| Healthchecks reports an outage while the game is running | The loop hasn't progressed for over 30 seconds, or the heartbeat is disabled. Run `darkpawns doctor` or open `/health` to see whether the loop stalled, then check the game's own logs before the ping URL. |
+| Healthchecks reports an outage while the game is running | On v1.0.2 and earlier, skipped check-ins cause this on a healthy game: use the longer schedule above. Otherwise the loop hasn't progressed for over 30 seconds, or the heartbeat is disabled. Run `darkpawns doctor` or open `/health` to see whether the loop stalled, then check the game's own logs before the ping URL. |
 | Gossip lines missing from Discord | The mirror is disabled, its credentials were removed, or Discord asked for a cooldown. Delivery shows the last failure and the skipped count. |
 
 :::caution[Back up the key beside the settings file]
