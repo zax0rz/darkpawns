@@ -8,6 +8,7 @@ curl --fail http://localhost:4350/health
 curl --fail http://localhost:4350/metrics
 ```
 
+`/health` answers `503` when the game loop has completed no pulse for 30 seconds.
 A healthy HTTP endpoint does not prove database persistence; also verify a saved
 login after restart as described in the installation guide.
 

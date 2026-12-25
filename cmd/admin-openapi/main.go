@@ -39,7 +39,7 @@ func run() (runErr error) {
 	defer world.StopAITicker()
 	doc := apidoc.New()
 	rootAPI := doc.NewAPI(http.NewServeMux())
-	apidoc.RegisterHealth(rootAPI)
+	apidoc.RegisterHealth(rootAPI, func() error { return nil })
 	apidoc.RegisterConnections(rootAPI, func() apidoc.ConnectionInfo { return apidoc.ConnectionInfo{} })
 	apidoc.RegisterSetupStatus(rootAPI, func() (int, error) { return 0, nil }, false)
 	feed := mudlog.NewFeed(mudlog.DefaultQueue, mudlog.DefaultRingCap)
