@@ -94,6 +94,8 @@ jobs:
     permissions:
       contents: write
       deployments: read
+    outputs:
+      released: ${{ steps.release.outputs.released }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -192,6 +194,7 @@ jobs:
             -t "ghcr.io/darkpawns/darkpawns:latest" \
             -f docker/Dockerfile --push .
       - name: Create a complete draft and publish it
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
@@ -212,6 +215,7 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" dist/*.tar.gz dist/*.zip dist/checksums.txt dist/release-manifest.txt dist/release-manifest.sig dist/install.sh dist/install.sh.sig dist/install.ps1 dist/install.ps1.sig --verify-tag --draft --title "Dark Pawns $RELEASE_TAG" "${notes[@]}"
           gh release edit "$RELEASE_TAG" --draft=false --latest
+          echo "released=true" >> "$GITHUB_OUTPUT"
           echo "Published $RELEASE_TAG from $SOURCE_SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the package channels
         env:
@@ -222,13 +226,27 @@ jobs:
           set -euo pipefail
           # Only now do the Homebrew formula, the Scoop manifest and the
           # winget submission go out: the release and its download URLs are
-          # already live, so no channel ever points at a 404. A failure here
-          # leaves a complete release and is retryable by rerunning the step:
-          # every push is idempotent (blob shas, branch reuse, open PR reuse).
-          ./scripts/publish-package-channels.sh
+          # already live, so no channel ever points at a 404. Retry here: a
+          # single GitHub 502 ended v1.0.1 half-published, and rerunning the
+          # job can't help because the release already exists. Every push is
+          # idempotent (blob shas, branch reuse, open PR reuse).
+          for attempt in 1 2 3 4; do
+            if ./scripts/publish-package-channels.sh; then
+              break
+            fi
+            if [ "$attempt" = 4 ]; then
+              echo "::error::The release is live, but the package channels failed four times. See docs/publishing-releases.md to finish them by hand."
+              exit 1
+            fi
+            echo "::warning::Package channels failed (attempt $attempt of 4); retrying."
+            sleep $((attempt * 20))
+          done
           echo "Channels published for $RELEASE_TAG: Homebrew, Scoop, winget." >> "$GITHUB_STEP_SUMMARY"
   announce:
     needs: publish
+    # The release is what gets announced, so a failed package channel must not
+    # silence it.
+    if: ${{ !cancelled() && needs.publish.outputs.released == 'true' }}
     uses: ./.github/workflows/announce-release.yml
     with:
       tag: ${{ inputs.tag }}

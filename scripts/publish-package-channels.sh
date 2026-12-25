@@ -67,9 +67,11 @@ while IFS= read -r manifest; do
   put_file darkpawns winget-pkgs "$rel" "$tag" "$manifest" "darkpawns $version"
 done < <(find dist/winget -type f | sort)
 
+# gh pr create takes OWNER:BRANCH, but gh pr list matches the branch name only
+# and silently finds nothing for OWNER:BRANCH, so filter by owner here.
 head="darkpawns:${tag}"
 url_base="https://github.com/zax0rz/darkpawns/releases/download/${tag}"
-if existing=$(gh pr list --repo microsoft/winget-pkgs --head "$head" --state open --json url --jq '.[0].url') && [ -n "$existing" ]; then
+if existing=$(gh pr list --repo microsoft/winget-pkgs --head "$tag" --state open --json url,headRepositoryOwner --jq '[.[] | select(.headRepositoryOwner.login == "darkpawns")][0].url // empty') && [ -n "$existing" ]; then
   echo "channels: winget pull request already open: $existing"
   exit 0
 fi
