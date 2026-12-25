@@ -19,6 +19,22 @@ import * as wire$0 from "../pkg/observer/wire/models.js";
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+/**
+ * Answer tells a waiting character something, and an empty text lets it carry
+ * on without help. The words go to the harness, which shows them to whatever is
+ * playing. Nothing is sent to the game.
+ */
+export function Answer(id: string, step: number, text: string): $CancellablePromise<void> {
+    return $Call.ByName("main.Desk.Answer", id, step, text);
+}
+
+/**
+ * Asking returns the live characters waiting for an answer.
+ */
+export function Asking(): $CancellablePromise<$models.Question[] | null> {
+    return $Call.ByName("main.Desk.Asking");
+}
+
 export function Check(address: string): $CancellablePromise<wire$0.Hello> {
     return $Call.ByName("main.Desk.Check", address);
 }
@@ -29,6 +45,15 @@ export function Connect(address: string, token: string, remember: boolean, recor
 
 export function CopyMoment(key: string, id: number): $CancellablePromise<void> {
     return $Call.ByName("main.Desk.CopyMoment", key, id);
+}
+
+/**
+ * Decisions returns what a harness decided for a character, up to a moment in
+ * Unix milliseconds. Zero means now. It returns nil when no harness is set up
+ * for that server.
+ */
+export function Decisions(origin: string, name: string, at: number): $CancellablePromise<$models.Decisions | null> {
+    return $Call.ByName("main.Desk.Decisions", origin, name, at);
 }
 
 export function Delete(key: string): $CancellablePromise<void> {
@@ -71,6 +96,13 @@ export function Mark(key: string, id: number, note: string, remove: boolean): $C
     return $Call.ByName("main.Desk.Mark", key, id, note, remove);
 }
 
+/**
+ * Outings returns the characters that can be sent out from here.
+ */
+export function Outings(): $CancellablePromise<$models.Outing[] | null> {
+    return $Call.ByName("main.Desk.Outings");
+}
+
 export function Read(c: replay$0.Cursor): $CancellablePromise<replay$0.View> {
     return $Call.ByName("main.Desk.Read", c);
 }
@@ -85,6 +117,21 @@ export function Retention(days: number): $CancellablePromise<void> {
 
 export function SmokeOK(): $CancellablePromise<void> {
     return $Call.ByName("main.Desk.SmokeOK");
+}
+
+/**
+ * Start sends a character out and returns the errand's ID. It runs the program
+ * the owner's harness file names, which holds any keys and passwords itself.
+ */
+export function Start(name: string, goal: string): $CancellablePromise<string> {
+    return $Call.ByName("main.Desk.Start", name, goal);
+}
+
+/**
+ * Stop ends a character's errand. The character stays where it is.
+ */
+export function Stop(name: string): $CancellablePromise<void> {
+    return $Call.ByName("main.Desk.Stop", name);
 }
 
 export function Trace(key: string): $CancellablePromise<replay$0.Point[] | null> {

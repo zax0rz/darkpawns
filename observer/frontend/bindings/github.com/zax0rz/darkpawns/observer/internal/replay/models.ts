@@ -10,9 +10,14 @@ export interface Cursor {
     "ID": number;
 
     /**
-     * next, previous, command+, command-, round+, round-, time, tick
+     * next, previous, command+, command-, round+, round-, time, since, tick
      */
     "Mode": string;
+
+    /**
+     * show a harness's rounds of checks as one line each
+     */
+    "Fold": boolean;
 }
 
 export interface Filter {
@@ -45,6 +50,11 @@ export interface Line {
     "Note": string;
     "Marked": boolean;
     "Clock": number;
+
+    /**
+     * first event this line stands for
+     */
+    "From": number;
 }
 
 export interface Listing {

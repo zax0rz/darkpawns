@@ -43,12 +43,16 @@ type (
 )
 
 type Desk struct {
-	mu      sync.Mutex
-	root    string
-	archive *replay.Store
-	link    *replay.Link
-	prefs   preferences
-	smoke   bool
+	mu       sync.Mutex
+	root     string
+	archive  *replay.Store
+	link     *replay.Link
+	prefs    preferences
+	smoke    bool
+	asking   []Question
+	settled  Question // answered here, though a slow reading may still list it
+	outings  []Outing
+	starting sync.Mutex
 }
 
 func openDesk(root string) (*Desk, error) {

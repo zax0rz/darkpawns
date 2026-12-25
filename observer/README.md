@@ -18,7 +18,7 @@ Dark Pawns Observer is a read-only desktop app for watching and replaying Dark P
 | Go | 1.27.5, from `go.mod`, with `GOEXPERIMENT=nojsonv2` |
 | Node | 22.24.0, from `.node-version` |
 | Python | 3.12 |
-| Wails CLI | v3.1.0 |
+| Wails CLI | v3.2.0 |
 | Linux | GTK 3 and WebKitGTK 4.1 |
 | Windows | NSIS 3 to build (CI fallback 3.11). WebView2 runtime to run. |
 | macOS | Xcode command line tools, deployment target macOS 12.0 |
@@ -35,7 +35,7 @@ sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.
 
 ```sh
 export GOEXPERIMENT=nojsonv2
-go install -tags desktop,gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0   # use -tags desktop on macOS and Windows
+go install -tags desktop,gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0   # use -tags desktop on macOS and Windows
 npm ci --prefix frontend
 python3 scripts/build.py bindings
 ```
@@ -155,6 +155,12 @@ npm run build:test --prefix frontend
 OBSERVER_UI=1 go test -tags observerui -count=1 -v -run '^TestBrowser$' .
 ```
 
+The desktop notification test plays the part of the notification service, so give it a private session bus.
+
+```sh
+OBSERVER_POPUP=1 dbus-run-session -- go test -tags desktop,gtk3 -count=1 -v -run '^TestPopup$' .
+```
+
 Server contract tests run from the repository root. `tests/vanilla.py` needs `inetutils-telnet`.
 
 ```sh
@@ -192,3 +198,27 @@ OBSERVER_LIVE_BENCH=1 go test -count=1 -v -run '^TestSustained$' ./internal/repl
 ```
 
 `TestDay` writes 432,000 events across 5 sessions and measures seek, search and timeline speed. `TestSustained` streams 8 sessions at 80 events per second and needs POSIX folder permissions, so it skips on Windows.
+
+## Watching a harness's choices
+
+A program such as Pawn Harness can say why its character acts. Name it in a JSON file that only you can read, and start Observer with `OBSERVER_HARNESS` set to that file's path:
+
+```json
+{
+  "Origin": "http://127.0.0.1:4391",
+  "World": "live",
+  "Command": ["/absolute/path/to/pawn"],
+  "Env": { "PAWN_MISSION": "1", "PAWN_DB": "/absolute/path/to/pawn.db" }
+}
+```
+
+For characters on that server, Observer runs the command with `mission.decisions --json` and shows a **Choices** panel: what the character picked, what the game said back and the odds of each option. When a character asks for help, Observer opens a strip for your answer on every screen, and raises a desktop notification if its window isn't in front. An answer runs `mission.answer`, and **Carry on without help** runs `mission.resume`. Both go to the harness, never to the game. The panel can show game text that the server's privacy filter hides, so it reads only from your own machine. Exports don't include it.
+
+To send a character out from Observer, add two more fields:
+
+```json
+"Start": ["/absolute/path/to/start-program"],
+"Characters": ["Wren"]
+```
+
+While you're signed in to that server, Observer shows **Start** for each character. It gives the program `{"character":"Wren","goal":"bread-water"}` on standard input. The program gets the character ready, leaves the errand running and prints `{"id":"..."}` within two minutes, or `{"error":"..."}` to say why it couldn't. Keys and passwords stay with that program. Observer opens the session once the character has made a choice, and **Stop errand** runs `mission.stop`.

@@ -2,6 +2,10 @@ export * as api from "../bindings/github.com/zax0rz/darkpawns/observer/desk";
 export type {
   Library,
   Profile,
+  Decision,
+  Decisions,
+  Question,
+  Outing,
 } from "../bindings/github.com/zax0rz/darkpawns/observer/models";
 export type {
   View,

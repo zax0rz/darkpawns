@@ -101,3 +101,9 @@ export function runs(
   emit(src.length);
   return { parts, color, bold };
 }
+
+// The errands Pawn Harness knows.
+export const goals: Record<string, string> = {
+  "bread-water": "Buy bread, fill the water skin, come back",
+  "water-bread": "Fill the water skin, buy bread, come back",
+};
