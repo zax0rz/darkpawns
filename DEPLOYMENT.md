@@ -540,6 +540,10 @@ loop is progressing; the external service sends alerts even when the whole game
 host is down. Pause the check there during planned maintenance. Keep the period
 at one minute: a longer one hides an outage for that long.
 
+On v1.0.2 and earlier, use a five-minute period and ten minutes of grace instead.
+Those versions skip many check-ins while the game is healthy, so the shorter
+schedule reports outages that didn't happen.
+
 `/health` uses the same rule from the inside. It answers `200` with `OK` while the
 game loop is progressing, and `503` with `game loop stalled: ...` once no pulse has
 completed for 30 seconds. A server that is still starting counts as healthy for
