@@ -36,6 +36,8 @@ Did Wren flee at 5 [HP](/docs/reference/glossary/), or did the game do it for he
 
 5. Choose **Wren** to return to her view.
 
+A program that plays often sends `look`, `exits`, `inventory` and `score` before each choice. **Fold checks** shows such a round as one line. Combat lines stay visible. Turn it off to see every event.
+
 ## Find the command again
 
 1. Press Ctrl+F. On a Mac, use Command in place of Ctrl.

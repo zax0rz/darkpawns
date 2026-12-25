@@ -198,3 +198,24 @@ func TestPracticeCacheUsesCapturedValues(t *testing.T) {
 	p.SetClass(game.ClassCleric)
 	check()
 }
+
+// The price list is the shop's own text. The same bytes from anywhere else,
+// or a second time, stay private.
+func TestObserverShopList(t *testing.T) {
+	_, m, _, _ := shopOutputFixture(t, 1)
+	s := addShopOutputSession(t, m, "Wren")
+	s.player.SetLevel(1)
+	grantObserver(t, s)
+	s.beginObservation("login")
+	o := s.watch.Load()
+	if o == nil {
+		t.Fatal("failed to attach to a granted mortal")
+	}
+	if err := cmdList(s, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := renderedOutput(s)
+	if !strings.Contains(got, "Cost") || !o.trusted(got) || o.trusted(got) {
+		t.Fatalf("price list: %q", got)
+	}
+}
