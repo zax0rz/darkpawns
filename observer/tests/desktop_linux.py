@@ -105,7 +105,7 @@ class Window:
                 if role is not None and kind != role:
                     continue
                 if role in ("status bar", "section", "paragraph"):
-                    name = Atspi.Text.get_text(node, 0, -1) if node.is_text() else ""
+                    name = Atspi.Text.get_text(node, 0, -1) if node.get_text_iface() else ""
                 else:
                     name = node.get_name()
                 # A bookmark name may include a literal multiline prompt.
