@@ -24,6 +24,10 @@ type ObservationResult struct {
 	// an actual Room view reports a position to the out-of-band observer.
 	// A directional preview or exits list must never change that position.
 	viewer *Player
+	// door is the exit whose state the text stated (look <direction>); the
+	// renderer reports it to the out-of-band observer once the text has been
+	// delivered, for the player who asked.
+	door *doorNotice
 	// linePrefix is text C sent without ending the line (do_description's
 	// trailing space). The session ends every message's line, so it is
 	// carried onto the start of the next message instead.
@@ -84,6 +88,24 @@ type DoorView struct {
 	Direction string
 	Closed    bool
 	Locked    bool
+}
+
+// doorNotice is one look <direction> line that stated an exit's state, with
+// the player who was sent it.
+type doorNotice struct {
+	viewer *Player
+	dir    int
+	name   string
+	state  string
+}
+
+// doorNotice records the exit state one of this result's lines stated, for
+// the out-of-band mirror after the text. Only a player body is reported: a
+// mobile has no player session to mirror to.
+func (r *ObservationResult) doorNotice(ch combat.Combatant, dir int, name, state string) {
+	if player, ok := ch.(*Player); ok {
+		r.door = &doorNotice{viewer: player, dir: dir, name: name, state: state}
+	}
 }
 
 func (r *ObservationResult) literal(ch combat.Combatant, text string) {
@@ -261,6 +283,11 @@ func (w *World) RenderObservationMessages(result ObservationResult) {
 	if result.Room != nil && result.viewer != nil {
 		if observer := w.outOfBand(); observer != nil {
 			observer.RoomShown(result.viewer, result.Room.VNum)
+		}
+	}
+	if door := result.door; door != nil && door.viewer != nil {
+		if observer := w.outOfBand(); observer != nil {
+			observer.DoorShown(door.viewer, door.viewer.GetRoom(), doorDirectionKey(door.dir), door.name, door.state)
 		}
 	}
 }
@@ -933,8 +960,11 @@ func (w *World) DoLookDirection(ch combat.Combatant, direction int) ObservationR
 	switch {
 	case exit.ExitInfo&parser.ExitClosed != 0 && exit.Keywords != "" && (revealSecret || !secret):
 		result.bare(ch, fmt.Sprintf("The %s is closed.\n\r", CFName(exit.Keywords)))
+		// A locked exit is also EX_CLOSED, and the line says closed only.
+		result.doorNotice(ch, direction, CFName(exit.Keywords), DoorStateClosed)
 	case exit.ExitInfo&parser.ExitIsDoor != 0 && exit.ExitInfo&parser.ExitClosed == 0 && exit.Keywords != "" && (revealSecret || !secret):
 		result.bare(ch, fmt.Sprintf("The %s is open.\n\r", CFName(exit.Keywords)))
+		result.doorNotice(ch, direction, CFName(exit.Keywords), DoorStateOpen)
 	}
 	if secret && !revealSecret {
 		// C sends this one with an explicit \n\r, not the module's usual

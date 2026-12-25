@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Generate the public project ledger from Git and, when available, GitHub."""
+"""Generate the public project ledger from Git."""
 
 from __future__ import annotations
 
 import json
-import os
+import re
 import subprocess
-import urllib.request
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -66,54 +65,54 @@ def local_commits() -> list[dict[str, str]]:
     ]
 
 
-def github_prs() -> list[dict[str, object]] | None:
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        return None
+def merged_prs() -> list[dict[str, object]]:
+    """The five newest pull requests, read from their merge commits.
 
-    request = urllib.request.Request(
-        f"https://api.github.com/repos/{REPOSITORY}/pulls?state=closed&sort=updated&direction=desc&per_page=20",
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "User-Agent": "darkpawns-site-build",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            records = json.load(response)
-    except Exception:
-        return None
-
-    return [
-        {
-            "number": record["number"],
-            "title": record["title"],
-            "url": record["html_url"],
-            "mergedAt": record["merged_at"],
-        }
-        for record in records
-        if record["merged_at"]
-    ][:5]
+    Git is always there and always matches the revision being built. The list
+    used to come from the GitHub API and fall back to a saved copy without a
+    token, which left August's pull requests on the page until December.
+    """
+    rows = git(
+        "log",
+        "--first-parent",
+        "-5",
+        "--grep=^Merge pull request #[0-9]",
+        "--format=%cI%x1f%s%x1f%b%x1e",
+        "HEAD",
+    ).split("\x1e")
+    pull_requests: list[dict[str, object]] = []
+    for row in rows:
+        if not row.strip():
+            continue
+        merged_at, subject, body = row.strip().split("\x1f", 2)
+        match = re.match(r"Merge pull request #(\d+)", subject)
+        if not match:
+            continue
+        number = int(match.group(1))
+        # GitHub writes the pull request's title as the merge commit's body.
+        lines = body.strip().splitlines()
+        pull_requests.append(
+            {
+                "number": number,
+                "title": lines[0] if lines else f"Pull request {number}",
+                "url": f"https://github.com/{REPOSITORY}/pull/{number}",
+                "mergedAt": merged_at,
+            }
+        )
+    return pull_requests
 
 
 def main() -> None:
     today = datetime.now(UTC).date()
     revision_time = git("show", "-s", "--format=%cI", "HEAD")
-    existing: dict[str, object] = {}
-    if OUTPUT.exists():
-        existing = json.loads(OUTPUT.read_text(encoding="utf-8"))
-
-    pull_requests = github_prs()
     payload = {
         "generatedAt": revision_time,
         "repository": f"https://github.com/{REPOSITORY}",
         "activitySource": "local Git history, first-parent commits on the build revision",
         "weeks": weekly_activity(today),
         "recentCommits": local_commits(),
-        "pullRequests": pull_requests if pull_requests is not None else existing.get("pullRequests", []),
-        "pullRequestSource": "GitHub REST API; the checked-in result is retained when GITHUB_TOKEN is absent",
+        "pullRequests": merged_prs(),
+        "pullRequestSource": "merge commits on the build revision",
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

@@ -24,7 +24,7 @@ const [rawBase, ...argPaths] = process.argv.slice(2);
 const base = (rawBase ?? 'http://localhost:4321').replace(/\/$/, '');
 const paths = argPaths.length ? argPaths : [
   '/', '/play/', '/world/', '/map/', '/database/', '/archive/', '/archive/logs/',
-  '/blog/', '/docs/', '/docs/host/install/', '/about/', '/connect/', '/download/',
+  '/blog/', '/docs/', '/docs/host/install/', '/about/', '/docs/play/connect-client/', '/docs/play/mudlet/', '/download/',
   '/credits/', '/privacy/', '/contact/', '/zones/',
 ];
 

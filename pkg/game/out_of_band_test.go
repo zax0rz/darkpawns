@@ -12,7 +12,15 @@ type channelRecord struct {
 	to, channel, talker, line string
 }
 
+type doorRecord struct {
+	to        string
+	room      int
+	dir, name string
+	state     string
+}
+
 type recordingObserver struct {
+	doors    []doorRecord
 	rooms    []int
 	lines    []channelRecord
 	ticks    int
@@ -29,6 +37,10 @@ func (o *recordingObserver) ChannelLine(p *Player, channel, talker, line string)
 }
 
 func (o *recordingObserver) PointUpdated() { o.ticks++ }
+
+func (o *recordingObserver) DoorShown(p *Player, roomVNum int, dir, name, state string) {
+	o.doors = append(o.doors, doorRecord{to: p.Name, room: roomVNum, dir: dir, name: name, state: state})
+}
 
 // communicationScript exercises every Act-delivered channel line: say to the
 // room and its echo, a tell and its echo, and a gossip broadcast.

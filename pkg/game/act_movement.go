@@ -533,9 +533,12 @@ func performMoveResult(w *World, ch *Player, dir int, needSpecialsCheck bool, re
 				movementSendToChar(ch, "Alas, you cannot go that way...")
 			} else {
 				movementSendToChar(ch, fmt.Sprintf("The %s seems to be closed.", CFName(ext.Keywords)))
+				// A locked door is still EX_CLOSED: the line says closed only.
+				w.doorShown(ch, dir, CFName(ext.Keywords), DoorStateClosed)
 			}
 		} else {
 			movementSendToChar(ch, "It seems to be closed.")
+			w.doorShown(ch, dir, "", DoorStateClosed)
 		}
 		return false
 	}
@@ -854,21 +857,45 @@ func doGenDoor(w *World, ch *Player, argument string, scmd int) {
 	}
 
 	needed := flagsDoor[scmd]
+	// doorState is what the line this command sends establishes about the
+	// exit (never a container), for the out-of-band mirror once it is sent.
+	doorState := ""
 	switch {
 	case !openable:
 		Act(nil, false, ch, nil, nil, nil, "You can't $F that!", cmdDoor[scmd], ToChar)
 	case !open && needed&needOpen != 0:
 		ch.SendMessage("But it's already closed!\r\n")
+		doorState = DoorStateClosed
 	case open && needed&needClosed != 0:
 		ch.SendMessage("But it's currently open!\r\n")
+		doorState = DoorStateOpen
 	case unlocked && needed&needLocked != 0:
 		ch.SendMessage("Oh.. it wasn't locked, after all..\r\n")
 	case !unlocked && needed&needUnlocked != 0:
 		ch.SendMessage("It seems to be locked.\r\n")
+		doorState = DoorStateLocked
 	case !hasKey(ch, keynum) && ch.GetLevel() < LVL_GOD && (scmd == scmdLock || scmd == scmdUnlock):
 		ch.SendMessage("You don't seem to have the proper key.\r\n")
 	case okPick(w, ch, keynum, pickproof, scmd):
 		doDoorcmd(w, ch, obj, door, scmd)
+		if obj == nil {
+			// The ladder passed, so a lock/unlock/pick acted on a closed door.
+			doorState = DoorStateClosed
+			switch scmd {
+			case scmdOpen:
+				doorState = DoorStateOpen
+			case scmdLock:
+				doorState = DoorStateLocked
+			}
+		}
+	}
+	if obj == nil && doorState != "" {
+		// find_door picked the exit itself when no direction was typed, and no
+		// line here says which one it picked, so the mirror must not either.
+		if dir == "" {
+			door = -1
+		}
+		w.doorShown(ch, door, "", doorState)
 	}
 }
 

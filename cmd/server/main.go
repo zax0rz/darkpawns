@@ -494,6 +494,7 @@ func main() {
 	applySettingsEnvironment(settingsManager)
 	settingsLive := settingsManager.Effective()
 	loginBudget := auth.NewAccountBudgetTracker(settingsLive.Sessions.AccountFailureBudget, time.Duration(settingsLive.Sessions.AccountFailureWindowMinutes)*time.Minute)
+	contactHandler := contact.NewDynamicHandler()
 	settingsManager.SetOnLive(func(live *settings.Live) {
 		if err := telnet.ApplyLimits(live.TelnetMaxConnsPerIP, live.TelnetMaxConns, live.LoginIdleTimeout); err != nil {
 			slog.Error("live telnet limits refused", "error", err)
@@ -504,6 +505,23 @@ func main() {
 		web.SetCORSOrigins(live.CORSAllowedOrigins)
 		admin.SetAdminCORSOrigin(live.AdminCORSOrigin)
 		loginBudget.Configure(live.AccountFailureBudget, live.AccountFailureWindow)
+	})
+	settingsManager.SetOnContact(func(c settings.Contact, smtpPassword, turnstileSecret string) {
+		err := contactHandler.Configure(contact.Config{
+			To:                 c.To,
+			SMTPHost:           c.SMTPHost,
+			SMTPPort:           c.SMTPPort,
+			SMTPUser:           c.SMTPUser,
+			SMTPPassword:       smtpPassword,
+			TurnstileSiteKey:   c.TurnstileSiteKey,
+			TurnstileSecret:    turnstileSecret,
+			TurnstileHostnames: c.TurnstileHostnames,
+		})
+		if err != nil {
+			slog.Warn("Website contact form disabled", "error", err)
+		} else {
+			slog.Info("Website contact form enabled", "hostnames", c.TurnstileHostnames, "site_key_set", c.TurnstileSiteKey != "")
+		}
 	})
 	settingsManager.ApplyLive()
 	// The launcher's scoped capability: update and restart transactions for
@@ -880,17 +898,11 @@ func main() {
 			case <-ticker.C:
 				metrics.SetPlayersOnline(gameWorld.GetPlayerCount())
 				metrics.SetRoomsActive(len(gameWorld.Rooms()))
-				metrics.SetMobsActive(len(gameWorld.GetAllMobs()))
+				metrics.SetMobsActive(gameWorld.ActiveMobCount())
 			}
 		}
 	}()
-	contactHandler, err := contact.NewFromEnvironment()
-	if err != nil {
-		slog.Warn("Website contact form disabled", "error", err)
-		rootMux.Handle("/api/contact", contact.UnavailableHandler())
-	} else {
-		rootMux.Handle("/api/contact", contactHandler)
-	}
+	rootMux.Handle("/api/contact", contactHandler)
 	// Serve the front door: -static wins, then the bundled browser client, then
 	// a plain-text index. Both directories were validated at startup, so the
 	// only way here with an empty field is a deliberate omission.
@@ -1067,6 +1079,18 @@ func main() {
 	if mapURL := os.Getenv("DP_MUDLET_MAP_URL"); mapURL != "" {
 		session.SetGMCPClientMap(mapURL)
 		slog.Info("Mudlet world map offered over GMCP", "url", mapURL)
+	}
+	// Offer Discord Rich Presence over GMCP External.Discord (Mudlet standard).
+	// Off unless DP_DISCORD_APPLICATION_ID or DP_DISCORD_INVITE_URL is set.
+	if appID, inviteURL := os.Getenv("DP_DISCORD_APPLICATION_ID"), os.Getenv("DP_DISCORD_INVITE_URL"); appID != "" || inviteURL != "" {
+		session.SetGMCPDiscord(session.GMCPDiscordConfig{
+			ApplicationID:  appID,
+			InviteURL:      inviteURL,
+			Game:           os.Getenv("DP_DISCORD_GAME_NAME"),
+			SmallImage:     os.Getenv("DP_DISCORD_SMALL_IMAGE"),
+			SmallImageText: os.Getenv("DP_DISCORD_SMALL_IMAGE_TEXT"),
+		})
+		slog.Info("Discord Rich Presence offered over GMCP", "application_id_set", appID != "", "invite_url", inviteURL)
 	}
 
 	exitOnStartupFailure := func() {
@@ -1360,6 +1384,7 @@ func applySettingsEnvironment(manager *settings.Manager) {
 	install("CONTACT_SMTP_HOST", effective.Contact.SMTPHost, "")
 	install("CONTACT_SMTP_PORT", strconv.Itoa(effective.Contact.SMTPPort), "0")
 	install("CONTACT_SMTP_USER", effective.Contact.SMTPUser, "")
+	install("CONTACT_TURNSTILE_SITE_KEY", effective.Contact.TurnstileSiteKey, "")
 	install("CONTACT_TURNSTILE_HOSTNAMES", join(effective.Contact.TurnstileHostnames), "")
 	setSecret := func(name string, kind string) {
 		value, ok := manager.SecretValue(kind)

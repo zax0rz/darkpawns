@@ -52,6 +52,9 @@ export interface MudClientOptions {
    *  76 columns. Never alters what is sent to the server; leave false for
    *  oracle/headless drivers. */
   wrapNarrow?: boolean;
+  /** Print "Connecting" and "Connected" lines in the terminal. Default true;
+   *  hosts that show connection state themselves pass false. */
+  announceConnection?: boolean;
   /** Connection state, for hosts that render their own indicator. */
   onStatus?(state: MudConnectionState): void;
   /** Player vitals and identity, for hosts that render their own status bar.
@@ -79,6 +82,7 @@ export interface MudClient {
 export function createMudClient(options: MudClientOptions): MudClient;
 
 export function wrapNarrowOutput(text: string, cols: number): string;
+export function reflowNarrowProse(text: string, cols: number): string;
 export function compactNarrowGreeting(text: string, cols: number): string;
 
 export function pct(cur: number, max: number): number;

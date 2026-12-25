@@ -41,11 +41,19 @@ func (c Config) validateHosting() error {
 			return fmt.Errorf("server_env %s must be nonempty and contain no control characters", key)
 		}
 		switch key {
-		case "DP_MUDLET_PACKAGE_URL", "DP_MUDLET_MAP_URL":
+		case "DP_MUDLET_PACKAGE_URL", "DP_MUDLET_MAP_URL", "DP_DISCORD_INVITE_URL":
 			u, err := url.Parse(value)
 			if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 				return fmt.Errorf("server_env %s requires an HTTPS URL without credentials", key)
 			}
+		case "DP_DISCORD_APPLICATION_ID":
+			for _, r := range value {
+				if r < '0' || r > '9' {
+					return fmt.Errorf("server_env %s must be a numeric Discord application ID", key)
+				}
+			}
+		case "DP_DISCORD_GAME_NAME", "DP_DISCORD_SMALL_IMAGE", "DP_DISCORD_SMALL_IMAGE_TEXT":
+			// Non-empty without control characters (checked above).
 		case "TELNET_TLS_CERT_FILE", "TELNET_TLS_KEY_FILE":
 			if !filepath.IsAbs(value) {
 				return fmt.Errorf("server_env %s must be an absolute path", key)

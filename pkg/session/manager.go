@@ -1289,6 +1289,10 @@ func (s *Session) tryExecuteNow(cmd string, args []string, rawArgText ...string)
 		accepted := s.reserveQueuedInputLocked(1)
 		if accepted {
 			s.inputQueue = append(s.inputQueue, queuedInput{cmd: cmd, args: args, rawArgs: rawArgs})
+			// The line stays on d->input: comm.c:613 clears has_prompt only
+			// when a line is taken, so the prompt pass writes nothing for it
+			// (comm.c:646-648). TerminalLine reads this to skip its prompt.
+			s.lineHeld.Store(true)
 		}
 		s.inputMu.Unlock()
 		if managerLocked {
@@ -1304,6 +1308,32 @@ func (s *Session) tryExecuteNow(cmd string, args []string, rawArgText ...string)
 		s.manager.mu.RUnlock()
 	}
 	return false
+}
+
+// playingLineWouldHold reports whether a line typed now would be held on
+// d->input by comm.c:597 (the character is waiting, or earlier lines are
+// still queued). It is a read-only twin of tryExecuteNow's gate, used before
+// the line is read so TerminalLine can leave has_prompt alone (comm.c:613).
+func (s *Session) playingLineWouldHold() bool {
+	if s.player == nil {
+		return false
+	}
+	managerLocked := s.manager != nil
+	if managerLocked {
+		s.manager.mu.RLock()
+		defer s.manager.mu.RUnlock()
+	}
+	body := s.commandBodyLocked()
+	s.inputMu.Lock()
+	defer s.inputMu.Unlock()
+	if s.inputOverflow {
+		return true
+	}
+	waitState := 0
+	if waiter, ok := body.(interface{ GetWaitState() int }); ok {
+		waitState = waiter.GetWaitState()
+	}
+	return waitState > 0 || len(s.inputQueue) > 0
 }
 
 // queueNonPlayingLine applies C's src/comm.c:597 wait/queue gate to
@@ -2634,6 +2664,10 @@ type Session struct {
 	// promptShown is C's d->has_prompt: a playing prompt was written and no
 	// line has been read since (TrackPrompt, DP-1307).
 	promptShown atomic.Bool
+	// lineHeld is set by tryExecuteNow when it queues the line just typed
+	// instead of running it. TerminalLine swaps it to decide whether the line
+	// earns a prompt: a held line does not (comm.c:613, 646-648).
+	lineHeld atomic.Bool
 	// writerDone is closed when the WebSocket writer exits, so an orderly
 	// close (goodbye, refused login) can let it flush before the socket goes.
 	writerDone chan struct{}

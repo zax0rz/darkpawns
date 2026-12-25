@@ -174,6 +174,7 @@ local function widget(kind, cons)
   function w:clear() self.log = {} end
   function w:setValue(current, maximum, text) self.value = {current, maximum, text} end
   function w:setBackgroundImage(path) self.image = path; return true end
+  function w:setClickCallback(fn) self.onClick = fn end
   return w
 end
 Geyser = {Fixed = "fixed", Dynamic = "dynamic"}
@@ -260,9 +261,9 @@ check(sent("uninstallPackage", "generic_mapper"), "generic mapper not removed")
 check(not mapperOpenedWithGenericMapper, "the map window opened while the generic mapper was still installed")
 
 -- Loading while connected with GMCP already up negotiates immediately.
-check(not sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1"]'), "negotiated with an empty gmcp table")
+check(not sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1","Group 1","World 1"]'), "negotiated with an empty gmcp table")
 fire("sysProtocolEnabled", "GMCP")
-check(sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1"]'), "no Core.Supports.Add on GMCP enable")
+check(sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1","Group 1","World 1"]'), "no Core.Supports.Add on GMCP enable")
 check(DarkPawns.ui.dock and not DarkPawns.ui.dock.hidden, "dock not built")
 check(DarkPawns.ui.map.z > DarkPawns.ui.dock.z, "the dock covers the map")
 
@@ -275,6 +276,46 @@ check(hp[1] == 80 and hp[2] == 100, "hp gauge")
 check(DarkPawns.ui.readings.hp.text:find("80 / 100", 1, true), "hp reading")
 check(DarkPawns.ui.readings.mv.text:find("98 / 100", 1, true) and DarkPawns.ui.readings.mv.text:find("MOVE", 1, true), "move reading")
 check(DarkPawns.ui.status.text:find("Walker", 1, true) and DarkPawns.ui.status.text:find("Magic User", 1, true), "status line")
+
+-- Extended v1.2.0 GMCP widgets: progression, world time, combat, affects, party, room, gear, tabs.
+gmcp.Char.Progression = {exp = 1200, tnl = 7500, bank_gold = 400, alignment = 100, position = "fighting", fighting = true}
+gmcp.World = {Time = {hour = 14, day = 1, month = 1, year = 650, sunlight = "light", sky = "cloudless"}}
+gmcp.Char.Combat = {fighting = true, target = "a cityguard", condition = "has some small wounds and scratches", health_bucket = 2}
+gmcp.Char.Affects = {affects = {"armor", "sanctuary"}}
+gmcp.Char.Items = {
+  Eq = {wield = {name = "a short sword", vnum = 3020}},
+  Inv = {{name = "a waterskin", vnum = 3138}},
+}
+gmcp.Group = {Info = {grouped = true, leader = "Walker", members = {
+  {name = "Walker", level = 7, class = "Magic User", hp = 80, maxhp = 100, mp = 20, maxmp = 20, mv = 98, maxmv = 100, leader = true, same_room = true},
+  {name = "Ally", level = 6, class = "Cleric", hp = 70, maxhp = 90, mp = 40, maxmp = 50, mv = 80, maxmv = 90, leader = false, same_room = false},
+}}}
+fire("gmcp.Char.Progression")
+fire("gmcp.World.Time")
+fire("gmcp.Char.Combat")
+fire("gmcp.Char.Affects")
+fire("gmcp.Char.Items.Eq")
+fire("gmcp.Char.Items.Inv")
+fire("gmcp.Group.Info")
+
+check(DarkPawns.ui.meta.text:find("7,500 tnl", 1, true) and DarkPawns.ui.meta.text:find("14:00", 1, true), "meta line missing progression/time")
+check(DarkPawns.ui.targetReading.text:find("a cityguard", 1, true) and DarkPawns.ui.targetGauge.value[1] == 82, "combat target bar")
+check(DarkPawns.ui.affects.text:find("sanctuary", 1, true), "affects strip")
+check(DarkPawns.ui.party.text:find("* Walker", 1, true) and DarkPawns.ui.party.text:find("(away)", 1, true), "party snapshot")
+check(DarkPawns.ui.gearPane.text:find("a short sword", 1, true) and DarkPawns.ui.gearPane.text:find("a waterskin", 1, true), "gear pane")
+
+-- Lower tab switching (click + dp tab) and unread chat indicator.
+DarkPawns.command("tab room")
+check(DarkPawns.ui.activeTab == "room" and DarkPawns.ui.chat.hidden and not DarkPawns.ui.roomPane.hidden, "dp tab room did not switch")
+gmcp.Room = {Entities = {num = 8004, players = {}, mobs = {{name = "a cityguard", target = "cityguard", fighting = true}}, items = {{name = "a fountain", target = "fountain"}}}}
+fire("gmcp.Room.Entities")
+check(DarkPawns.ui.roomPane.text:find("a cityguard", 1, true) and DarkPawns.ui.roomPane.text:find("a fountain", 1, true), "room entities pane")
+gmcp.Comm = {Channel = {Text = {channel = "gossip", talker = "Ally", text = "Ally gossips, 'ping'"}}}
+fire("gmcp.Comm.Channel.Text")
+check(DarkPawns.ui.chatUnread and DarkPawns.ui.tabs.chat.text:find("&bull;", 1, true), "unread chat dot not shown")
+DarkPawns.ui.tabs.chat.onClick()
+check(DarkPawns.ui.activeTab == "chat" and not DarkPawns.ui.chatUnread and not DarkPawns.ui.chat.hidden, "clicking chat tab did not clear unread")
+DarkPawns.ui.chat:clear()
 
 -- The lockup: the picture the package wrote, unscaled, in a row its height.
 local header = DarkPawns.ui.header.css

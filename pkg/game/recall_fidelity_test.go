@@ -131,7 +131,7 @@ func TestRecallUnmountsBeforeTransferAndLeavesMountBehind(t *testing.T) {
 	w.mu.Lock()
 	mount.ID = w.nextMobID
 	w.nextMobID++
-	w.activeMobs[mount.ID] = mount
+	w.registerActiveMobLocked(mount)
 	w.mu.Unlock()
 	recaller.SetAffect(affMounted, true)
 	recaller.MountName = mount.GetName()

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/zax0rz/darkpawns/pkg/spells"
 )
@@ -109,46 +110,83 @@ func RenderActorSkillList(actor Actor) string {
 	return ""
 }
 
+// SkillListEntry is one line of the list bare practice prints, in that line's
+// words. proficiency is how_good's word without its " (" and ")", never the
+// percent behind it. cost and cost_unit appear exactly when the line shows a
+// mana cost.
+type SkillListEntry struct {
+	Name        string `json:"name"`
+	Proficiency string `json:"proficiency"`
+	Cost        int    `json:"cost,omitempty"`
+	CostUnit    string `json:"cost_unit,omitempty"`
+}
+
+// SkillList is the list bare practice prints (RenderSkillList) as structured
+// state: the practice count, the spell/skill/art word, and one entry per
+// listed line in the order the text lists them.
+type SkillList struct {
+	Practices int              `json:"practices"`
+	Kind      string           `json:"kind"`
+	Skills    []SkillListEntry `json:"skills"`
+}
+
+// sortedSkillCatalog is C's spell_sort_info: every catalog slot in raw
+// spells[] name order, including the unused entries list_skills skips by
+// min_level. The catalog never changes once loaded, and the list is also
+// rendered ahead of every prompt for GMCP clients, so it is sorted once.
+var sortedSkillCatalog = sync.OnceValue(func() []int {
+	nums := make([]int, 0, min(skillCatalogSize(), cSkillListMaxSkills)-1)
+	for num := 1; num < skillCatalogSize() && num < cSkillListMaxSkills; num++ {
+		nums = append(nums, num)
+	}
+	sort.SliceStable(nums, func(i, j int) bool {
+		return spells.SpellRawName(nums[i]) < spells.SpellRawName(nums[j])
+	})
+	return nums
+})
+
 func RenderSkillList(p *Player) string {
+	text, _ := renderSkillList(p)
+	return text
+}
+
+// SkillListState is bare practice's list as structured state (GMCP
+// Char.Skills), from the same walk as RenderSkillList so the two cannot
+// drift: same entries, order, words, cost column, level gate and overflow
+// stop.
+func SkillListState(p *Player) SkillList {
+	_, list := renderSkillList(p)
+	return list
+}
+
+func renderSkillList(p *Player) (string, SkillList) {
 	class := p.GetClass()
 	level := p.GetLevel()
+	list := SkillList{Practices: p.GetPractices(), Kind: SplSkl(class), Skills: []SkillListEntry{}}
 
 	var b strings.Builder
-	practices := p.GetPractices()
-	if practices == 0 {
+	if list.Practices == 0 {
 		b.WriteString("You have no practice sessions remaining.\r\n")
 	} else {
 		suffix := "s"
-		if practices == 1 {
+		if list.Practices == 1 {
 			suffix = ""
 		}
-		fmt.Fprintf(&b, "You have %d practice session%s remaining.\r\n", practices, suffix)
+		fmt.Fprintf(&b, "You have %d practice session%s remaining.\r\n", list.Practices, suffix)
 	}
-	fmt.Fprintf(&b, "You know of the following %ss:\r\n", SplSkl(class))
+	fmt.Fprintf(&b, "You know of the following %ss:\r\n", list.Kind)
 
-	type entry struct {
-		num     int
-		rawName string
-	}
-	entries := make([]entry, 0, min(skillCatalogSize(), cSkillListMaxSkills)-1)
-	for num := 1; num < skillCatalogSize() && num < cSkillListMaxSkills; num++ {
-		entries = append(entries, entry{num: num, rawName: spells.SpellRawName(num)})
-	}
-	// C sort_spells sorts every catalog slot by raw spells[] name, including
-	// unused entries that list_skills later skips by min_level.
-	sort.SliceStable(entries, func(i, j int) bool { return entries[i].rawName < entries[j].rawName })
-
-	for _, e := range entries {
+	for _, num := range sortedSkillCatalog() {
 		// list_skills checks the output bound before its min_level gate on every
 		// sort position (src/spec_procs.c:175-184).
 		if b.Len() >= cSkillListMaxStringLength-32 {
 			b.WriteString("**OVERFLOW**\r\n")
 			break
 		}
-		if level < ClassSkillMinLevel(class, e.num) {
+		if level < ClassSkillMinLevel(class, num) {
 			continue
 		}
-		name := SkillCatalogName(e.num)
+		name := SkillCatalogName(num)
 		if name == "" {
 			continue
 		}
@@ -158,21 +196,29 @@ func RenderSkillList(p *Player) string {
 		// "( CCRED %d mana|psi pts CCNRM )" only when non-zero. Skills have
 		// no mana → the final %s is empty (leaving a trailing space).
 		manastring := ""
-		if mana := ManaCost(FindSkillNum(name), class, level); mana != 0 {
+		mana, unit := 0, ""
+		if mana = ManaCost(FindSkillNum(name), class, level); mana != 0 {
 			red, nrm := "", ""
 			if colorLevel(p) >= colorComplete {
 				red, nrm = ansiRed, ansiReset // CCRED/CCNRM at C_CMP (screen.h:50-51)
 			}
-			unit := "mana"
+			unit = "mana"
 			if class == ClassPsionic || class == ClassMystic {
 				unit = "psi pts" // IS_PSIONIC || IS_MYSTIC (utils.h:366,418)
 			}
 			manastring = fmt.Sprintf("( %s%d %s%s )", red, mana, unit, nrm)
 		}
-		fmt.Fprintf(&b, "%-20s %s %s\r\n", name, howGood(p.GetSkill(SkillStorageName(e.num))), manastring)
+		how := howGood(p.GetSkill(SkillStorageName(num)))
+		fmt.Fprintf(&b, "%-20s %s %s\r\n", name, how, manastring)
+		list.Skills = append(list.Skills, SkillListEntry{
+			Name:        name,
+			Proficiency: strings.TrimSuffix(strings.TrimPrefix(how, " ("), ")"),
+			Cost:        mana,
+			CostUnit:    unit,
+		})
 	}
 
-	return b.String()
+	return b.String(), list
 }
 
 // FindSkillNum resolves a skill/spell name to its number, mirroring C

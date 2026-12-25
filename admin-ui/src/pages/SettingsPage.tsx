@@ -28,7 +28,7 @@ interface SettingsView {
   staff_push: { url: string; min_level: number; min_type: number; rate_per_minute: number; token_set: boolean };
   contact: {
     to: string; smtp_host: string; smtp_port: number; smtp_user: string;
-    turnstile_hostnames?: string[]; smtp_password_set: boolean; turnstile_secret_set: boolean; effective: boolean;
+    turnstile_site_key?: string; turnstile_hostnames?: string[]; smtp_password_set: boolean; turnstile_secret_set: boolean; effective: boolean;
   };
   meta: Record<string, FieldMeta>;
 }
@@ -307,11 +307,12 @@ export function SettingsPage() {
             onClear={() => { secretUpdates.current['staff_push.token'] = ''; }} />
         </GroupCard>
 
-        <GroupCard title="Contact form" subtitle={`Needs a restart. ${contact.effective ? 'Delivery is configured.' : 'The form stays disabled until every field is set.'}`} envOverridden={view.meta.contact?.env_overridden ?? undefined}>
+        <GroupCard title="Contact form" subtitle={`Applies live. ${contact.effective ? 'Delivery is configured.' : 'The form stays disabled until every delivery field is set.'}`} envOverridden={view.meta.contact?.env_overridden ?? undefined}>
           <TextField label="Recipient" mono value={contact.to as string} onChange={(v) => setDraft('contact', { to: v })} />
           <TextField label="SMTP host" mono value={contact.smtp_host as string} onChange={(v) => setDraft('contact', { smtp_host: v })} />
           <NumberField label="SMTP port" value={contact.smtp_port as number} onChange={(v) => setDraft('contact', { smtp_port: v })} />
           <TextField label="SMTP user" mono value={contact.smtp_user as string} onChange={(v) => setDraft('contact', { smtp_user: v })} />
+          <TextField label="Turnstile site key" mono value={(contact.turnstile_site_key as string) ?? ''} placeholder="public widget key served to /contact/" onChange={(v) => setDraft('contact', { turnstile_site_key: v })} />
           <TextField label="Turnstile hostnames" mono value={(contact.turnstile_hostnames ?? []).join(', ')} onChange={(v) => setDraft('contact', { turnstile_hostnames: v.split(',').map((s) => s.trim()).filter(Boolean) })} />
           <SecretField label="SMTP password" set={view.contact.smtp_password_set}
             onSet={(v) => { secretUpdates.current['contact.smtp_password'] = v; }}

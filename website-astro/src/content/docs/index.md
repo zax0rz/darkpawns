@@ -6,7 +6,7 @@ audience: players
 verified: v0.1.8
 ---
 
-Dark Pawns is a 1994 text MUD where the cities have guildmasters, the wilderness has teeth, and the manual was mostly written at 2 AM. Pick what you're here to do.
+Dark Pawns is a 1994 text MUD where the cities have guildmasters, the wilderness has teeth, and the manual was mostly written at 2 AM. Pick what you're here to do, or [get help](/docs/support/) if something's broken.
 
 <div class="docs-paths">
 <section>

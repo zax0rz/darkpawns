@@ -147,6 +147,10 @@ and update **[`docs/research/EVIDENCE_LEDGER.tsv`](docs/research/EVIDENCE_LEDGER
 agent prose as field notes until its citations survive contact with the repository, oracle output,
 Git history, or another named primary artifact.
 
+### Pull request artifacts
+
+For changes where a visual comparison, replay excerpt or regression report materially helps review, prepare a GitHub PR artifact tied to the tested head SHA. Use the target surface's design guide for HTML reports, including `observer/DESIGN.md` for Observer. Use only public-safe synthetic examples or explicitly cleared material. Never upload private player data, hidden state, credentials, raw oracle logs or held-out fixtures. Include reproduction steps, limitations and the relevant fidelity rules in the PR itself. Retain original evidence under the existing research and census rules. Artifacts supplement the required gates. Publish only when authorized, verify the commit association and refresh after changes.
+
 ## Build & Verify
 
 ```bash
@@ -219,6 +223,8 @@ when a play-lab cleanup killed servers belonging to the v0.1.5 release census.
 decide something, stop and report to Zach. Never invoke another agent, model or
 paid service yourself (`claude`, `ultrareview`, other CLIs or APIs) to obtain
 it. Taught 2026-10-26, when an agent read "Claude reviews" as a command to run.
+
+**Subscriptions and usage.** "Paid service" means anything billed per use: API keys, pay-as-you-go credits, cloud runs. The subscription harnesses Zach has set up for the squad may be used when Zach or the brief says to: `claude`, Codex, Muse Code, the pi harness (Kimi, GLM), the Cline CLI on ClinePass, and Antigravity over ACP. Using one never replaces a review or decision the brief reserves for Zach or a named agent. The orchestrating agent may run `codexbar usage` at any time without asking (`--format toon` is cheapest) to read subscription allowances and pace the squad. Reading usage spends nothing. When an allowance runs low, finish the current step, commit, and say where to resume instead of running into the limit. How to call each harness, and in which safety mode, is in `docs/operational/agent-squad.md`.
 
 **Merging.** Never merge with `--admin` or around a failed, cancelled or pending required check. A cancelled macOS job means rerun it.
 

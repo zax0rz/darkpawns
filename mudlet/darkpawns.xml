@@ -15,7 +15,7 @@
 	<ActionPackage />
 	<ScriptPackage>
 		<ScriptGroup isActive="yes" isFolder="yes">
-			<name>Dark Pawns 1.1.6</name>
+			<name>Dark Pawns 1.2.0</name>
 			<packageName></packageName>
 			<script></script>
 			<eventHandlerList />
@@ -30,7 +30,7 @@
 -- chat window are drawn from data the server already sent alongside the text.
 
 DarkPawns = DarkPawns or {}
-DarkPawns.version = &#34;1.1.6&#34;
+DarkPawns.version = &#34;1.2.0&#34;
 DarkPawns.packageName = &#34;darkpawns&#34;
 
 -- Mudlet preinstalls its generic text mapper in every profile for a game it
@@ -51,8 +51,8 @@ end
 DarkPawns.removeGenericMapper()
 
 -- The GMCP modules this package reads. Mudlet enables Char and Room on its
--- own; Comm.Channel has to be asked for.
-DarkPawns.modules = { &#34;Char 1&#34;, &#34;Room 1&#34;, &#34;Comm.Channel 1&#34; }
+-- own; Comm.Channel, Group and World have to be asked for.
+DarkPawns.modules = { &#34;Char 1&#34;, &#34;Room 1&#34;, &#34;Comm.Channel 1&#34;, &#34;Group 1&#34;, &#34;World 1&#34; }
 
 -- Named anonymous event handlers, so reinstalling or reloading the package
 -- replaces its handlers instead of stacking a second copy of each.
@@ -504,14 +504,30 @@ local function transparent(label)
   label:setStyleSheet(&#34;background-color: transparent;&#34;)
 end
 
+local function escapeHTML(text)
+  return tostring(text or &#34;&#34;):gsub(&#34;&amp;&#34;, &#34;&amp;amp;&#34;):gsub(&#34;&lt;&#34;, &#34;&amp;lt;&#34;):gsub(&#34;&gt;&#34;, &#34;&amp;gt;&#34;)
+end
+
+-- Maps C&#39;s eight qualitative diag_char_to_char bands (0..7) to bar fill %.
+local combatBandPercent = {
+  [0] = 100, [1] = 95, [2] = 82, [3] = 62,
+  [4] = 40,  [5] = 22, [6] = 8,  [7] = 5,
+}
+
 -- An eyebrow: the site&#39;s small uppercase section label in Oxblood.
 local function eyebrow(name, text)
-  local label = Geyser.Label:new({ name = name, height = 22, v_policy = Geyser.Fixed }, ui.box)
+  local label = Geyser.Label:new({ name = name, height = 20, v_policy = Geyser.Fixed }, ui.box)
   transparent(label)
   label:echo(string.format(
     [[&lt;span style=&#34;font-family: %s; font-size: 11px; font-weight: bold; color: %s;&#34;&gt;%s&lt;/span&gt;]],
     ui.fonts.mono, ui.palette.oxblood, text))
   return label
+end
+
+local function formatNumber(n)
+  local s = tostring(math.floor(tonumber(n) or 0))
+  local out = s:reverse():gsub(&#34;(%d%d%d)&#34;, &#34;%1,&#34;):reverse()
+  return (out:gsub(&#34;^,&#34;, &#34;&#34;))
 end
 
 function ui.build()
@@ -548,11 +564,15 @@ function ui.build()
     transparent(ui.header)
   end
 
-  ui.status = Geyser.Label:new({ name = id(&#34;status&#34;), height = 26, v_policy = Geyser.Fixed }, ui.box)
+  ui.status = Geyser.Label:new({ name = id(&#34;status&#34;), height = 24, v_policy = Geyser.Fixed }, ui.box)
   ui.status:setStyleSheet(string.format(
     &#34;background-color: transparent; border-top: 1px solid %s;&#34;, ui.palette.ink))
   ui.status:echo(string.format([[&lt;span style=&#34;font-family: %s; color: %s;&#34;&gt;Not in the game yet&lt;/span&gt;]],
     ui.fonts.body, ui.palette.inkMuted))
+
+  -- Progression + world time on one compact mono line.
+  ui.meta = Geyser.Label:new({ name = id(&#34;meta&#34;), height = 18, v_policy = Geyser.Fixed }, ui.box)
+  transparent(ui.meta)
 
   -- Gauges: the reading in ink text, the bar as a thin rule of colour. HP is
   -- Oxblood, mana Ink, movement Ink-Muted: all three read by label first.
@@ -563,7 +583,7 @@ function ui.build()
     { key = &#34;mv&#34;, label = &#34;MOVE&#34;, colour = ui.palette.inkMuted },
   }) do
     local reading = Geyser.Label:new({
-      name = id(&#34;reading.&#34; .. spec.key), height = 20, v_policy = Geyser.Fixed,
+      name = id(&#34;reading.&#34; .. spec.key), height = 19, v_policy = Geyser.Fixed,
     }, ui.box)
     transparent(reading)
     reading.label = spec.label
@@ -580,18 +600,74 @@ function ui.build()
     ui.gauges[spec.key] = gauge
   end
 
+  -- Combat target condition bar (qualitative bands only, matching diagnose).
+  ui.targetReading = Geyser.Label:new({ name = id(&#34;targetReading&#34;), height = 19, v_policy = Geyser.Fixed }, ui.box)
+  transparent(ui.targetReading)
+  ui.targetGauge = Geyser.Gauge:new({ name = id(&#34;targetGauge&#34;), height = 6, v_policy = Geyser.Fixed }, ui.box)
+  ui.targetGauge.front:setStyleSheet(string.format(&#34;background-color: %s; border: none;&#34;, ui.palette.oxblood))
+  ui.targetGauge.back:setStyleSheet(string.format(
+    &#34;background-color: %s; border: 1px solid %s;&#34;, ui.palette.paper, ui.palette.ink))
+  ui.targetGauge.text:setStyleSheet(&#34;background-color: transparent;&#34;)
+  ui.targetGauge:setValue(0, 100, &#34;&#34;)
+
+  -- Active spells strip (visible affects from do_score).
+  ui.affects = Geyser.Label:new({ name = id(&#34;affects&#34;), height = 22, v_policy = Geyser.Fixed }, ui.box)
+  transparent(ui.affects)
+
+  -- Party snapshot above the map (Group.Info).
+  eyebrow(id(&#34;partyLabel&#34;), &#34;PARTY&#34;)
+  ui.party = Geyser.Label:new({ name = id(&#34;party&#34;), height = 46, v_policy = Geyser.Fixed }, ui.box)
+  transparent(ui.party)
+
   eyebrow(id(&#34;mapLabel&#34;), &#34;MAP&#34;)
   ui.map = Geyser.Mapper:new({ name = id(&#34;map&#34;), v_stretch_factor = 3 }, ui.box)
 
-  eyebrow(id(&#34;chatLabel&#34;), &#34;CHAT&#34;)
+  -- Tabbed lower panel: CHAT | ROOM | GEAR.
+  ui.tabBar = Geyser.HBox:new({ name = id(&#34;tabBar&#34;), height = 24, v_policy = Geyser.Fixed }, ui.box)
+  ui.tabs = {}
+  ui.activeTab = ui.activeTab or &#34;chat&#34;
+  ui.chatUnread = false
+  for _, spec in ipairs({
+    { key = &#34;chat&#34;, label = &#34;CHAT&#34; },
+    { key = &#34;room&#34;, label = &#34;ROOM&#34; },
+    { key = &#34;gear&#34;, label = &#34;GEAR&#34; },
+  }) do
+    local tab = Geyser.Label:new({ name = id(&#34;tab.&#34; .. spec.key) }, ui.tabBar)
+    tab.key = spec.key
+    tab.labelText = spec.label
+    tab:setClickCallback(function() ui.selectTab(spec.key) end)
+    ui.tabs[spec.key] = tab
+  end
+
+  ui.lowerPane = Geyser.Label:new({ name = id(&#34;lowerPane&#34;), v_stretch_factor = 2 }, ui.box)
+  transparent(ui.lowerPane)
+
   ui.chat = Geyser.MiniConsole:new({
     name = id(&#34;chat&#34;),
-    v_stretch_factor = 2,
+    x = 0, y = 0, width = &#34;100%&#34;, height = &#34;100%&#34;,
     color = ui.palette.canvas,
     fontSize = 10,
     autoWrap = true,
     scrollBar = true,
-  }, ui.box)
+  }, ui.lowerPane)
+
+  ui.roomPane = Geyser.Label:new({
+    name = id(&#34;roomPane&#34;),
+    x = 0, y = 0, width = &#34;100%&#34;, height = &#34;100%&#34;,
+  }, ui.lowerPane)
+  ui.roomPane:setStyleSheet(string.format(
+    &#34;background-color: %s; border: 1px solid %s; padding: 6px; qproperty-alignment: &#39;AlignTop | AlignLeft&#39;;&#34;,
+    ui.palette.paper, ui.palette.ink))
+
+  ui.gearPane = Geyser.Label:new({
+    name = id(&#34;gearPane&#34;),
+    x = 0, y = 0, width = &#34;100%&#34;, height = &#34;100%&#34;,
+  }, ui.lowerPane)
+  ui.gearPane:setStyleSheet(string.format(
+    &#34;background-color: %s; border: 1px solid %s; padding: 6px; qproperty-alignment: &#39;AlignTop | AlignLeft&#39;;&#34;,
+    ui.palette.paper, ui.palette.ink))
+
+  ui.selectTab(ui.activeTab)
 
   -- The profile has one map widget, made when the first dock was built.
   -- Placing it doesn&#39;t raise it, and a dock built later (after an upgrade)
@@ -645,11 +721,293 @@ function ui.updateStatus()
   ui.status:echo(string.format(
     [[&lt;span style=&#34;font-family: %s; color: %s;&#34;&gt;&lt;b style=&#34;color: %s;&#34;&gt;%s&lt;/b&gt; &amp;middot; level %s %s %s &amp;middot; %s gold&lt;/span&gt;]],
     ui.fonts.body, ui.palette.inkMuted, ui.palette.ink,
-    status.name or &#34;&#34;, status.level or &#34;?&#34;, status.race or &#34;&#34;, status.class or &#34;&#34;, status.gold or 0))
+    escapeHTML(status.name or &#34;&#34;), escapeHTML(status.level or &#34;?&#34;),
+    escapeHTML(status.race or &#34;&#34;), escapeHTML(status.class or &#34;&#34;),
+    formatNumber(status.gold or 0)))
+end
+
+-- Char.Progression + World.Time: compact mono meta row.
+function ui.updateMeta()
+  if not ui.meta then
+    return
+  end
+  local prog = gmcp.Char and gmcp.Char.Progression
+  local wt = gmcp.World and gmcp.World.Time
+  local leftParts = {}
+  if prog then
+    if prog.position and prog.position ~= &#34;&#34; then
+      leftParts[#leftParts + 1] = escapeHTML(prog.position)
+    end
+    if tonumber(prog.tnl) and tonumber(prog.tnl) &gt; 0 then
+      leftParts[#leftParts + 1] = formatNumber(prog.tnl) .. &#34; tnl&#34;
+    end
+    if tonumber(prog.bank_gold) and tonumber(prog.bank_gold) &gt; 0 then
+      leftParts[#leftParts + 1] = &#34;bank &#34; .. formatNumber(prog.bank_gold) .. &#34;g&#34;
+    end
+  end
+  local rightText = &#34;&#34;
+  if wt and wt.hour ~= nil then
+    local clock = string.format(&#34;%02d:00&#34;, tonumber(wt.hour) or 0)
+    local skyOrSun = (wt.sky and wt.sky ~= &#34;&#34; and wt.sky) or (wt.sunlight or &#34;&#34;)
+    if skyOrSun ~= &#34;&#34; then
+      rightText = escapeHTML(clock .. &#34; · &#34; .. skyOrSun)
+    else
+      rightText = escapeHTML(clock)
+    end
+  end
+  ui.meta:echo(string.format(
+    [[&lt;table width=&#34;100%%&#34; cellspacing=&#34;0&#34; cellpadding=&#34;0&#34;&gt;&lt;tr&gt;]] ..
+    [[&lt;td style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;%s&lt;/td&gt;]] ..
+    [[&lt;td align=&#34;right&#34; style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;%s&lt;/td&gt;]] ..
+    [[&lt;/tr&gt;&lt;/table&gt;]],
+    ui.fonts.mono, ui.palette.inkMuted, table.concat(leftParts, &#34; &amp;middot; &#34;),
+    ui.fonts.mono, ui.palette.inkMuted, rightText))
+end
+
+-- Char.Combat: {&#34;fighting&#34;,&#34;target&#34;,&#34;condition&#34;,&#34;health_bucket&#34;}
+function ui.updateCombat()
+  if not (ui.targetReading and ui.targetGauge) then
+    return
+  end
+  local combat = gmcp.Char and gmcp.Char.Combat
+  if combat and combat.fighting then
+    local bucket = tonumber(combat.health_bucket) or 0
+    local pct = combatBandPercent[bucket] or 0
+    ui.targetGauge:setValue(pct, 100, &#34;&#34;)
+    ui.targetReading:echo(string.format(
+      [[&lt;table width=&#34;100%%&#34; cellspacing=&#34;0&#34; cellpadding=&#34;0&#34;&gt;&lt;tr&gt;]] ..
+      [[&lt;td style=&#34;font-family: %s; font-size: 11px; font-weight: bold; color: %s;&#34;&gt;TARGET &amp;middot; %s&lt;/td&gt;]] ..
+      [[&lt;td align=&#34;right&#34; style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;%s&lt;/td&gt;]] ..
+      [[&lt;/tr&gt;&lt;/table&gt;]],
+      ui.fonts.mono, ui.palette.oxblood, escapeHTML(combat.target or &#34;unknown&#34;),
+      ui.fonts.mono, ui.palette.ink, escapeHTML(combat.condition or &#34;&#34;)))
+  else
+    ui.targetGauge:setValue(0, 100, &#34;&#34;)
+    ui.targetReading:echo(string.format(
+      [[&lt;span style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;TARGET &amp;middot; none&lt;/span&gt;]],
+      ui.fonts.mono, ui.palette.inkMuted))
+  end
+end
+
+-- Char.Affects: {&#34;affects&#34;:[&#34;armor&#34;,&#34;sanctuary&#34;]}
+function ui.updateAffects()
+  if not ui.affects then
+    return
+  end
+  local aff = gmcp.Char and gmcp.Char.Affects
+  local list = aff and aff.affects
+  if type(list) ~= &#34;table&#34; or #list == 0 then
+    ui.affects:echo(string.format(
+      [[&lt;span style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;No active spells&lt;/span&gt;]],
+      ui.fonts.mono, ui.palette.inkMuted))
+    return
+  end
+  local badges = {}
+  for _, name in ipairs(list) do
+    badges[#badges + 1] = string.format(
+      [[&lt;span style=&#34;font-family: %s; font-size: 11px; color: %s; background-color: %s; border: 1px solid %s;&#34;&gt;&amp;nbsp;%s&amp;nbsp;&lt;/span&gt;]],
+      ui.fonts.mono, ui.palette.ink, ui.palette.paper, ui.palette.ink, escapeHTML(name))
+  end
+  ui.affects:echo(table.concat(badges, &#34; &#34;))
+end
+
+-- Group.Info: {&#34;grouped&#34;,&#34;leader&#34;,&#34;members&#34;:[...]}
+function ui.updateParty()
+  if not ui.party then
+    return
+  end
+  local grp = gmcp.Group and gmcp.Group.Info
+  if not (grp and grp.grouped and type(grp.members) == &#34;table&#34; and #grp.members &gt; 0) then
+    ui.party:echo(string.format(
+      [[&lt;span style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;Solo (not in a group)&lt;/span&gt;]],
+      ui.fonts.mono, ui.palette.inkMuted))
+    return
+  end
+  local rows = {}
+  for i, m in ipairs(grp.members) do
+    if i &gt; 4 then
+      rows[#rows + 1] = string.format(
+        [[&lt;tr&gt;&lt;td colspan=&#34;2&#34; style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;+%d more&lt;/td&gt;&lt;/tr&gt;]],
+        ui.fonts.mono, ui.palette.inkMuted, #grp.members - 4)
+      break
+    end
+    local color = m.same_room and ui.palette.ink or ui.palette.inkMuted
+    local prefix = m.leader and &#34;* &#34; or &#34;  &#34;
+    local away = m.same_room and &#34;&#34; or &#34; (away)&#34;
+    rows[#rows + 1] = string.format(
+      [[&lt;tr&gt;&lt;td style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;%s%s L%s%s&lt;/td&gt;]] ..
+      [[&lt;td align=&#34;right&#34; style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;%d/%d hp &amp;middot; %dm&lt;/td&gt;&lt;/tr&gt;]],
+      ui.fonts.mono, color, prefix, escapeHTML(m.name or &#34;&#34;), escapeHTML(m.level or &#34;?&#34;), away,
+      ui.fonts.mono, color, tonumber(m.hp) or 0, tonumber(m.maxhp) or 0, tonumber(m.mp) or 0)
+  end
+  ui.party:echo([[&lt;table width=&#34;100%&#34; cellspacing=&#34;0&#34; cellpadding=&#34;0&#34;&gt;]] .. table.concat(rows) .. &#34;&lt;/table&gt;&#34;)
+end
+
+-- Room.Entities: {&#34;num&#34;,&#34;players&#34;:[...],&#34;mobs&#34;:[...],&#34;items&#34;:[...]}
+function ui.updateRoomEntities()
+  if not ui.roomPane then
+    return
+  end
+  local ent = gmcp.Room and gmcp.Room.Entities
+  if not ent then
+    ui.roomPane:echo(string.format(
+      [[&lt;span style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;No room data yet.&lt;/span&gt;]],
+      ui.fonts.mono, ui.palette.inkMuted))
+    return
+  end
+  local sections = {}
+  local function addSection(title, rows)
+    if #rows == 0 then
+      return
+    end
+    sections[#sections + 1] = string.format(
+      [[&lt;div style=&#34;font-family: %s; font-size: 11px; font-weight: bold; color: %s;&#34;&gt;%s&lt;/div&gt;%s]],
+      ui.fonts.mono, ui.palette.oxblood, title, table.concat(rows))
+  end
+
+  local playerRows = {}
+  for _, p in ipairs(ent.players or {}) do
+    local fight = p.fighting and string.format([[ &lt;span style=&#34;color: %s;&#34;&gt;[fighting]&lt;/span&gt;]], ui.palette.oxblood) or &#34;&#34;
+    playerRows[#playerRows + 1] = string.format(
+      [[&lt;div style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;&amp;bull; %s &lt;span style=&#34;color: %s;&#34;&gt;(%s)&lt;/span&gt;%s&lt;/div&gt;]],
+      ui.fonts.mono, ui.palette.ink, escapeHTML(p.name), ui.palette.inkMuted, escapeHTML(p.position or &#34;&#34;), fight)
+  end
+  addSection(&#34;PLAYERS&#34;, playerRows)
+
+  local mobRows = {}
+  for _, m in ipairs(ent.mobs or {}) do
+    local fight = m.fighting and string.format([[ &lt;span style=&#34;color: %s;&#34;&gt;[fighting]&lt;/span&gt;]], ui.palette.oxblood) or &#34;&#34;
+    mobRows[#mobRows + 1] = string.format(
+      [[&lt;div style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;&amp;bull; %s%s &lt;span style=&#34;color: %s;&#34;&gt;(%s)&lt;/span&gt;&lt;/div&gt;]],
+      ui.fonts.mono, ui.palette.ink, escapeHTML(m.name), fight, ui.palette.inkMuted, escapeHTML(m.target or &#34;&#34;))
+  end
+  addSection(&#34;MOBS&#34;, mobRows)
+
+  local itemRows = {}
+  for _, it in ipairs(ent.items or {}) do
+    itemRows[#itemRows + 1] = string.format(
+      [[&lt;div style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;&amp;bull; %s &lt;span style=&#34;color: %s;&#34;&gt;(%s)&lt;/span&gt;&lt;/div&gt;]],
+      ui.fonts.mono, ui.palette.ink, escapeHTML(it.name), ui.palette.inkMuted, escapeHTML(it.target or &#34;&#34;))
+  end
+  addSection(&#34;ITEMS&#34;, itemRows)
+
+  if #sections == 0 then
+    ui.roomPane:echo(string.format(
+      [[&lt;span style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;Nothing else visible here.&lt;/span&gt;]],
+      ui.fonts.mono, ui.palette.inkMuted))
+    return
+  end
+  ui.roomPane:echo(table.concat(sections, &#34;&lt;br&gt;&#34;))
+end
+
+-- Char.Items.Eq + Char.Items.Inv
+function ui.updateGear()
+  if not ui.gearPane then
+    return
+  end
+  local items = gmcp.Char and gmcp.Char.Items
+  local eq = items and items.Eq
+  local inv = items and items.Inv
+  local sections = {}
+
+  if type(eq) == &#34;table&#34; then
+    local slots = {}
+    for slot in pairs(eq) do
+      slots[#slots + 1] = slot
+    end
+    table.sort(slots)
+    if #slots &gt; 0 then
+      local rows = {}
+      for _, slot in ipairs(slots) do
+        local entry = eq[slot]
+        rows[#rows + 1] = string.format(
+          [[&lt;div style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;&lt;span style=&#34;color: %s;&#34;&gt;%s:&lt;/span&gt; %s&lt;/div&gt;]],
+          ui.fonts.mono, ui.palette.ink, ui.palette.inkMuted, escapeHTML(slot), escapeHTML(entry and entry.name or &#34;&#34;))
+      end
+      sections[#sections + 1] = string.format(
+        [[&lt;div style=&#34;font-family: %s; font-size: 11px; font-weight: bold; color: %s;&#34;&gt;EQUIPPED&lt;/div&gt;%s]],
+        ui.fonts.mono, ui.palette.oxblood, table.concat(rows))
+    end
+  end
+
+  if type(inv) == &#34;table&#34; and #inv &gt; 0 then
+    local names = {}
+    for _, entry in ipairs(inv) do
+      names[#names + 1] = escapeHTML(entry.name or &#34;&#34;)
+    end
+    sections[#sections + 1] = string.format(
+      [[&lt;div style=&#34;font-family: %s; font-size: 11px; font-weight: bold; color: %s;&#34;&gt;INVENTORY (%d)&lt;/div&gt;]] ..
+      [[&lt;div style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;%s&lt;/div&gt;]],
+      ui.fonts.mono, ui.palette.oxblood, #inv, ui.fonts.mono, ui.palette.ink, table.concat(names, &#34; &amp;middot; &#34;))
+  end
+
+  if #sections == 0 then
+    ui.gearPane:echo(string.format(
+      [[&lt;span style=&#34;font-family: %s; font-size: 11px; color: %s;&#34;&gt;Carrying nothing.&lt;/span&gt;]],
+      ui.fonts.mono, ui.palette.inkMuted))
+    return
+  end
+  ui.gearPane:echo(table.concat(sections, &#34;&lt;br&gt;&#34;))
+end
+
+function ui.renderTabBar()
+  if not ui.tabs then
+    return
+  end
+  for key, tab in pairs(ui.tabs) do
+    local active = (key == ui.activeTab)
+    if active then
+      tab:setStyleSheet(string.format(
+        &#34;background-color: %s; border-top: 1px solid %s; border-left: 1px solid %s; border-right: 1px solid %s;&#34;,
+        ui.palette.paper, ui.palette.ink, ui.palette.ink, ui.palette.ink))
+    else
+      tab:setStyleSheet(&#34;background-color: transparent; border: none;&#34;)
+    end
+    local dot = (key == &#34;chat&#34; and ui.chatUnread and not active) and &#34; &amp;bull;&#34; or &#34;&#34;
+    local colour = active and ui.palette.oxblood or ui.palette.inkMuted
+    tab:echo(string.format(
+      [[&lt;center&gt;&lt;span style=&#34;font-family: %s; font-size: 11px; font-weight: bold; color: %s;&#34;&gt;%s%s&lt;/span&gt;&lt;/center&gt;]],
+      ui.fonts.mono, colour, tab.labelText, dot))
+  end
+end
+
+function ui.selectTab(name)
+  if name ~= &#34;chat&#34; and name ~= &#34;room&#34; and name ~= &#34;gear&#34; then
+    return
+  end
+  ui.activeTab = name
+  if name == &#34;chat&#34; then
+    ui.chatUnread = false
+  end
+  if ui.chat then
+    if name == &#34;chat&#34; then ui.chat:show() else ui.chat:hide() end
+  end
+  if ui.roomPane then
+    if name == &#34;room&#34; then ui.roomPane:show() else ui.roomPane:hide() end
+  end
+  if ui.gearPane then
+    if name == &#34;gear&#34; then ui.gearPane:show() else ui.gearPane:hide() end
+  end
+  ui.renderTabBar()
+end
+
+function ui.markChatUnread()
+  if ui.activeTab ~= &#34;chat&#34; then
+    ui.chatUnread = true
+    ui.renderTabBar()
+  end
 end
 
 DarkPawns.on(&#34;ui.vitals&#34;, &#34;gmcp.Char.Vitals&#34;, ui.updateVitals)
 DarkPawns.on(&#34;ui.status&#34;, &#34;gmcp.Char.Status&#34;, ui.updateStatus)
+DarkPawns.on(&#34;ui.progression&#34;, &#34;gmcp.Char.Progression&#34;, ui.updateMeta)
+DarkPawns.on(&#34;ui.worldtime&#34;, &#34;gmcp.World.Time&#34;, ui.updateMeta)
+DarkPawns.on(&#34;ui.combat&#34;, &#34;gmcp.Char.Combat&#34;, ui.updateCombat)
+DarkPawns.on(&#34;ui.affects&#34;, &#34;gmcp.Char.Affects&#34;, ui.updateAffects)
+DarkPawns.on(&#34;ui.party&#34;, &#34;gmcp.Group.Info&#34;, ui.updateParty)
+DarkPawns.on(&#34;ui.room&#34;, &#34;gmcp.Room.Entities&#34;, ui.updateRoomEntities)
+DarkPawns.on(&#34;ui.items.inv&#34;, &#34;gmcp.Char.Items.Inv&#34;, ui.updateGear)
+DarkPawns.on(&#34;ui.items.eq&#34;, &#34;gmcp.Char.Items.Eq&#34;, ui.updateGear)
 DarkPawns.on(&#34;ui.resize&#34;, &#34;sysWindowResizeEvent&#34;, function() if ui.dock and not ui.dock.hidden then ui.layout() end end)
 
 -- Mudlet&#39;s built-in starter interface draws its own gauges and chat for
@@ -663,6 +1021,12 @@ end
 ui.build()
 ui.updateVitals()
 ui.updateStatus()
+ui.updateMeta()
+ui.updateCombat()
+ui.updateAffects()
+ui.updateParty()
+ui.updateRoomEntities()
+ui.updateGear()
 </script>
 				<eventHandlerList />
 			</Script>
@@ -936,6 +1300,9 @@ function chat.onText()
   local stamp = getTime(true, &#34;hh:mm&#34;)
   console:decho(string.format(&#34;&lt;156,148,138&gt;%s %-6s&lt;r&gt; &#34;, stamp, message.channel or &#34;&#34;))
   console:decho(ansi2decho(message.text) .. &#34;\n&#34;)
+  if DarkPawns.ui and DarkPawns.ui.markChatUnread then
+    DarkPawns.ui.markChatUnread()
+  end
 end
 
 DarkPawns.on(&#34;chat.text&#34;, &#34;gmcp.Comm.Channel.Text&#34;, chat.onText)
@@ -968,12 +1335,18 @@ function DarkPawns.command(argument)
     if DarkPawns.ui.chat then
       DarkPawns.ui.chat:clear()
     end
+  elseif argument == &#34;tab chat&#34; or argument == &#34;tab room&#34; or argument == &#34;tab gear&#34; then
+    local tab = argument:sub(5)
+    if DarkPawns.ui and DarkPawns.ui.selectTab then
+      DarkPawns.ui.selectTab(tab)
+    end
   else
     cecho(string.format(&#34;\n&lt;ansi_white&gt;[ Dark Pawns %s ]&lt;reset&gt;\n&#34;, DarkPawns.version))
     cecho(&#34;  &lt;yellow&gt;dp hide&lt;reset&gt;   - hide the dock\n&#34;)
     cecho(&#34;  &lt;yellow&gt;dp show&lt;reset&gt;   - bring it back\n&#34;)
     cecho(&#34;  &lt;yellow&gt;dp clear&lt;reset&gt;  - clear the main window (the game&#39;s clear can&#39;t in Mudlet)\n&#34;)
     cecho(&#34;  &lt;yellow&gt;dp clear chat&lt;reset&gt; - clear the chat window\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp tab &lt;chat|room|gear&gt;&lt;reset&gt; - switch the lower dock tab\n&#34;)
     cecho(&#34;  &lt;yellow&gt;dp map&lt;reset&gt;    - load the world map (replaces this profile&#39;s map)\n&#34;)
     cecho(&#34;  Double-click a room on the map to walk there.\n&#34;)
   end

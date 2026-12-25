@@ -23,11 +23,11 @@ with sample coverage. Dates and daily boundaries use UTC.
 - **Players online** counts characters registered in the world, including bodies
   still present after a connection loss. Login screens aren't players online.
 - **Logins** counts successful returning-character authentication, including
-  authenticated duplicate/reconnect attempts. Guests and new characters are
+  authenticated duplicate/reconnect attempts. New characters are
   excluded. It isn't a count of unique people.
 - **New characters** counts accepted character creation after persistence succeeds.
 - **Player deaths** counts players, including death traps. Mob deaths don't
-  count in this tile. Guest deaths use a generic Guest name.
+  count in this tile.
 - **Errors and warnings** count emitted structured server log records. Mudlog,
   the in-game staff activity log, uses OFF/BRF/NRM/CMP visibility types; those
   aren't severity levels.
@@ -64,7 +64,7 @@ or a trap. If the game supplied no cause, the page says so.
 Names of hidden staff follow your current immortal level. Counts can include
 activity whose names you can't see. Player killers are labeled **Another player**.
 The list saves character names and game details, with no addresses, credentials
-or chat. Guests don't count as returning-character sign-ins.
+or chat.
 
 Details are saved for seven days, up to 20,000 entries. The page shows when this
 recording began. Older releases saved counts without names and included mobs in

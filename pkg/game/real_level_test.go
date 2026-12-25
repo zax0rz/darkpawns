@@ -13,7 +13,7 @@ func TestRealLevel(t *testing.T) {
 
 	mob := NewMob(&parser.Mob{VNum: 100, Keywords: "guard", ShortDesc: "a guard", Level: 10}, 1001)
 	mob.world = w
-	w.activeMobs[mob.GetID()] = mob
+	w.registerActiveMobLocked(mob)
 
 	if got := realLevel(mortal, w); got != 5 {
 		t.Fatalf("unswitched player realLevel = %d, want 5", got)
@@ -80,7 +80,7 @@ func TestVisibilitySitesUseRealLevel(t *testing.T) {
 		// Mob-switched observer routes through MobileDescriptorOwner.
 		mob := NewMob(&parser.Mob{VNum: 101, Keywords: "imp", ShortDesc: "an imp", Level: 3}, 1001)
 		mob.world = w
-		w.activeMobs[mob.GetID()] = mob
+		w.registerActiveMobLocked(mob)
 		w.MobileDescriptorOwner = func(m *MobInstance) *Player {
 			if m == mob {
 				return imm
@@ -164,7 +164,7 @@ func TestVisibilitySkipsSwitchLookupWithoutInvisLevel(t *testing.T) {
 	mortal.SetLevel(5)
 	mob := NewMob(&parser.Mob{VNum: 100, Keywords: "guard", ShortDesc: "a guard", Level: 10}, 1001)
 	mob.world = w
-	w.activeMobs[mob.GetID()] = mob
+	w.registerActiveMobLocked(mob)
 	lookups := 0
 	w.MobileDescriptorOwner = func(*MobInstance) *Player { lookups++; return nil }
 

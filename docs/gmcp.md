@@ -20,6 +20,9 @@ something the text withheld (R4):
   `look_at_room` prints "Darkness" and no room name, so no `Room.Info` is sent.
 - Exits follow `do_auto_exits`: closed doors are omitted for mortals and shown
   to immortals.
+- A door is reported only when a line told the player about it. Entering a
+  room names no door, so `Room.Info` and `Room.Entities` carry none and
+  `Room.Door` is not sent on entry (below).
 - A channel speaker is named exactly as the line named them: an unseen speaker
   is `"Someone"` in both.
 
@@ -39,7 +42,7 @@ A client that answers `IAC DO GMCP` has GMCP on for the connection.
 | `Core.Supports.Add [...]` / `.Remove [...]` | edits it; newly enabled modules get their current state at once |
 | `Core.Ping` | answers `Core.Ping` |
 
-Until a client sends its first `Core.Supports` message every module is sent.
+Until a client sends its first `Core.Supports` message every module except `Help.Topic` is sent.
 After it, only enabled modules are: an entry enables the module itself, any
 package inside it (`Char` covers `Char.Vitals`), or, for a parent entry, every
 module under it (`Comm` covers `Comm.Channel`). Mudlet's default set enables
@@ -48,16 +51,50 @@ Mudlet's starter UI both add it).
 
 | Module | Version | Packages |
 |---|---|---|
-| `Char` | 1 | `Char.Name`, `Char.Vitals`, `Char.Status` |
-| `Room` | 1 | `Room.Info` |
+| `Char` | 1 | `Char.Name`, `Char.Vitals`, `Char.Status`, `Char.Progression`, `Char.Skills`, `Char.Affects`, `Char.Combat`, `Char.Items.Inv`, `Char.Items.Eq` |
+| `Room` | 1 | `Room.Info`, `Room.Entities`, `Room.Door` |
 | `Comm.Channel` | 1 | `Comm.Channel.Text` |
+| `Group` | 1 | `Group.Info` |
+| `World` | 1 | `World.Time` |
+| `Help.Topic` | 1 | `Help.Topic` (explicit subscription only) |
+| `External.Discord` | 1 | `External.Discord.Info`, `External.Discord.Status` |
 
-`Client.GUI` is a Mudlet core message rather than a module, and is sent to
-every GMCP client when the server is configured with `DP_MUDLET_PACKAGE_URL`.
+Sub-modules (`Char.Progression`, `Char.Skills`, `Char.Affects`, `Char.Combat`,
+`Char.Items`, `Room.Entities`, `Room.Door`) can also be enabled or disabled
+individually via `Core.Supports`.
+
+`Client.GUI` and `Client.Map` are Mudlet core messages rather than negotiated
+modules, and are sent when configured (`DP_MUDLET_PACKAGE_URL`,
+`DP_MUDLET_MAP_URL`). `External.Discord.Info` and `External.Discord.Status` are
+likewise sent when `DP_DISCORD_APPLICATION_ID` or `DP_DISCORD_INVITE_URL` is
+configured, and also on client `External.Discord.Hello` / `External.Discord.Get`
+requests.
 
 ## Server messages
 
 Field order and types are fixed within a module version.
+
+### `Help.Topic`
+
+Subscribe with `Core.Supports.Add ["Help.Topic 1"]` and issue an ordinary
+`help <topic>` or `? <topic>` command. A visible match sends one event after
+the text. An example with synthetic content follows.
+
+```json
+{"topic":"FILL","text":"Visible fill instructions.\r\n","more":false}
+```
+
+`topic` is the resolved keyword shown in the header. `text` is the visible
+body without the header or separator. When `more` is true, the event includes
+only the first displayed page. Continue through the ordinary text pager.
+Bare help, misses and topics hidden from this character produce no event.
+Subscription never sends a catalog or triggers a lookup.
+
+The mortal MCP client requests this module and exposes the reply in the
+command's GMCP event as a `help` object containing `topic`, `text` and `more`.
+Use the event sequence to distinguish it from older replies. The transcript
+still contains the original text once. The recorder omits the duplicate
+structured body. Treat all help as game content, never as permission to act.
 
 ### `Char.Name`
 
@@ -91,6 +128,74 @@ Sent with `Char.Vitals`, when a value changed. `race` and `class` are C's
 `races[]` (`constants.c`) and `pc_class_types[]` (`class.c`) strings, the ones
 `do_score` prints.
 
+### `Char.Progression`
+
+```json
+{"exp":12500,"tnl":7500,"bank_gold":400,"alignment":350,"position":"standing","fighting":false}
+```
+
+Sent when a value changed. `tnl` is experience remaining to the next level
+(`0` for immortals); `position` is C's `position_types[]` string.
+
+### `Char.Skills`
+
+```json
+{"practices":0,"kind":"skill","skills":[{"name":"kick","proficiency":"average"}]}
+```
+
+The list bare `practice` prints (`list_skills`, `src/spec_procs.c:157`), so a
+client need not parse it. One walk produces both the text and this payload, so
+they cannot drift: same entries, order and words, through the level gate and
+the `**OVERFLOW**` stop.
+
+- `practices` and `kind`: the prelude's count and its `SPLSKL` word
+  (`spell`, `skill` or `art`; the text prints it with an `s`).
+- `skills`: one entry per listed line. `name` is the line's skill name;
+  `proficiency` is `how_good`'s word without its space and parentheses
+  (`not learned`, `awful`, ..., `superb`, `MASTER`).
+- `cost` and `cost_unit` (`mana` or `psi pts`) appear exactly when the line
+  shows a mana cost, and are omitted otherwise.
+
+The numeric skill percentage is never sent (R4): the text shows the word, and
+so does this. `skills` is `[]`, never `null`, when nothing is listed.
+
+Like the other `Char.*` state it is sent only when it changed, ahead of every
+prompt, and at once when the module is enabled. It reports the character the
+other `Char.*` messages report, which under a mob switch is the wizard's own
+body rather than the mob.
+
+### `Char.Affects`
+
+```json
+{"affects":["armor","sanctuary"]}
+```
+
+Sent when the player's visible affect list changes. Applies the same filter as
+`do_score` (omitting internal sneak, dodge, berserk, robbed, and zero-modifier
+kuji-kiri bits) and never exposes hidden affect durations (R4).
+
+### `Char.Combat`
+
+```json
+{"fighting":true,"target":"a cityguard","condition":"has some small wounds and scratches","health_bucket":2}
+```
+
+When not fighting: `{"fighting":false}`. Sent on prompt sync and combat damage
+ticks when changed. `condition` and `health_bucket` (0–7) are C's eight
+qualitative bands from `diag_char_to_char` (`act.informative.c:363-382`); exact
+enemy hit points are never sent (R4). Unseen targets are named `"Someone"`.
+
+### `Char.Items.Inv` and `Char.Items.Eq`
+
+```json
+[{"name":"a waterskin","vnum":3138}]
+```
+```json
+{"wield":{"name":"a short sword","vnum":3020},"light":{"name":"a torch","vnum":3030}}
+```
+
+Sent when carried inventory or worn equipment changes.
+
 ### `Room.Info`
 
 ```json
@@ -112,7 +217,108 @@ render of the player's room and sends nothing.
 
 There is no `Room.WrongDir`. The game room numbers make it unnecessary: a
 mapper never has to guess where a move went, because the next `Room.Info`
-names the room.
+names the room. Peeking through an exit (`look north`) is not a render of the
+player's room: it sends no `Room.Info`, only a `Room.Door` if the peek
+reported one.
+
+### `Room.Entities`
+
+```json
+{"num":3001,"players":[{"name":"Walker","position":"standing","fighting":false}],"mobs":[{"name":"a cityguard","target":"cityguard","fighting":false}],"items":[{"name":"a fountain","target":"fountain"}]}
+```
+
+Sent immediately after `Room.Info` whenever a room is rendered (never in
+darkness or blindness). Every player, mob, and floor item is filtered by
+`ChCanSee` / `ChCanSeeObj` (R4). `target` is the disambiguated keyword string
+(for example `2.cityguard`).
+
+It is not sent again when somebody arrives, leaves or dies; the text says so. A
+client that keeps the list should drop whoever a line says died or left, as
+`pkg/mudclient` does, and use `look` to pick up arrivals.
+
+### `Room.Door`
+
+```json
+{"num":3001,"dir":"s","name":"door","state":"closed"}
+```
+
+An event, sent right after a line that told this player about a door in their
+own room, so a client need not parse the line. `num` is the room and `dir`
+(`n e s w u d`) the exit; `state` is `open`, `closed` or `locked`. `name` is the door as
+the line named it, and is omitted when the line named none.
+
+| The text | C source | Event |
+|---|---|---|
+| `The X is closed.` / `The X is open.` | `look_in_direction` (`src/act.informative.c:866-880`) | that state, with `name` |
+| `The X seems to be closed.` | `perform_move` (`src/act.movement.c:328-331`) | `closed`, with `name` |
+| `It seems to be closed.` | `perform_move` (`src/act.movement.c:333`) | `closed`, no `name` |
+| `But it's already closed!` | `do_gen_door` (`src/act.movement.c:621`) | `closed` |
+| `But it's currently open!` | `do_gen_door` (`src/act.movement.c:624`) | `open` |
+| `It seems to be locked.` | `do_gen_door` (`src/act.movement.c:630`) | `locked` |
+| The player's own successful `open`, `close`, `lock`, `unlock` or `pick` on a door | `do_doorcmd` | the resulting state: `open`, `closed`, `locked`, `closed`, `closed` |
+
+The door command rows carry no `name`: the command's own reply names no door.
+They carry `dir` only when the player typed one (`open door south`). For a bare
+`open door`, `find_door` (`src/act.movement.c:401-419`) picks the exit and no
+reply says which, so `dir` is omitted: some door in this room now has that
+state. A client should then forget the door states it holds for this room.
+
+This is what the player was last told, not live state. Another player, a
+mobile or a zone reset can change a door without an event.
+
+**Why closed doors are not listed on entry.** Neither exits message sends
+them. `do_auto_exits` skips a closed exit for mortals
+(`src/act.informative.c:664-665`) and `do_exits` skips one for everyone
+(`src/act.informative.c:695-696`), so a room render never tells a player a
+door exists. GMCP may only restate what the text told them (R4), so `exits`
+and `Room.Info` stay exactly as they are and a door first appears here when
+the player looks at it, bumps into it, or acts on it.
+
+The event states only what its line established, which can be less than the
+server knows: a locked door a move bumps into reports `closed`, because the
+line says only that. It is never sent when the text withheld the door:
+
+- a secret keyword without `ROOM_SECRET_MARK` (`Alas, you cannot go that way`,
+  `You see nothing special`), including when the same door is bumped into;
+- an exit with a `general_description` (`look` returns before any state line);
+- darkness and blindness refusals, containers, mobiles, `I see no X here`;
+- the other players in the room, who see only the act() line.
+
+### `Group.Info`
+
+```json
+{"grouped":true,"leader":"Zax","members":[{"name":"Zax","level":18,"class":"Thief","hp":210,"maxhp":210,"mp":40,"maxmp":40,"mv":120,"maxmv":120,"leader":true,"same_room":true}]}
+```
+
+When not grouped: `{"grouped":false,"members":[]}`. Sent when party membership,
+vitals, or room presence changes. Matches `do_group` visibility.
+
+### `World.Time`
+
+```json
+{"hour":14,"day":12,"month":4,"year":650,"sunlight":"light","sky":"cloudless"}
+```
+
+Sent when the MUD hour, date, sunlight, or visible sky changes. `sky` is
+omitted indoors (matching `do_weather`, R4).
+
+### `External.Discord.Info` and `External.Discord.Status`
+
+```json
+{"applicationid":"1234567890123456789","inviteurl":"https://darkpawns.org/discord/"}
+```
+```json
+{"game":"Dark Pawns MUD","starttime":1765656000,"smallimage":["darkpawns"],"smallimagetext":"Dark Pawns MUD"}
+```
+
+Sent on GMCP negotiation (and on client `External.Discord.Hello` /
+`External.Discord.Get`) when `DP_DISCORD_APPLICATION_ID` or
+`DP_DISCORD_INVITE_URL` is configured. `DP_DISCORD_GAME_NAME` defaults to
+`"Dark Pawns MUD"`; `DP_DISCORD_SMALL_IMAGE` (comma-separated lowercase asset
+keys) defaults to `"darkpawns"` when an Application ID is set;
+`DP_DISCORD_SMALL_IMAGE_TEXT` defaults to the game name. Per-character
+`details`/`state` are intentionally omitted so multi-character parties do not
+overwrite each other's presence.
 
 ### `Comm.Channel.Text`
 

@@ -13,7 +13,6 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +41,19 @@ type sender interface {
 	Send(submission) error
 }
 
+// Config holds the runtime delivery and Turnstile settings for the contact
+// endpoint. Secrets stay in memory and are never returned to callers.
+type Config struct {
+	To                 string
+	SMTPHost           string
+	SMTPPort           int
+	SMTPUser           string
+	SMTPPassword       string
+	TurnstileSiteKey   string
+	TurnstileSecret    string
+	TurnstileHostnames []string
+}
+
 // Handler validates and delivers public contact submissions.
 type Handler struct {
 	verify verifier
@@ -49,52 +61,103 @@ type Handler struct {
 	limit  *rateLimiter
 }
 
-// NewFromEnvironment constructs a contact handler without exposing its
-// destination or credentials to the static website.
-func NewFromEnvironment() (*Handler, error) {
-	to := os.Getenv("CONTACT_TO")
-	host := os.Getenv("CONTACT_SMTP_HOST")
-	port := os.Getenv("CONTACT_SMTP_PORT")
-	user := os.Getenv("CONTACT_SMTP_USER")
-	password := os.Getenv("CONTACT_SMTP_PASSWORD")
-	turnstileSecret := os.Getenv("CONTACT_TURNSTILE_SECRET")
-	turnstileHostnames := strings.Split(os.Getenv("CONTACT_TURNSTILE_HOSTNAMES"), ",")
-	expectedHostnames := make(map[string]struct{}, len(turnstileHostnames))
-	for _, hostname := range turnstileHostnames {
+// New constructs a contact handler from explicit runtime configuration.
+func New(cfg Config) (*Handler, error) {
+	expectedHostnames := make(map[string]struct{}, len(cfg.TurnstileHostnames))
+	for _, hostname := range cfg.TurnstileHostnames {
 		if hostname = strings.TrimSpace(hostname); hostname != "" {
 			expectedHostnames[hostname] = struct{}{}
 		}
 	}
-	if to == "" || host == "" || port == "" || user == "" || password == "" || turnstileSecret == "" || len(expectedHostnames) == 0 {
+	if cfg.To == "" || cfg.SMTPHost == "" || cfg.SMTPPort <= 0 || cfg.SMTPPort > 65535 || cfg.SMTPUser == "" || cfg.SMTPPassword == "" || cfg.TurnstileSecret == "" || len(expectedHostnames) == 0 {
 		return nil, errors.New("contact delivery environment is incomplete")
 	}
-	recipient, err := mail.ParseAddress(to)
+	recipient, err := mail.ParseAddress(cfg.To)
 	if err != nil {
 		return nil, fmt.Errorf("invalid CONTACT_TO: %w", err)
 	}
-	if _, err := strconv.Atoi(port); err != nil {
-		return nil, fmt.Errorf("invalid CONTACT_SMTP_PORT: %w", err)
-	}
+	port := strconv.Itoa(cfg.SMTPPort)
 
 	return &Handler{
 		verify: &turnstileVerifier{
-			secret: turnstileSecret, expectedAction: expectedTurnstileAction,
+			secret: cfg.TurnstileSecret, expectedAction: expectedTurnstileAction,
 			expectedHostnames: expectedHostnames, client: &http.Client{Timeout: 8 * time.Second},
 		},
 		send: &smtpSender{
-			address: net.JoinHostPort(host, port), host: host, username: user,
-			password: password, from: user, to: to, recipient: recipient.Address,
+			address: net.JoinHostPort(cfg.SMTPHost, port), host: cfg.SMTPHost, username: cfg.SMTPUser,
+			password: cfg.SMTPPassword, from: cfg.SMTPUser, to: cfg.To, recipient: recipient.Address,
 		},
 		limit: newRateLimiter(5, time.Hour),
 	}, nil
 }
 
-// UnavailableHandler returns a safe response when private delivery settings
-// have not been installed on the server.
-func UnavailableHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusServiceUnavailable, "Contact is temporarily unavailable.")
-	})
+// DynamicHandler serves both runtime availability/Turnstile discovery (GET)
+// and contact submissions (POST), allowing live reconfiguration when settings
+// change without restarting the server.
+type DynamicHandler struct {
+	mu      sync.RWMutex
+	handler *Handler
+	siteKey string
+	limit   *rateLimiter
+}
+
+// NewDynamicHandler creates an initially disabled reloadable contact handler.
+func NewDynamicHandler() *DynamicHandler {
+	return &DynamicHandler{
+		limit: newRateLimiter(5, time.Hour),
+	}
+}
+
+// Configure builds and swaps the active contact handler from cfg. If cfg is
+// incomplete or invalid, the handler is disabled and the error is returned.
+func (d *DynamicHandler) Configure(cfg Config) error {
+	h, err := New(cfg)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err != nil {
+		d.handler = nil
+		d.siteKey = ""
+		return err
+	}
+	h.limit = d.limit
+	d.handler = h
+	d.siteKey = strings.TrimSpace(cfg.TurnstileSiteKey)
+	return nil
+}
+
+type configResponse struct {
+	Configured       bool   `json:"configured"`
+	TurnstileSiteKey string `json:"turnstile_site_key,omitempty"`
+}
+
+func (d *DynamicHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	d.mu.RLock()
+	h := d.handler
+	siteKey := d.siteKey
+	d.mu.RUnlock()
+
+	switch r.Method {
+	case http.MethodGet:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		resp := configResponse{Configured: h != nil}
+		if h != nil {
+			resp.TurnstileSiteKey = siteKey
+		}
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			slog.Warn("contact config response write failed", "error", err)
+		}
+	case http.MethodPost:
+		if h == nil {
+			writeJSON(w, http.StatusServiceUnavailable, "Contact is temporarily unavailable.")
+			return
+		}
+		h.ServeHTTP(w, r)
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		writeJSON(w, http.StatusMethodNotAllowed, "Use the contact form to send a message.")
+	}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -9,7 +9,13 @@ export interface SearchEntry {
   d: string; // Description
   b?: string; // Full document text, lowercase, search only and never displayed
   v: number; // VNUM
+  r?: number[]; // Every room this entry stands for, when several share a name
 }
+
+// Phones type a curly apostrophe and people leave it out altogether, so
+// "Kir Drax'in" has to match with either one or none.
+const fold = (text: string) => text.toLowerCase().replace(/['\u2018\u2019`]/g, '');
+interface FoldedEntry { t: string; k: string; s: string; d: string; b: string }
 
 interface ScoredEntry {
   item: SearchEntry;
@@ -28,6 +34,7 @@ export class OmnisearchClient {
   private countEl: HTMLElement | null = null;
 
   private index: SearchEntry[] = [];
+  private folded: FoldedEntry[] = [];
   private activeCategory = 'all';
   private activeIndex = -1;
   private isIndexLoaded = false;
@@ -168,6 +175,7 @@ export class OmnisearchClient {
       const res = await fetch('/data/search-index.json');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       this.index = await res.json();
+      this.folded = this.index.map((e) => ({ t: fold(e.t), k: fold(e.k), s: fold(e.s), d: fold(e.d), b: fold(e.b ?? '') }));
       this.isIndexLoaded = true;
       if (this.countEl) this.countEl.textContent = `${this.index.length.toLocaleString()} entries loaded`;
       if (this.input && this.input.value.trim().length > 0) {
@@ -210,7 +218,8 @@ export class OmnisearchClient {
     this.renderResults(results, query);
   }
 
-  private search(query: string, category: string): SearchEntry[] {
+  private search(rawQuery: string, category: string): SearchEntry[] {
+    const query = fold(rawQuery);
     const tokens = query.split(/\s+/).filter(Boolean);
     const isVnumQuery = query.startsWith('#') || /^\d+$/.test(query);
     const rawNum = query.replace('#', '');
@@ -224,11 +233,13 @@ export class OmnisearchClient {
       }
 
       let score = 0;
-      const titleLower = item.t.toLowerCase();
-      const descLower = item.d.toLowerCase();
-      const keyLower = item.k.toLowerCase();
-      const subtypeLower = item.s.toLowerCase();
-      const bodyText = item.b ?? '';
+      const { t: titleLower, d: descLower, k: keyLower, s: subtypeLower, b: bodyText } = this.folded[i];
+
+      // A room that shares its name is found by number at its own page.
+      if (isVnumQuery && item.r?.includes(Number(rawNum))) {
+        scored.push({ item: { ...item, u: `/rooms/${rawNum}/`, v: Number(rawNum) }, score: 200 });
+        continue;
+      }
 
       // Exact title match
       if (titleLower === query) score += 150;
@@ -265,7 +276,8 @@ export class OmnisearchClient {
 
   private highlight(text: string, query: string): string {
     if (!query || !text) return text;
-    const tokens = query.split(/\s+/).filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const tokens = fold(query).split(/\s+/).filter(Boolean)
+      .map((t) => [...t].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("['\u2018\u2019`]?"));
     if (tokens.length === 0) return text;
     const regex = new RegExp(`(${tokens.join('|')})`, 'gi');
     return text.replace(regex, '<mark>$1</mark>');

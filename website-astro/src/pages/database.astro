@@ -373,6 +373,10 @@ const itemCount = items.length.toLocaleString('en-US');
     max-width: 14rem;
   }
 
+  /* The zone list arrives with the data. Reserving its full width keeps the
+     filters from wrapping, and the page from jumping, when it does. */
+  #filter-zone { width: 14rem; }
+
   .filter-field select:hover,
   .filter-field select:focus {
     border-color: var(--ink);
@@ -1014,7 +1018,8 @@ const itemCount = items.length.toLocaleString('en-US');
       gap: var(--space-2xs);
     }
 
-    .filter-field select {
+    .filter-field select,
+    #filter-zone {
       width: 100%;
       max-width: none;
       padding: var(--space-xs) var(--space-sm);

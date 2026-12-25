@@ -36,9 +36,20 @@ const GMCPMessageSetVersion = 1
 // gmcpModules are the modules this server implements, at the version Core.Supports
 // negotiation accepts.
 var gmcpModules = map[string]int{
-	"Char":         1,
-	"Room":         1,
-	"Comm.Channel": 1,
+	"Char":             1,
+	"Char.Progression": 1,
+	"Char.Affects":     1,
+	"Char.Combat":      1,
+	"Char.Items":       1,
+	"Char.Skills":      1,
+	"Room":             1,
+	"Room.Entities":    1,
+	"Room.Door":        1,
+	"Comm.Channel":     1,
+	"Group":            1,
+	"World":            1,
+	"Help.Topic":       1,
+	"External.Discord": 1,
 }
 
 // MsgGMCP carries one encoded GMCP message from the session to a telnet
@@ -87,6 +98,16 @@ type (
 		Talker  string `json:"talker"`
 		Text    string `json:"text"`
 	}
+	// gmcpRoomDoor is one door line the player was just sent: num is their
+	// own room, state what that line established, and name the door as the
+	// line named it (omitted when it named none). dir is omitted when the
+	// player typed no direction, because the reply does not say which exit.
+	gmcpRoomDoor struct {
+		Num   int    `json:"num"`
+		Dir   string `json:"dir,omitempty"`
+		Name  string `json:"name,omitempty"`
+		State string `json:"state"`
+	}
 	gmcpClientGUI struct {
 		Version string `json:"version"`
 		URL     string `json:"url"`
@@ -124,9 +145,20 @@ type gmcpState struct {
 	version    string
 	// last* hold the most recent payload sent, so a prompt only carries a
 	// message when its values changed.
-	lastName   string
-	lastVitals string
-	lastStatus string
+	lastName        string
+	lastVitals      string
+	lastStatus      string
+	lastProgression string
+	lastAffects     string
+	lastCombat      string
+	lastInv         string
+	lastEq          string
+	lastGroup       string
+	lastWorldTime   string
+	lastSkills      string
+	// discordStartTime pins the Unix timestamp reported in External.Discord.Status
+	// for the lifetime of this session.
+	discordStartTime int64
 }
 
 // gmcpGUI is the Mudlet package the server offers through Client.GUI. It is
@@ -175,6 +207,8 @@ func (s *Session) EnableGMCP() {
 	}
 	s.sendGMCPClientGUI()
 	s.sendGMCPClientMap()
+	s.sendGMCPDiscordInfo()
+	s.sendGMCPDiscordStatus()
 	if s.player != nil && s.IsAuthenticated() {
 		s.gmcpSync()
 	}
@@ -210,6 +244,11 @@ func (s *Session) HandleGMCP(pkg, payload string) {
 		s.applyGMCPSupports(strings.ToLower(pkg), entries)
 	case "core.ping":
 		s.sendGMCPRaw("Core.Ping", "")
+	case "external.discord.hello":
+		s.sendGMCPDiscordInfo()
+		s.sendGMCPDiscordStatus()
+	case "external.discord.get":
+		s.sendGMCPDiscordStatus()
 	}
 }
 
@@ -248,6 +287,10 @@ func (s *Session) applyGMCPSupports(op string, entries []string) {
 	// a wait for the next change.
 	if added {
 		s.gmcp.lastName, s.gmcp.lastVitals, s.gmcp.lastStatus = "", "", ""
+		s.gmcp.lastProgression, s.gmcp.lastAffects, s.gmcp.lastCombat = "", "", ""
+		s.gmcp.lastInv, s.gmcp.lastEq = "", ""
+		s.gmcp.lastGroup, s.gmcp.lastWorldTime = "", ""
+		s.gmcp.lastSkills = ""
 	}
 	s.gmcp.mu.Unlock()
 	if added && s.player != nil && s.IsAuthenticated() {
@@ -275,7 +318,7 @@ func lookupGMCPModule(module string) (int, bool) {
 }
 
 // gmcpWants reports whether the client should receive package pkg: GMCP is
-// on, and either the client never negotiated modules or it enabled pkg's
+// on, and either the client accepts the defaults or it enabled pkg's
 // module or a parent of it ("Char" covers "Char.Vitals").
 func (s *Session) gmcpWants(pkg string) bool {
 	s.gmcp.mu.Lock()
@@ -284,7 +327,8 @@ func (s *Session) gmcpWants(pkg string) bool {
 		return false
 	}
 	if !s.gmcp.negotiated {
-		return true
+		// Help is a potentially large reply. Only subscribers receive it.
+		return !strings.EqualFold(pkg, "Help.Topic")
 	}
 	name := strings.ToLower(pkg)
 	for {
@@ -424,9 +468,11 @@ func (s *Session) gmcpSync() {
 		Class: gmcpTableName(game.PCClassTypes, p.GetClass()),
 		Gold:  p.GetGold(),
 	}, &s.gmcp.lastStatus)
+	s.gmcpSyncRichLocked()
 }
 
-// gmcpVitals sends Char.Vitals when hit points, mana, or movement changed.
+// gmcpVitals sends Char.Vitals (and Char.Combat if fighting) when hit points,
+// mana, or movement changed.
 func (s *Session) gmcpVitals() {
 	if s.player == nil || !s.GMCPEnabled() {
 		return
@@ -434,6 +480,7 @@ func (s *Session) gmcpVitals() {
 	s.gmcp.syncMu.Lock()
 	defer s.gmcp.syncMu.Unlock()
 	s.gmcpVitalsLocked()
+	s.gmcpCombatLocked(s.player)
 }
 
 func (s *Session) gmcpVitalsLocked() {
@@ -471,6 +518,7 @@ func (s *Session) gmcpRoomInfoForPlayer(roomVNum int, player *game.Player) {
 		Environment: environment,
 		Exits:       gmcpVisibleExits(room, player.GetLevel() >= game.LVL_IMMORT),
 	})
+	s.gmcpRoomEntitiesForPlayer(roomVNum, player)
 }
 
 // gmcpVisibleExits lists the exits C's do_auto_exits shows: every exit with a
@@ -524,6 +572,19 @@ func (o gmcpObserver) ChannelLine(p *game.Player, channel, talker, line string) 
 		o.m.mu.RUnlock()
 		if matches {
 			s.gmcpChannelText(channel, talker, line)
+		}
+	}
+}
+
+// DoorShown mirrors one door line to the player who was sent it, and to
+// nobody else in the room: the room's own act() line is text only.
+func (o gmcpObserver) DoorShown(p *game.Player, roomVNum int, dir, name, state string) {
+	if s, ok := o.m.bodySessionByName(p.Name); ok && s != nil {
+		o.m.mu.RLock()
+		matches := s.player == p
+		o.m.mu.RUnlock()
+		if matches {
+			s.sendGMCP("Room.Door", gmcpRoomDoor{Num: roomVNum, Dir: dir, Name: name, State: state})
 		}
 	}
 }

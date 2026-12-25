@@ -693,9 +693,7 @@ func (s *Spawner) removeMobFromRoom(roomVNum, mobVNum int) *MobInstance {
 			continue
 		}
 		s.world.destroyMobPossessions(mob)
-		mob.mu.Lock()
-		mob.Flags |= 1 << uint(MobFlagExtract)
-		mob.mu.Unlock()
+		s.world.ExtractMob(mob)
 		// Private placement caches are not C's global counts. Release their
 		// references now; World retains the marked body until the existing drain.
 		s.RemoveMobInstance(mobVNum, mob)

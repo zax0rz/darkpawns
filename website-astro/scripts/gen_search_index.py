@@ -12,7 +12,8 @@ Parses:
      - Mobs (every loaded mob, linked to /mobs/[vnum]/ and /database)
      - Items (every loaded object, linked to /items/[vnum]/ and /database)
   3. World Zones (map/world.json):
-     - Zones (92 zones, linked to /zones/[id]/ and /map)
+     - Zones (linked to /zones/[id]/ and /map)
+     - Rooms (one entry per name in each zone, linked to /rooms/[vnum]/)
   4. Core Static Pages:
      - /play/, /map/, /database/, /about/, /credits/, /contact/, /privacy/
 
@@ -233,7 +234,7 @@ def index_markdown_content():
     # 3. World Collection
     world_dir = CONTENT_DIR / "world"
     if world_dir.exists():
-        for md_file in world_dir.glob("*.md"):
+        for md_file in sorted(world_dir.glob("*.md")):
             if md_file.name.startswith("_"):
                 continue
             slug = md_file.stem
@@ -261,7 +262,7 @@ def index_markdown_content():
     # 4. Blog Collection
     blog_dir = CONTENT_DIR / "blog"
     if blog_dir.exists():
-        for md_file in blog_dir.glob("*.md"):
+        for md_file in sorted(blog_dir.glob("*.md")):
             if md_file.name.startswith("_"):
                 continue
             slug = md_file.stem
@@ -289,7 +290,7 @@ def index_markdown_content():
     # 5. Archive Collection
     archive_dir = CONTENT_DIR / "archive"
     if archive_dir.exists():
-        for md_file in archive_dir.glob("*.md"):
+        for md_file in sorted(archive_dir.glob("*.md")):
             if md_file.name.startswith("_"):
                 continue
             slug = md_file.stem
@@ -486,13 +487,9 @@ def index_world_map():
             zone_id = zone.get("id") or zone.get("zone_number") or zone.get("vnum", 0)
             name = zone.get("name", f"Zone {zone_id}")
             builders = zone.get("builders") or zone.get("author") or ""
-            bottom = zone.get("bottom", 0)
-            top = zone.get("top", 0)
             room_count = len(zone.get("rooms", [])) if "rooms" in zone else 0
             
-            desc = f"VNUMs {bottom}–{top}."
-            if room_count > 0:
-                desc += f" {room_count} rooms mapped."
+            desc = f"{room_count} room{'' if room_count == 1 else 's'}."
             if builders:
                 desc += f" Built by {builders}."
                 
@@ -509,6 +506,54 @@ def index_world_map():
         print(f"Error indexing world.json: {e}", file=sys.stderr)
         
     return entries
+
+def index_rooms():
+    """Index rooms from world.json, one entry per name in each zone.
+
+    1,110 rooms are called "On the Ocean". Listed one by one they would bury
+    everything else, so rooms that share a name and a zone share an entry,
+    and `r` keeps every number so each is still found by its own.
+    """
+    zones = json.loads((MAP_DIR / "world.json").read_text(encoding="utf-8"))["zones"]
+    entries = []
+    for zone in zones:
+        named = {}
+        for room in zone["rooms"]:
+            named.setdefault(room["name"], []).append(room)
+        for name, rooms in named.items():
+            first = rooms[0]
+            place = f"{len(rooms)} rooms in" if len(rooms) > 1 else "In"
+            desc = f"{place} {zone['name']}. {clean_text(first['desc'], 110)}".strip()
+            entry = {
+                "t": name,
+                "c": "world",
+                "s": "Room",
+                "u": f"/rooms/{first['id']}/",
+                "k": f"room {zone['name']} #{first['id']}",
+                "d": desc,
+                "v": first["id"],
+            }
+            if len(rooms) > 1:
+                entry["r"] = [room["id"] for room in rooms]
+            entries.append(entry)
+    return entries
+
+def index_releases():
+    """Release notes, newest first; the site builds their pages from these files."""
+    files = sorted(
+        (PROJECT_ROOT / "docs" / "releases").glob("v*.md"),
+        key=lambda path: [int(part) for part in path.stem[1:].split(".")], reverse=True,
+    )
+    return [{
+        "t": f"Dark Pawns {path.stem}",
+        "c": "docs",
+        "s": "Docs · Releases",
+        "u": f"/docs/releases/{path.stem.replace('.', '-')}/",
+        "k": "release notes version changelog update",
+        "d": f"What changed in Dark Pawns {path.stem}.",
+        "b": searchable_body(path.read_text(encoding="utf-8")),
+        "v": 0,
+    } for path in files]
 
 def index_static_pages():
     """Index primary application and core landing pages."""
@@ -537,7 +582,7 @@ def index_static_pages():
             "s": "Cartography",
             "u": "/map/",
             "k": "map cartography world atlas rooms navigation graph d3",
-            "d": "Interactive vector world map visualizing over 90 zones and connected rooms.",
+            "d": "Chart of the whole world, with routes and speedwalks between any two places.",
             "v": 0
         },
         {
@@ -584,7 +629,25 @@ def index_static_pages():
             "k": "privacy policy data cookies analytics security",
             "d": "Dark Pawns privacy policy and data governance practices.",
             "v": 0
-        }
+        },
+        *({"t": t, "c": c, "s": s, "u": u, "k": k, "d": d, "v": 0} for t, c, s, u, k, d in (
+            ("Discord", "pages", "Community", "/discord/", "discord chat community help", "Join the Dark Pawns Discord to ask a question or find people to play with."),
+            ("DPReturns", "pages", "History", "/about/dpreturns/", "dpreturns darkpawns.net revival slayer vintage 2019", "What the public record tells us about the 2019 Dark Pawns revival."),
+            ("Restoration activity", "pages", "Project", "/about/project/", "project activity github contribute development", "The current work on the Go port and how to help."),
+            ("Which Dark Pawns?", "pages", "Servers", "/about/#which-dark-pawns", "unbound noblecache darkpawns.net dark knights remorted servers versions", "The four Dark Pawns servers running today and how they differ."),
+            ("The World", "world", "Field manual", "/world/", "world classes races skills zones manual", "Classes, races, skills, combat and every zone of the world."),
+            ("Zone index", "world", "Zones", "/zones/", "zones areas list levels", "Every zone in the game."),
+            ("All mobs", "mobs", "Index", "/mobs/", "mobs monsters npcs list", "Every mob the game loads."),
+            ("All items", "items", "Index", "/items/", "items equipment weapons armor list", "Every item the game loads."),
+            ("The Archive", "archive", "Index", "/archive/", "archive history websites forums usenet", "What survives of the original community: websites, forums and Usenet posts."),
+            ("Game logs", "logs", "Index", "/archive/logs/", "game logs recorded sessions", "Sessions recorded by players of the original game."),
+            ("Characters in the logs", "logs", "Index", "/archive/logs/characters/", "characters players names cast", "Everyone named in the game logs, and the logs they appear in."),
+            ("Blog", "docs", "Blog", "/blog/", "blog posts news", "Notes on the port, the world and the development of Dark Pawns."),
+            ("Commands", "docs", "Docs · Reference", "/docs/reference/commands/", "commands help files spells socials", "Every command, spell and social, in the game's own help text."),
+            ("Releases", "docs", "Docs · Releases", "/docs/releases/", "releases versions changelog", "Release notes for every version, newest first."),
+            ("Public API", "docs", "Docs · Reference", "/docs/reference/api/public/", "api public http json openapi", "The public HTTP API: what each address returns."),
+            ("Admin API", "docs", "Docs · Reference", "/docs/reference/api/admin/", "api admin http json openapi operator", "The admin HTTP API, for people who run a server."),
+        ))
     ]
 
 def main():
@@ -611,6 +674,14 @@ def main():
     zone_entries = index_world_map()
     entries.extend(zone_entries)
     print(f"  → Indexed {len(zone_entries)} World Zones")
+
+    entries.extend(index_releases())
+
+    # 5. Rooms, last: equal matches keep this order, so a mob, an item or a
+    # help file wins over a room that only shares a word with it.
+    room_entries = index_rooms()
+    entries.extend(room_entries)
+    print(f"  → Indexed {len(room_entries)} room names")
     
     # Write to output file (minified)
     with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:

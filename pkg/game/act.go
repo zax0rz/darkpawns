@@ -684,7 +684,7 @@ func actDeliver(world *World, hideInvisible bool, ch, vict Actor, obj, victObj *
 
 	// Get all actors in the room
 	actors := world.actChar(roomVNum)
-	detachedOwners := world.mobileDescriptorOwners(roomVNum)
+	detachedOwners := world.mobileDescriptorOwnersFromActors(actors)
 	for _, to := range actors {
 		if !sendOk(to, toSleep) {
 			continue
@@ -708,13 +708,20 @@ func actDeliver(world *World, hideInvisible bool, ch, vict Actor, obj, victObj *
 	}
 }
 
-func (w *World) mobileDescriptorOwners(roomVNum int) map[*Player]bool {
-	owners := make(map[*Player]bool)
+func (w *World) mobileDescriptorOwnersFromActors(actors []Actor) map[*Player]bool {
 	if w == nil || w.MobileDescriptorOwner == nil {
-		return owners
+		return nil
 	}
-	for _, mob := range w.GetMobsInRoom(roomVNum) {
+	var owners map[*Player]bool
+	for _, actor := range actors {
+		mob, ok := actor.(*MobInstance)
+		if !ok {
+			continue
+		}
 		if owner := w.MobileDescriptorOwner(mob); owner != nil {
+			if owners == nil {
+				owners = make(map[*Player]bool)
+			}
 			owners[owner] = true
 		}
 	}
