@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -270,6 +272,34 @@ func TestHeartbeatRequiresRecentProgress(t *testing.T) {
 	if len(s.workers["heartbeat"].jobs) != 1 {
 		t.Fatal("live loop not reported")
 	}
+}
+
+// The minute tick and the 100ms game pulse start together, so a pulse often
+// finishes just after the tick fires. That pulse is progress, not a stall:
+// v1.0.2 read it as a time in the future and skipped the check-in, so a healthy
+// game looked down to Healthchecks.
+func TestHeartbeatSentWhenPulseFinishesAfterTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := testService(t)
+		c := s.View().Config
+		c.Heartbeat = true
+		if err := s.Save(c); err != nil {
+			t.Fatal(err)
+		}
+		var sent atomic.Int32
+		s.send = func(context.Context, string, string) error { sent.Add(1); return nil }
+		ctx, cancel := context.WithCancel(t.Context())
+		s.Run(ctx, func() time.Time {
+			time.Sleep(time.Millisecond) // the pulse completes after the tick
+			return time.Now()
+		})
+		time.Sleep(5*time.Minute + time.Second)
+		cancel()
+		synctest.Wait()
+		if got := sent.Load(); got != 5 {
+			t.Fatalf("sent %d check-ins in five minutes of a healthy loop, want 5", got)
+		}
+	})
 }
 
 func TestPublicTemplates(t *testing.T) {

@@ -75,7 +75,8 @@ An optional hosted Healthchecks heartbeat runs every minute only if the complete
 game-loop callback has advanced within 30 seconds. No progress means no success
 ping. It starts off and requires a valid hosted ping URL saved in admin (or supplied by the environment). Healthchecks
 sends outage/recovery alerts directly to the operator's Pushover independently of
-the game. Configure a one-minute period and about two minutes of grace. Planned
+the game. Configure a one-minute period and about two minutes of grace (five and
+ten on v1.0.2 and earlier, which skip check-ins on a healthy loop). Planned
 maintenance is paused in Healthchecks itself. The portal exposes its own last
 heartbeat request result, not Healthchecks' external incident state.
 
