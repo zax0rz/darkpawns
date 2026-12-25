@@ -26,6 +26,7 @@ export interface Decisions {
     "state": string;
     "reason": string;
     "needs_help": boolean;
+    "says_done": boolean;
     "terminal": boolean;
     "decisions": Decision[] | null;
 }
@@ -94,4 +95,9 @@ export interface Question {
     "Track": string;
     "At": string;
     "Text": string;
+
+    /**
+     * the character thinks its goal is reached
+     */
+    "Done": boolean;
 }

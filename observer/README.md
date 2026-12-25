@@ -212,7 +212,7 @@ A program such as Pawn Harness can say why its character acts. Name it in a JSON
 }
 ```
 
-For characters on that server, Observer runs the command with `mission.decisions --json` and shows a **Choices** panel: what the character picked, what the game said back and the odds of each option. When a character asks for help, Observer opens a strip for your answer on every screen, and raises a desktop notification if its window isn't in front. An answer runs `mission.answer`, and **Carry on without help** runs `mission.resume`. Both go to the harness, never to the game. The panel can show game text that the server's privacy filter hides, so it reads only from your own machine. Exports don't include it.
+For characters on that server, Observer runs the command with `mission.decisions --json` and shows a **Choices** panel: what the character picked, what the game said back and the odds of each option. When a character asks for help, Observer opens a strip for your answer on every screen, and raises a desktop notification if its window isn't in front. An answer runs `mission.answer`, and **Carry on without help** runs `mission.resume`. A goal in your own words ends only when you say so: the same strip asks whether it's done, and **Yes, it's done** runs `mission.answer` with `"done": true`. All of these go to the harness, never to the game. The panel can show game text that the server's privacy filter hides, so it reads only from your own machine. Exports don't include it.
 
 To send a character out from Observer, add two more fields:
 
@@ -221,7 +221,7 @@ To send a character out from Observer, add two more fields:
 "Characters": ["Wren"]
 ```
 
-While you're signed in to that server, Observer shows **Start** for each character. It gives the program `{"character":"Wren","goal":"bread-water"}` on standard input. The program gets the character ready, leaves the errand running and prints `{"id":"..."}` within two minutes, or `{"error":"..."}` to say why it couldn't. Keys and passwords stay with that program. Observer opens the session once the character has made a choice, and **Stop errand** runs `mission.stop`.
+While you're signed in to that server, Observer shows **Start** for each character. It gives the program `{"character":"Wren","goal":"bread-water"}` on standard input. The goal is what you typed under **What should Wren do?**, or `bread-water` or `water-bread` for the two errands the harness checks by itself. The program gets the character ready, leaves the errand running and prints `{"id":"..."}` within two minutes, or `{"error":"..."}` to say why it couldn't. Keys and passwords stay with that program. Observer opens the session once the character has made a choice, and **Stop errand** runs `mission.stop`.
 
 To choose the model that plays, add one more:
 
