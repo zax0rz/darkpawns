@@ -304,13 +304,21 @@
         "scripts/media_pipeline.py",
         "observer/frontend/src/App.tsx",
         "observer/frontend/src/Archive.tsx",
+        "observer/frontend/src/Asking.tsx",
+        "observer/frontend/src/Connect.tsx",
+        "observer/frontend/src/Deciding.tsx",
+        "observer/frontend/src/Errand.tsx",
+        "observer/frontend/src/Library.tsx",
+        "observer/frontend/src/Models.tsx",
         "observer/frontend/src/Reader.tsx",
+        "observer/frontend/src/Runs.tsx",
+        "observer/frontend/src/Settings.tsx",
         "observer/frontend/src/api.ts",
         "observer/frontend/src/style.css",
         "observer/frontend/src/text.ts"
       ],
       "release": "v0.1.0",
-      "git_head": "f1b1f0c83ba67eb8dfd858325887c18edd92aab9"
+      "git_head": "061cceeb6cf599d82c750e841a1c57550594d079"
     },
     {
       "path": "docs/images/generated/observer-reading.png",
@@ -327,13 +335,21 @@
         "scripts/media_pipeline.py",
         "observer/frontend/src/App.tsx",
         "observer/frontend/src/Archive.tsx",
+        "observer/frontend/src/Asking.tsx",
+        "observer/frontend/src/Connect.tsx",
+        "observer/frontend/src/Deciding.tsx",
+        "observer/frontend/src/Errand.tsx",
+        "observer/frontend/src/Library.tsx",
+        "observer/frontend/src/Models.tsx",
         "observer/frontend/src/Reader.tsx",
+        "observer/frontend/src/Runs.tsx",
+        "observer/frontend/src/Settings.tsx",
         "observer/frontend/src/api.ts",
         "observer/frontend/src/style.css",
         "observer/frontend/src/text.ts"
       ],
       "release": "v0.1.0",
-      "git_head": "f1b1f0c83ba67eb8dfd858325887c18edd92aab9"
+      "git_head": "061cceeb6cf599d82c750e841a1c57550594d079"
     },
     {
       "path": "docs/images/generated/observer-find.png",
@@ -350,13 +366,21 @@
         "scripts/media_pipeline.py",
         "observer/frontend/src/App.tsx",
         "observer/frontend/src/Archive.tsx",
+        "observer/frontend/src/Asking.tsx",
+        "observer/frontend/src/Connect.tsx",
+        "observer/frontend/src/Deciding.tsx",
+        "observer/frontend/src/Errand.tsx",
+        "observer/frontend/src/Library.tsx",
+        "observer/frontend/src/Models.tsx",
         "observer/frontend/src/Reader.tsx",
+        "observer/frontend/src/Runs.tsx",
+        "observer/frontend/src/Settings.tsx",
         "observer/frontend/src/api.ts",
         "observer/frontend/src/style.css",
         "observer/frontend/src/text.ts"
       ],
       "release": "v0.1.0",
-      "git_head": "f1b1f0c83ba67eb8dfd858325887c18edd92aab9"
+      "git_head": "061cceeb6cf599d82c750e841a1c57550594d079"
     }
   ],
   "git_head": "c52182ed2f23b1c3109471fb9b3361a6ba474953",
