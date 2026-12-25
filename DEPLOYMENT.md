@@ -227,8 +227,9 @@ In this checkout that is `lib/world/`; passing `lib/` is rejected at boot with
 the reason, instead of failing later as a parser error about `lib/wld`. The
 default script directory is `<world>/scripts`, that is `lib/world/scripts/`. The
 process anchors its working directory to the parent of `-world` (`lib/`).
-Confirm the startup logs show a successful DB connection — a healthy `/health`
-alone does not prove persistence is available. A boot that had to *create* the
+Confirm the startup logs show a successful DB connection: a healthy `/health`
+proves the web server answers and the game loop is running, not that persistence
+is available. A boot that had to *create* the
 database file logs a warning saying so, which is how a fresh install is told
 apart from the database you expected it to open.
 
@@ -536,9 +537,19 @@ Create a Healthchecks check with a one-minute period and about two minutes of
 grace. Configure its Pushover down/recovery integration **in Healthchecks**, save
 its ping URL in admin, then enable the heartbeat. The game pings only while its
 loop is progressing; the external service sends alerts even when the whole game
-host is down. Pause the check there during planned maintenance. Add independent
-external public HTTP/game-port probes for network, DNS and TLS coverage; an
-outbound heartbeat alone does not verify public access. Backups should have a
+host is down. Pause the check there during planned maintenance. Keep the period
+at one minute: a longer one hides an outage for that long.
+
+`/health` uses the same rule from the inside. It answers `200` with `OK` while the
+game loop is progressing, and `503` with `game loop stalled: ...` once no pulse has
+completed for 30 seconds. A server that is still starting counts as healthy for
+its first 30 seconds. `darkpawns doctor` reports the same thing as its **Game
+loop** check. Nothing restarts the server automatically: on a stall, keep a copy
+of the server log before you restart it. `/admin/health` only says that the web
+server answers, so don't monitor it for stalls.
+
+Add independent external public HTTP/game-port probes for network, DNS and TLS
+coverage; an outbound heartbeat alone does not verify public access. Backups should have a
 separate success heartbeat from the backup job itself.
 
 Delivery is best effort: there is no durable outbox/retry or replay; settings

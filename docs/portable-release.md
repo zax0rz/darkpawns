@@ -279,8 +279,8 @@ new path. This is not an updater or migration mechanism. Native definitions do n
 automatically restart a crashed world in this slice.
 
 Doctor checks release checksums, the server executable, instance configuration,
-POSIX private permissions, launcher state, local web availability and owned startup
-files/tasks. While stopped, it opens the existing SQLite database read-only and
+POSIX private permissions, launcher state, local web availability, a stalled game
+loop and owned startup files/tasks. While stopped, it opens the existing SQLite database read-only and
 runs `quick_check`; it reports a missing, not-yet-created database separately.
 It reports a failed last shutdown when stopped and skips offline integrity
 checking while a launcher is active. It performs no
