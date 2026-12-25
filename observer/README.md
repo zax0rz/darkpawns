@@ -51,6 +51,7 @@ The build script stops if the Go or Node version differs from the pinned version
 | Release build | `python3 scripts/build.py build` |
 | Packages for this computer | `python3 scripts/build.py package` |
 | Windows packages from any host | `python3 scripts/build.py package --target windows` |
+| Regenerate or check desktop icons | `python3 scripts/generate_icons.py` (`--check` verifies). Needs Pillow. |
 | Other architecture | add `--arch arm64` or `--arch amd64` |
 
 The Linux binary lands at `bin/linux/amd64/dark-pawns-observer`. The Windows binary lands at `bin/windows/amd64/Dark Pawns Observer.exe`. Packages and a `.sha256` file land in `out/`.
