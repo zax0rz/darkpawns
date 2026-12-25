@@ -191,9 +191,6 @@ func (s *Session) readPump() {
 func (s *Session) writePump() {
 	ticker := time.NewTicker(54 * time.Second)
 	defer func() {
-		if s.writerDone != nil {
-			defer close(s.writerDone)
-		}
 		if r := recover(); r != nil {
 			slog.Error(
 				"CRITICAL PANIC RECOVERED in writePump",
@@ -204,6 +201,12 @@ func (s *Session) writePump() {
 		}
 		ticker.Stop()
 		s.Close()
+		// The writer is finished with the socket, so release its waiters now.
+		// performDupeCheck waits here holding playerLifecycleMu, which the
+		// teardown below takes; signaling after it deadlocks the game loop.
+		if s.writerDone != nil {
+			close(s.writerDone)
+		}
 		// A failed ping can make the writer exit before the reader notices
 		// EOF. Decide linkdead retention here too, through the same once-only
 		// path, so the writer cannot remove a playing character first.

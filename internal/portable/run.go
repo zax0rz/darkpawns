@@ -186,6 +186,11 @@ func stopOutcome(becameReady bool, signalErr, waitErr error) error {
 }
 
 func waitForHTTP(ctx context.Context, url string, timeout time.Duration) error {
+	return pollHTTP(ctx, url, timeout, func(status int, _ string) bool { return status == http.StatusOK })
+}
+
+// pollHTTP requests url until done accepts an answer or timeout passes.
+func pollHTTP(ctx context.Context, url string, timeout time.Duration, done func(status int, body string) bool) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
@@ -199,8 +204,11 @@ func waitForHTTP(ctx context.Context, url string, timeout time.Duration) error {
 		}
 		response, err := client.Do(req)
 		if err == nil {
+			// The status line is the answer; the body only explains it, so a
+			// body that fails to read still counts.
+			body, _ := io.ReadAll(io.LimitReader(response.Body, 512))
 			response.Body.Close()
-			if response.StatusCode == http.StatusOK {
+			if done(response.StatusCode, strings.TrimSpace(string(body))) {
 				return nil
 			}
 		}
