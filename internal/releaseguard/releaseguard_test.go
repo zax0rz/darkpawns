@@ -109,3 +109,22 @@ func TestWingetManifestsUsePackageVersionFolder(t *testing.T) {
 		t.Fatal("winget manifests must go to manifests/d/DarkPawns/DarkPawns/<version>/")
 	}
 }
+
+// v1.0.1 was published but never announced, and one channel was lost, because a
+// single GitHub 502 failed the last step of the publish job.
+func TestChannelFailureNeitherStopsAtOnceNorSilencesTheRelease(t *testing.T) {
+	workflow := repoFile(t, ".github", "workflows", "release.yml")
+	for _, want := range []string{
+		"for attempt in 1 2 3 4; do\n            if ./scripts/publish-package-channels.sh; then",
+		"released: ${{ steps.release.outputs.released }}",
+		"if: ${{ !cancelled() && needs.publish.outputs.released == 'true' }}",
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("release.yml no longer contains %q", want)
+		}
+	}
+	live := strings.Index(workflow, "gh release edit")
+	if marked := strings.Index(workflow, `echo "released=true"`); live < 0 || marked < live {
+		t.Error("the release must be marked released only after gh release edit publishes it")
+	}
+}

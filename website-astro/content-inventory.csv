@@ -663,8 +663,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/reference/glossary/,src/content/docs/reference/glossary.md,docs,authored technical documentation,3,technical accuracy review,594,,,
 /docs/reference/observer.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,920,,,
 /docs/reference/observer/,src/content/docs/reference/observer.md,docs,authored technical documentation,3,technical accuracy review,920,,,
-/docs/releases.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,60,,,docs/releases/
-/docs/releases/,docs/releases/,docs,generated release index,3,verify generated source and representative output,60,,,docs/releases/
+/docs/releases.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,66,,,docs/releases/
+/docs/releases/,docs/releases/,docs,generated release index,3,verify generated source and representative output,66,,,docs/releases/
 /docs/releases/v0-1-0.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,398,,,docs/releases/v0.1.0.md
 /docs/releases/v0-1-0/,docs/releases/v0.1.0.md,docs,generated release reference,3,verify generated source and representative output,398,,,docs/releases/v0.1.0.md
 /docs/releases/v0-1-1.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,277,,,docs/releases/v0.1.1.md
@@ -685,6 +685,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/releases/v1-0-0/,docs/releases/v1.0.0.md,docs,generated release reference,3,verify generated source and representative output,2475,,,docs/releases/v1.0.0.md
 /docs/releases/v1-0-1.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,412,,,docs/releases/v1.0.1.md
 /docs/releases/v1-0-1/,docs/releases/v1.0.1.md,docs,generated release reference,3,verify generated source and representative output,412,,,docs/releases/v1.0.1.md
+/docs/releases/v1-0-2.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,330,,,docs/releases/v1.0.2.md
+/docs/releases/v1-0-2/,docs/releases/v1.0.2.md,docs,generated release reference,3,verify generated source and representative output,330,,,docs/releases/v1.0.2.md
 /docs/support.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,191,,,
 /docs/support/,src/content/docs/support/index.mdx,docs,authored technical documentation,3,technical accuracy review,191,,,
 /docs/support/accessibility.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,421,,,
