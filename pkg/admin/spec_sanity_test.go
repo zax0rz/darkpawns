@@ -25,7 +25,7 @@ func TestGeneratedOpenAPISpec(t *testing.T) {
 	doc := apidoc.New()
 	root := http.NewServeMux()
 	api := doc.NewAPI(root)
-	apidoc.RegisterHealth(api)
+	apidoc.RegisterHealth(api, func() error { return nil })
 	root.HandleFunc("/api/openapi.json", doc.Handler())
 
 	ri, err := newRouter(testWorld(t), nil, NewLogBuffer(10), nil, nil, WithSharedSpec(doc))

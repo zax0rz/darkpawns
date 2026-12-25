@@ -92,7 +92,7 @@ To add new metrics to the Dark Pawns server:
 ## Health Checks
 
 The server includes health endpoints:
-- `/health` - Basic health check
+- `/health` - `200 OK` while the game loop is progressing, `503` once it has stalled for 30 seconds
 - `/metrics` - Prometheus metrics
 
 ## Troubleshooting

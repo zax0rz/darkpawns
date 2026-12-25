@@ -3,7 +3,7 @@ import { Input } from '../components/ui/input';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth, type LoginError } from '../hooks/useAuth';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { Wordmark } from '../components/Wordmark';
 
 export function LoginPage() {
@@ -12,6 +12,7 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [serverReachable, setServerReachable] = useState<boolean | null>(null);
+  const [gameStalled, setGameStalled] = useState(false);
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
@@ -27,7 +28,13 @@ export function LoginPage() {
     let cancelled = false;
     api.health()
       .then(() => { if (!cancelled) setServerReachable(true); })
-      .catch(() => { if (!cancelled) setServerReachable(false); });
+      .catch(err => {
+        if (cancelled) return;
+        // 503 is the server's own answer: it is up, but its game loop stalled.
+        const isStalled = err instanceof ApiError && err.status === 503;
+        setGameStalled(isStalled);
+        setServerReachable(isStalled);
+      });
     return () => { cancelled = true; };
   }, []);
 
@@ -73,6 +80,12 @@ export function LoginPage() {
         {serverReachable === false && (
           <div className="mb-6 bg-paper-deep text-accent border border-accent p-3 text-xs text-center">
             Cannot reach the server. Check that Dark Pawns is running on port 4350.
+          </div>
+        )}
+
+        {gameStalled && (
+          <div className="mb-6 bg-paper-deep text-accent border border-accent p-3 text-xs text-center">
+            The game has stopped responding. Check the server log.
           </div>
         )}
 
