@@ -2,6 +2,7 @@ package portable
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -96,10 +98,11 @@ func Doctor(ctx context.Context, bundle, instance string) []Check {
 		}
 		add("Web port", err, "Available", "Identify the process using the configured port before starting this instance.")
 	} else if err == nil {
-		healthCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		err := waitForHTTP(healthCtx, strings.TrimSuffix(status.URL, "/")+"/health", 2*time.Second)
-		cancel()
+		stalled, err := checkHealth(ctx, status.URL)
 		add("Web client", err, status.URL, "Wait for startup or inspect the launcher log.")
+		if err == nil {
+			add("Game loop", stalled, "No stall reported", "The web server still answers, but the game does not. Keep a copy of lib/logs/launcher.log, then use "+OperatorCommand(instance, "restart")+"; if that reports a failed shutdown, follow it with "+OperatorCommand(instance, "start")+".")
+		}
 	}
 	if status.State == "stopped" {
 		var last exitRecord
@@ -133,6 +136,18 @@ func Doctor(ctx context.Context, bundle, instance string) []Check {
 		add("System supervision", errors.Join(stateErr, activeErr), detail, "Inspect the external service manager and .supervision.json; keep the original launcher.")
 	}
 	return checks
+}
+
+// checkHealth asks a running server for /health. A 503 is an answer, not an
+// unreachable web client: the server is reporting that its game loop stalled.
+func checkHealth(ctx context.Context, baseURL string) (stalled, unreachable error) {
+	unreachable = pollHTTP(ctx, strings.TrimSuffix(baseURL, "/")+"/health", 2*time.Second, func(status int, body string) bool {
+		if status == http.StatusServiceUnavailable {
+			stalled = errors.New(cmp.Or(body, "server reported itself unhealthy"))
+		}
+		return status == http.StatusOK || status == http.StatusServiceUnavailable
+	})
+	return stalled, unreachable
 }
 
 func checkDatabase(ctx context.Context, path string) (result error) {

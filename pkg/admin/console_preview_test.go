@@ -187,7 +187,7 @@ func TestConsolePreview(t *testing.T) {
 	token := generateTestToken(t, "admin")
 	mux := http.NewServeMux()
 	previewAPI := doc.NewAPI(mux)
-	apidoc.RegisterHealth(previewAPI)
+	apidoc.RegisterHealth(previewAPI, func() error { return nil })
 	setupCount := database.CountPlayers
 	setupState := os.Getenv("ADMIN_PREVIEW_SETUP_STATE")
 	if setupState == "fresh" {

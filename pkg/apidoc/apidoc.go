@@ -173,16 +173,26 @@ type HealthOutput struct {
 }
 
 // RegisterHealth registers GET /health on api. The endpoint is deliberately
-// unauthenticated and byte-for-byte identical to the hand-rolled handler it
-// replaces: 200 with body "OK\n".
-func RegisterHealth(api huma.API) {
+// unauthenticated. While check returns nil it answers exactly as it always has:
+// 200 with body "OK\n". When check fails it answers 503 with the error as plain
+// text, so check must return text that is safe to show the public.
+func RegisterHealth(api huma.API, check func() error) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-health",
 		Method:      http.MethodGet,
 		Path:        "/health",
 		Summary:     "Liveness probe",
-		Description: "Returns 200 OK while the server process is serving. Unauthenticated.",
+		Description: "Returns 200 OK while the server is serving and its game loop is progressing. Returns 503 when no game pulse has completed for 30 seconds. Unauthenticated.",
+		Responses: map[string]*huma.Response{
+			"503": {
+				Description: "The game loop has stalled",
+				Content:     map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}},
+			},
+		},
 	}, func(ctx context.Context, in *struct{}) (*HealthOutput, error) {
+		if err := check(); err != nil {
+			return nil, NewPlainError(http.StatusServiceUnavailable, err.Error())
+		}
 		return &HealthOutput{Body: []byte("OK\n")}, nil
 	})
 }
