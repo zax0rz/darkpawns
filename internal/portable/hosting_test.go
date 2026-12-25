@@ -21,6 +21,8 @@ func TestHostingConfigurationFailsClosed(t *testing.T) {
 		{HTTPPort: 4350, ServerEnv: map[string]string{"JWT_SECRET": "foreign"}},
 		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MUDLET_MAP_URL": "http://example.invalid/map"}},
 		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MUDLET_MAP_URL": "https://user:password@example.invalid/map"}},
+		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_DISCORD_INVITE_URL": "http://example.invalid/discord"}},
+		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_DISCORD_APPLICATION_ID": "not-a-snowflake"}},
 		{HTTPPort: 4350, ServerEnv: map[string]string{"TELNET_TLS_KEY_FILE": "relative.key"}},
 		{HTTPPort: 4350, MudletDirectory: "relative"},
 	} {
@@ -29,7 +31,12 @@ func TestHostingConfigurationFailsClosed(t *testing.T) {
 		}
 	}
 	cfg := Config{HTTPPort: 4350, TelnetPort: 7777, TelnetTLSPort: 7778, WhodPort: 7779, ServerEnv: map[string]string{
-		"TELNET_TLS_CERT_FILE": filepath.Join(t.TempDir(), "cert"), "TELNET_TLS_KEY_FILE": filepath.Join(t.TempDir(), "key"), "DP_MUDLET_PACKAGE_URL": "https://example.invalid/darkpawns.xml",
+		"TELNET_TLS_CERT_FILE":      filepath.Join(t.TempDir(), "cert"),
+		"TELNET_TLS_KEY_FILE":       filepath.Join(t.TempDir(), "key"),
+		"DP_MUDLET_PACKAGE_URL":     "https://example.invalid/darkpawns.xml",
+		"DP_DISCORD_APPLICATION_ID": "1581796896517787750",
+		"DP_DISCORD_INVITE_URL":     "https://darkpawns.org/discord/",
+		"DP_DISCORD_SMALL_IMAGE":    "discord_server_icon_1024_square",
 	}}
 	if err := cfg.validateHosting(); err != nil {
 		t.Fatal(err)

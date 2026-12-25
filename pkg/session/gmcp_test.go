@@ -129,8 +129,13 @@ func TestGMCPSupportsAddSendsCurrentState(t *testing.T) {
 	s.HandleGMCP("Core.Supports.Set", `["Room 1"]`)
 	drainQueued(t, s)
 	s.HandleGMCP("Core.Supports.Add", `["Char 1"]`)
-	if got := gmcpPackages(drainQueued(t, s)); !reflect.DeepEqual(got, []string{"Char.Name", "Char.Vitals", "Char.Status"}) {
-		t.Fatalf("Add Char sent %v", got)
+	want := []string{
+		"Char.Name", "Char.Vitals", "Char.Status",
+		"Char.Progression", "Char.Skills", "Char.Affects", "Char.Combat",
+		"Char.Items.Inv", "Char.Items.Eq",
+	}
+	if got := gmcpPackages(drainQueued(t, s)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Add Char sent %v, want %v", got, want)
 	}
 }
 
@@ -142,13 +147,13 @@ func TestGMCPCharStateShapesAndDedupe(t *testing.T) {
 	s.EnableGMCP()
 
 	got := drainQueued(t, s)
-	want := []queued{
+	wantPrefix := []queued{
 		{kind: MsgGMCP, pkg: "Char.Name", payload: `{"name":"Walker"}`},
 		{kind: MsgGMCP, pkg: "Char.Vitals", payload: gmcpVitalsJSON(s)},
 		{kind: MsgGMCP, pkg: "Char.Status", payload: `{"name":"Walker","level":7,"race":"Elven","class":"Magic User","gold":0}`},
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("initial state:\n got %+v\nwant %+v", got, want)
+	if len(got) < len(wantPrefix) || !reflect.DeepEqual(got[:len(wantPrefix)], wantPrefix) {
+		t.Fatalf("initial core state:\n got %+v\nwant prefix %+v", got, wantPrefix)
 	}
 
 	s.gmcpSync()
@@ -193,7 +198,9 @@ func TestGMCPRoomInfoExitsFollowAutoexit(t *testing.T) {
 	got := drainQueued(t, s)
 	want := []queued{
 		{kind: MsgGMCP, pkg: "Room.Info", payload: `{"num":1001,"name":"Room A","area":"Proving Grounds","environment":"Forest","exits":{"n":1002}}`},
+		{kind: MsgGMCP, pkg: "Room.Entities", payload: `{"num":1001,"players":[],"mobs":[],"items":[]}`},
 		{kind: MsgGMCP, pkg: "Room.Info", payload: `{"num":1002,"name":"Room B","area":"Proving Grounds","environment":"Unknown","exits":{}}`},
+		{kind: MsgGMCP, pkg: "Room.Entities", payload: `{"num":1002,"players":[],"mobs":[],"items":[]}`},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("mortal Room.Info:\n got %+v\nwant %+v", got, want)
@@ -202,7 +209,7 @@ func TestGMCPRoomInfoExitsFollowAutoexit(t *testing.T) {
 	// do_auto_exits shows immortals closed exits too.
 	s.player.SetLevel(game.LVL_IMMORT)
 	s.gmcpRoomInfoForPlayer(1001, s.player)
-	if got := drainQueued(t, s); len(got) != 1 || got[0].payload != `{"num":1001,"name":"Room A","area":"Proving Grounds","environment":"Forest","exits":{"e":1002,"n":1002}}` {
+	if got := drainQueued(t, s); len(got) != 2 || got[0].pkg != "Room.Info" || got[0].payload != `{"num":1001,"name":"Room A","area":"Proving Grounds","environment":"Forest","exits":{"e":1002,"n":1002}}` || got[1].pkg != "Room.Entities" {
 		t.Fatalf("immortal Room.Info = %+v", got)
 	}
 }
@@ -219,11 +226,11 @@ func TestGMCPObserverRoutesToThePlayersSession(t *testing.T) {
 	observer.RoomShown(other, 1002)
 
 	got := drainQueued(t, s)
-	if len(got) != 2 || got[0].pkg != "Room.Info" || got[1].pkg != "Comm.Channel.Text" {
+	if len(got) != 3 || got[0].pkg != "Room.Info" || got[1].pkg != "Room.Entities" || got[2].pkg != "Comm.Channel.Text" {
 		t.Fatalf("observer delivered %+v", got)
 	}
-	if got[1].payload != `{"channel":"tell","talker":"Someone","text":"Someone tells you, 'boo'"}` {
-		t.Fatalf("Comm.Channel.Text = %s", got[1].payload)
+	if got[2].payload != `{"channel":"tell","talker":"Someone","text":"Someone tells you, 'boo'"}` {
+		t.Fatalf("Comm.Channel.Text = %s", got[2].payload)
 	}
 }
 

@@ -19,17 +19,16 @@ import (
 var mapRangeAllowlist = map[string]string{
 	// world_order.go canonical C-order builders
 	"world_order.go:cOrderedCharacters": "Canonical C character_list builder; sorts by characterSequence descending.",
+	"world_order.go:COrderedPlayers":    "Canonical C player-list helper; sorts by characterSequence descending.",
 	"world_order.go:COrderedObjects":    "Canonical C object_list builder; sorts by obj.ID descending.",
 
 	// world.go C-ordered snapshot helpers & audited order-free / go-only lookups
 	"world.go:GetPlayersInRoom":      "Canonical C room-player helper; sorts by RoomEntrySequence descending.",
-	"world.go:GetMobsInRoom":         "Canonical C room-mob helper; sorts by RoomEntrySequence descending.",
 	"world.go:GetPlayer":             "Case-insensitive lookup by unique online player name.",
 	"world.go:GetPlayerByID":         "Lookup by unique runtime player ID.",
 	"world.go:SetObjectExtraDesc":    "Max-ID reduction under w.mu.Lock to pick C object_list head.",
 	"world.go:SetObjectExtraFlag":    "Max-ID reduction under w.mu.Lock to pick C object_list head.",
 	"world.go:AddPlayer":             "Online duplicate-name check and Go-only runtime ID allocator.",
-	"world.go:ExtractMob":            "Pointer-identity lookup m == mob to enqueue extraction.",
 	"world.go:newestMobByNameLocked": "Max characterSequence/ID reduction under w.mu to pick C character_list head.",
 
 	// Audited order-free / immediately-sorted sites in pkg/game
@@ -48,7 +47,6 @@ var mapRangeAllowlist = map[string]string{
 	"party.go:GetFollowers":                     "Collects followers then sorts by FollowingSequence descending.",
 	"party.go:GetFollowersInRoom":               "Collects room followers then sorts by FollowingSequence descending.",
 	"party.go:OrderedGroupFollowers":            "Canonical C ch->followers helper; sorts by FollowingSequence descending.",
-	"shoot_target.go:ResolveShootTarget":        "Collects room occupants then sorts by RoomEntrySequence descending.",
 	"world_medit.go:RefreshLiveMobStrings":      "Independent prototype clone refresh on every matching mob; no output/draws.",
 	"world_movement.go:NumFollowers":            "Integer count of followers; order-independent.",
 	"world_oedit.go:mutateLiveObjExtraDesc":     "Independent extra-desc update on every matching object; no output/draws.",

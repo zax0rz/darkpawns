@@ -136,7 +136,7 @@ Dark Pawns is a dark-fantasy world first built in 1994 and left for dead around 
 
 The look is cream paper and charcoal ink, structured with the stark hairline logic of a broadsheet and marked with a single oxblood accent used like a librarian's stamp. There are no gradients, no shadows, no soft glows. Depth comes from the weight of a rule and the faint tonal shift between two creams, the way it would on a printed page. Warmth carries the reading; brutalist structure carries the navigation. The literary, "mythic" voice is reserved for actual game content (lore, classes, rooms) — the site's own chrome stays factual and dry.
 
-The primary visitor is a **human player** (see `PRODUCT.md`): a returning veteran or a MUD-curious newcomer. Agents and researchers are first-class in the game but are not the headline of the site. Persuasion, when it comes, is the depth of the world itself, never a product pitch.
+The first visitor to design for is a **person who might play** (see `PRODUCT.md`): a newcomer who has never seen a text game, or a veteran coming back. Persuasion, when it comes, is the depth of the world itself, never a product pitch.
 
 **Key Characteristics:**
 - Warm cream paper, charcoal ink, one oxblood stamp.
@@ -166,7 +166,7 @@ A warm print palette: two creams, two inks, and one rare oxblood stamp. Green ap
 - **Vital-Mana** (`#3E5C8A`, `--vital-mana`): the mana meter fill on `/play`, paired with Oxblood (`--accent`) for hit points and Online-Text (`--online-text`) for movement. Used only on the character vitals bar.
 
 ### The CRT canvas
-The one dark surface has its own small palette, in `global.css`, used by `/play`, the log screen and `.mud-log` blocks in posts, and by nothing else: **CRT** (`#0A0908`), **CRT-Ink** (`#C8B896`, default game text, 10.2:1), **CRT-Dim** (`#8D8474`), **CRT-Select** (`#3A2A1A`) and **CRT-Mark** (`#2A1D12`, a cited log line). The cursor is Oxblood-on-Dark. Eight `--ansi-*` colors, tuned for this canvas, are the only ANSI palette: the web client passes them to xterm.js at mount, so the live game, the recorded logs and the snippets in posts all render the same bytes the same way.
+The one dark surface has its own small palette, in `global.css`, used by `/play`, the log screen, `.mud-log` blocks in posts and the home-page log excerpt, and by nothing else: **CRT** (`#0A0908`), **CRT-Ink** (`#C8B896`, default game text, 10.2:1), **CRT-Dim** (`#8D8474`), **CRT-Select** (`#3A2A1A`) and **CRT-Mark** (`#2A1D12`, a cited log line). The cursor is Oxblood-on-Dark. Eight `--ansi-*` colors, tuned for this canvas, are the only ANSI palette: the web client passes them to xterm.js at mount, so the live game, the recorded logs and the snippets in posts all render the same bytes the same way.
 
 ### Terrain
 The map's sector key is data, not decoration, and lives in `global.css` as `--terrain-*` (inside, city, field, forest, hills, mountain, water, deep water, underwater, flying, desert, fire, earth, wind, swamp). The map script reads these at mount; the legend uses the same tokens. City is Oxblood. These colors never leave the map.
@@ -177,9 +177,9 @@ Transparency is mixed from the palette with `color-mix()`, never from black: `--
 ### Named Rules
 **The One Oxblood Rule.** Oxblood is the only accent and appears on roughly ≤10% of any screen. Its rarity is the entire point; the moment a second accent shows up, or oxblood becomes a fill instead of a mark, the system is broken.
 
-**The Paper-Not-White Rule.** Pure `#FFFFFF` and `#000000` never appear, with one exception: the CRT canvas (`#0a0908`), at `/play` and in the log screen at `/archive/logs/`. Every other surface is Paper or Paper-Deep; every "black" is Ink.
+**The Paper-Not-White Rule.** Pure `#FFFFFF` and `#000000` never appear, with one exception: the CRT canvas (`#0a0908`), wherever The Paper Theme Lock allows it. Every other surface is Paper or Paper-Deep; every "black" is Ink.
 
-**The Paper Theme Lock.** The site is one theme, chosen once: warm paper, light. No per-section theme flips, no dark-mode toggle. The only dark surface is the CRT canvas: the game at `/play`, and the recorded game output in the log screen at `/archive/logs/`. It is a component, not a theme. (Consistency lock, adapted from tasteskill.dev, alongside The One Oxblood Rule for color and The 2px Rule for shape.)
+**The Paper Theme Lock.** The site is one theme, chosen once: warm paper, light. No per-section theme flips, no dark-mode toggle. The only dark surface is the CRT canvas, and it holds only real game output: the game at `/play`, the log screen at `/archive/logs/`, `.mud-log` passages in posts, and the one log excerpt on the home page. It is a component, not a theme. (Consistency lock, adapted from tasteskill.dev, alongside The One Oxblood Rule for color and The 2px Rule for shape.)
 
 ## Typography
 
@@ -230,15 +230,40 @@ For any landing or hero surface: headline **two lines maximum** on desktop; subt
 
 ### The front page
 
-The home page is a title page followed by a broadsheet front, in this order:
+The home page has one job before all others: answer three questions at once (Zach, 2026-12-22).
 
-1. **Title and connection.** The two-line title, the lede, the browser CTA, and the direct-connection slip all sit above the fold. The slip gives the host and two ports (`7778` TLS, `7777` no TLS), not a protocol table. A player who already knows the game never has to scroll to find the port.
-2. **The depth rail.** Four real figures read at build time from the same data the map and database pages ship: rooms, creatures, objects, help topics. Never typed by hand, never approximate.
-3. **Latest from the restoration.** The newest post is featured with its title, date, and description; the next two follow with theirs. The blog is a first-class surface here, not a footer afterthought: the posts are part of the archive and the work.
-4. **The world in its own words.** Verbatim excerpts from the files the server loads: the founding letter, a room, a help file. The room keeps its own title and indented text; the help file keeps its own voice. Each carries its source, and the spellings are left alone.
-5. **Field guides**, then the **recovered archive and restoration**.
+**The first screen**, all visible at 1280×800 without scrolling:
 
-A home-page excerpt is a quotation, not a summary. It is reproduced exactly, labelled with its file or archive entry, and linked to the canonical copy. A paraphrase presented as an excerpt is a lie about the archive.
+1. **What this is.** The title, and a lede that says it plainly: a 1994 MUD, resurrected.
+2. **How to play.** The browser button, and `telnet darkpawns.org 7777` as text a visitor can select. The TLS port (`7778`) sits beside it.
+3. **How to host.** The one-line install command, with its copy button.
+
+Discord and GitHub links are on that screen too. Connecting and hosting come directly after the title and the log, with nothing else between them.
+
+On a phone the log follows the title, then how to play and how to host, in that order (Zach, 2026-12-22). The page source uses the same order. The Discord and GitHub links stay with the title.
+
+**The log excerpt.** The title says the world answers, so the page shows it answering: a short passage from a recorded session, on the CRT canvas. It is the only picture the page needs. It is verbatim, from a single scene, and any cut is marked on screen. It names the recorder and links to its place in the full log. It is colored as `color complete` would have shown it, by the same colorizer the log pages use, so a returning player recognizes it at a glance. It holds still, with no typing effect. On a wide screen it never pushes one of the three answers off the first screen; on a phone it comes before the connect and install commands.
+
+**Below the first screen**, in this order: the latest posts, the world (its counts, and the ways into the map, database and handbooks, in one section), the world in its own words, and the archive. Each links to its own page and stops. The full timeline belongs to `/about/`, not here.
+
+Every figure is read at build time from the data the map and database pages ship. A home-page excerpt is a quotation: reproduced exactly, labelled with its source, and linked to the canonical copy. A paraphrase presented as an excerpt is a lie about the archive.
+
+The world section is four figures, and each figure is the link to what it counts. Quotations from the game are cut from its own files when the site is built, and the build fails if the words are not there.
+
+## Imagery
+
+**The No Generated Art Rule.** No AI-generated illustration, texture or photograph goes on this site (Zach, 2026-12-22). A picture here is one of these:
+
+- the game's own words, set in type or shown from a real log
+- a screenshot of the real game or console
+- a map, chart or diagram drawn from data
+- a scan, photograph or drawing whose maker or source is known and credited
+
+Two posts published before the rule keep their header art, by Zach's decision: "The Long Middle" and "Welcome Back, Serapis". They are the only exceptions, and the art stays with those posts.
+
+If none of those fits, the page does without. Record the source of every raster file beside it, as `src/assets/paper/README.md` does.
+
+**Paper.** The home page carries a faint scan of a real blank page from a 1902 book (`src/assets/paper/`). It is a material, not decoration: it stays faint enough that text contrast is unaffected, and it is dropped in forced-colors mode. No other page uses it.
 
 ## Elevation & Depth
 
@@ -328,14 +353,22 @@ two different lockups at once.
 - Every link in navigation (the section bar, breadcrumbs, a docs version link) and every control is at least 24px tall on a phone; buttons and fields are 44px.
 
 ### Navigation
-- **Section bar:** one shared, ruled bar (hairline top and bottom, newspaper style). The player spine is Play · World · Help · Map · Database · Archive · Logs · Blog; the utility cluster follows as Search · Docs · About. All-caps, letter-spaced; active section marked in Oxblood. Mobile: the bar collapses behind the `<details>` hamburger described under Layout, not a scrolling row.
+- **Section bar:** one shared, ruled bar (hairline top and bottom, newspaper style). On the left, what people come for: Play · World · Archive · Host · Blog. On the right, utility: Search · Docs · About · Support. Support is a section of the docs. Pages without an entry of their own mark the section they belong to: the map, database and zone, room, mob and item pages mark World, and the game logs mark Archive. A section page links to those near its top, since the bar no longer does. All-caps, letter-spaced; active section marked in Oxblood. Mobile: the bar collapses behind the `<details>` hamburger described under Layout, not a scrolling row.
 - **Breadcrumbs:** one shared partial, `Section » Subsection » Page`; ancestors are Ink-Muted links that turn oxblood on hover, current page plain. Not shown on section indexes or top-level leaves.
 - **Section card grid:** one shared card-grid pattern for all section indexes (title, description, meta count, oxblood hover) from a single partial and CSS block. **MUST** extend these shared patterns — no bespoke per-section nav, breadcrumbs, or index layouts.
 
 ### The Web Client (`/play`) — signature component
 A physical CRT console in a paper housing. The `.terminal-frame` places a Paper control bar above the dark CRT canvas (`#0a0908`), and `#terminal` keeps its crisp 2px Ink border. Controls and connectivity dots use Oxblood and Ink. This is the ONE legitimate "terminal UI" on the site (see Don'ts) because it is the actual game.
 
-The playable view borrows Mudlet's proportions: the game transcript dominates the left, and a narrow Paper dock holds the Dark Pawns mark, numeric vitals, the local map, and available room/character panels. The dock uses structured state beside the canonical text; it never paraphrases or reprints game output. At narrow widths it follows the terminal in document order. Screen reader mode is an explicit, remembered xterm setting; the dock's numbers and room name remain readable without its map or color bars.
+The playable view borrows Mudlet's proportions: the game transcript dominates the left, and a narrow Paper dock holds the Dark Pawns mark, numeric vitals, the local map, and available room/character panels. The dock uses structured state beside the canonical text; it never paraphrases or reprints game output. Screen reader mode is an explicit, remembered xterm setting; the dock's numbers and room name remain readable without its map or color bars.
+
+**One command line, at every width.** All typing happens in a real text field under the game text, so the browser's own editing, paste and assistive technology work. The canvas is for reading: typing or pasting while it has focus moves to the field, and a click that selects nothing does too. Up and Down walk earlier commands and give an unfinished one back; Page Up and Page Down scroll the game text. The field's label and placeholder say what the game is asking for, and it masks a password. Names and passwords never enter the history.
+
+**The arrival guide explains the question the game is asking.** While someone signs in or makes a character, the dock holds one short panel per question: what it means, the original's limits, and buttons that type the answer. The game's own text stays the record of what happened, and typing always works. The guide recognizes the original wording, so a question it doesn't know simply has no panel. The control bar fills in the character as it's made. A new character then gets a short, hideable list of first things to try; a returning player doesn't. On a phone the guide sits between the game and the command line, never takes more than 46% of that space, and offers choices by name only. Chat, Directions and the phone tabs appear once there's a character to use them.
+
+**Connection state is said in words, next to the field.** A drop shows what happened, what to do, and one filled Reconnect button above the command line, and the field keeps whatever was typed. After a reconnect it offers the last character's name. The canvas prints no connection address of its own.
+
+**Phones (800px and under)** show one view at a time behind the bottom tabs. Status, Screen reader and Quit sit in a bar above the game until sign-in, then behind the Options button beside the vitals. Room descriptions broken by hand at 75 columns are rejoined into paragraphs before they wrap; prompts, speech, tables and maps keep the server's line breaks. This happens in the browser, and the server's bytes never change.
 
 ### The Log Screen (`/archive/logs/<slug>/`)
 A recorded session from the original server, laid out like `/play`: the capture fills a CRT canvas under the same Paper control bar, and a narrow Paper dock beside it lists who is on screen and the log's provenance. The page fits the viewport and the log scrolls inside its own region, which takes keyboard focus; a `#L<n>` link scrolls that line into the region without moving the page. The text is the capture, line for line; the color is rebuilt from the C source, and each colored run carries the `color` level the server gated it on. The control bar offers only the game's own `color off / sparse / normal / complete` setting. The eight ANSI colors (`--ansi-*` in `src/pages/archive/logs/[slug].astro`) are tuned for the canvas and never appear outside it. At narrow widths the dock follows the screen, and on a phone the lines wrap with a hanging indent so each still starts at the left edge.
@@ -344,7 +377,7 @@ A recorded session from the original server, laid out like `/play`: the capture 
 Vintage ink-and-parchment cartography. Paper-Deep canvas, room nodes and connection lines stroked in Ink or Oxblood, brutalist `.btn-secondary` controls, cream inputs with oxblood focus. Rooms fill with the terrain tokens. NOTE: the graph view draws on a dark canvas with a second, lighter terrain palette and about thirty hardcoded colors in `src/scripts/map.js`. It is a dark surface the Paper Theme Lock does not sanction; settle that before tokenizing it.
 
 ### The Codex Database (`/database`) — signature component
-A full-viewport, monospace codex browser for the 1,115 mobs and 1,453 items the server loads (data from `/data/database.json`). A split layout (`#db-page`) sits under an ink top-rule; it opens with a "skyline" strip of Paper-Deep stat panels (`.skyline-panel`), then a searchable, filterable index. Monospace throughout: this is machine-readable game data on display, not editorial prose. Along with `/play` and `/map`, it is one of the three app-like surfaces where structure outranks expression.
+A full-viewport, monospace codex browser for every mob and item the server loads (data from `/data/database.json`). A split layout (`#db-page`) sits under an ink top-rule; it opens with a "skyline" strip of Paper-Deep stat panels (`.skyline-panel`), then a searchable, filterable index. Monospace throughout: this is machine-readable game data on display, not editorial prose. Along with `/play` and `/map`, it is one of the three app-like surfaces where structure outranks expression.
 
 ## Do's and Don'ts
 
@@ -355,7 +388,8 @@ Concrete guardrails. These are enforceable by `impeccable detect` and by review;
 - **Do** keep Oxblood rare (The One Oxblood Rule) and every "black" as Ink (The Paper-Not-White Rule).
 - **Do** convey depth with rules and cream layering only (The Flat-Ink Rule).
 - **Do** write all public copy in `docs/brand-voice.md` Layer 3 (Frontline's Mythic Admin register).
-- **Do** treat the human player as the primary visitor in every layout and hierarchy decision.
+- **Do** say what the page is, and what the visitor can do there, before anything else on it.
+- **Do** make every path work with a keyboard and a screen reader, `/play` included.
 - **Do** keep monospace for game and machine chrome exclusively.
 - **Do** quote the world verbatim and label the source; derive any count from the shipped data at build time.
 
@@ -365,13 +399,14 @@ Concrete guardrails. These are enforceable by `impeccable detect` and by review;
 - **Don't** set a font size, spacing value, color, duration or z-index as a literal in a page or component. Use the token; if none fits, the system needs a decision, not a one-off.
 - **Don't** put an eyebrow (a kicker) above a heading. The breadcrumb already says where you are, the heading says what this is, and the lede carries the counts. An eyebrow that repeats any of them is template decoration, and the site has none. The one surviving label is the record line in the `/database` sheet (`Mob Record · VNUM #… · zone`), which sits in a pane with no breadcrumb and carries the identifier: it is Micro in Ink-Muted, not Oxblood. If a new page seems to need an eyebrow, it needs a breadcrumb or a better heading.
 - **Don't** build three-equal-card feature rows. Use asymmetric or two-column editorial layouts instead.
-- **Don't** build fake terminal or dashboard UIs. The only real terminal is the game client at `/play`; the log screen replays the game's own output and is not a place for invented terminal chrome.
+- **Don't** build fake terminal or dashboard UIs. The only real terminal is the game client at `/play`. The log screen and the home-page excerpt show the game's own recorded output, with no invented terminal chrome and no typing animation.
 - **Don't** use gradients, box-shadows, glows, or any border radius > 2px (kill the `9999px` and `20px` offenders).
 - **Don't** use pure `#FFFFFF`/`#000000` (except the CRT canvas and its ANSI colors), sans-serif fonts, or any color outside these tokens. A new hex value in a page or component is a bug; add a token or use one. Status is Oxblood (offline/error), Online green (success), Ink-Muted (unknown).
 - **Don't** use gimmicky "spooky" assets (bats, cobwebs, dripping-blood text, flaming dividers). Cohesion comes from typography and editorial layout, not costume.
 - **Don't** adopt SaaS marketing patterns: hero-with-gradient, "Get Started free" funnels, pills-on-images, mesh-blob backgrounds, testimonial carousels.
 - **Don't** assert any fact, stat, or lore without a primary source (The Sourced-or-Silent Rule; see `PRODUCT.md`).
 - **Don't** put version labels ("v2.0"), locale/time/weather strips, scroll cues, or down-arrow icons on a hero or marketing surface (tasteskill.dev).
+- **Don't** use AI-generated art (The No Generated Art Rule).
 - **Don't** float labels, tags, or photo-credit captions on top of images.
 - **Don't** hand-roll `window.addEventListener('scroll')`; use `IntersectionObserver` or CSS scroll-driven animation. Most of this site needs no scroll JS at all.
 - **Don't** double-rule list rows (border-top *and* border-bottom on every item); one hairline between items is the newspaper way.

@@ -1199,7 +1199,7 @@ export interface paths {
         get?: never;
         /**
          * Update the contact form delivery (implementor)
-         * @description Every field needs a restart; the form stays disabled until the whole set is present. Both secrets are write-only.
+         * @description Applies live without a restart; the form stays disabled until the delivery set is complete. Both secrets are write-only.
          */
         put: operations["put-settings-contact"];
         post?: never;
@@ -1701,56 +1701,62 @@ export interface components {
             port: number;
         };
         Contact: {
-            /** @description SMTP host (restart required) */
+            /** @description SMTP host */
             smtp_host: string;
             /**
              * Format: int64
-             * @description SMTP port (restart required)
+             * @description SMTP port
              */
             smtp_port: number;
-            /** @description SMTP user (restart required) */
+            /** @description SMTP user */
             smtp_user: string;
-            /** @description Recipient address (restart required) */
+            /** @description Recipient address */
             to: string;
-            /** @description Hostnames the Turnstile widget may serve (restart required) */
+            /** @description Hostnames the Turnstile widget may serve */
             turnstile_hostnames: string[] | null;
+            /** @description Public Turnstile site key served to the contact page */
+            turnstile_site_key?: string;
         };
         ContactInputBody: {
             /** Format: int64 */
             revision: number;
-            /** @description SMTP host (restart required) */
+            /** @description SMTP host */
             smtp_host: string;
             smtp_password?: string;
             /**
              * Format: int64
-             * @description SMTP port (restart required)
+             * @description SMTP port
              */
             smtp_port: number;
-            /** @description SMTP user (restart required) */
+            /** @description SMTP user */
             smtp_user: string;
-            /** @description Recipient address (restart required) */
+            /** @description Recipient address */
             to: string;
-            /** @description Hostnames the Turnstile widget may serve (restart required) */
+            /** @description Hostnames the Turnstile widget may serve */
             turnstile_hostnames: string[] | null;
             turnstile_secret?: string;
+            /** @description Public Turnstile site key served to the contact page */
+            turnstile_site_key?: string;
         };
         ContactView: {
             effective: boolean;
-            /** @description SMTP host (restart required) */
+            /** @description SMTP host */
             smtp_host: string;
             smtp_password_set: boolean;
             /**
              * Format: int64
-             * @description SMTP port (restart required)
+             * @description SMTP port
              */
             smtp_port: number;
-            /** @description SMTP user (restart required) */
+            /** @description SMTP user */
             smtp_user: string;
-            /** @description Recipient address (restart required) */
+            /** @description Recipient address */
             to: string;
-            /** @description Hostnames the Turnstile widget may serve (restart required) */
+            /** @description Hostnames the Turnstile widget may serve */
             turnstile_hostnames: string[] | null;
             turnstile_secret_set: boolean;
+            /** @description Public Turnstile site key served to the contact page */
+            turnstile_site_key?: string;
         };
         CreateFindingInputBody: {
             description: string;
@@ -2317,6 +2323,8 @@ export interface components {
             LuaFunctions: number;
             ScriptName: string;
             ShortDesc: string;
+            /** Format: int64 */
+            Timer: number;
             /** Format: int64 */
             TypeFlag: number;
             /** Format: int64 */
@@ -5148,12 +5156,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StatusOutputBody"];
+                };
             };
             /** @description Error */
             default: {

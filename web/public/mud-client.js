@@ -239,6 +239,58 @@ export function wrapNarrowOutput(text, cols) {
   return out;
 }
 
+// The game's prose was broken by hand at about 75 columns. Wrapping those lines
+// again on a phone leaves a stray word or two after every full line. This joins
+// a line to the next only where the break was plainly a forced one: a long line
+// that stops mid-sentence, followed by an unindented word that would not have
+// fitted. Anything with columns, a prompt, speech, a next line that opens in color, or
+// punctuation at the break stays as the server sent it.
+const PROSE_WIDTH = 66;
+const PROSE_MAX_WIDTH = 85;
+const PROMPT_RE = /\d+H \d+M \d+V/;
+const COLUMNS_RE = /\S {3,}\S/;
+
+function isForcedBreak(line, next) {
+  if (!/^[A-Za-z'"(]/.test(next) || /^\S+: /.test(next)) return false;
+  const text = line.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trimEnd();
+  if (text.length > PROSE_MAX_WIDTH || !/[A-Za-z0-9,-]$/.test(text)) return false;
+  if (PROMPT_RE.test(text) || COLUMNS_RE.test(text) || COLUMNS_RE.test(next)) return false;
+  return text.length + 1 + next.split(' ', 1)[0].length >= PROSE_WIDTH;
+}
+
+/** Rejoin hand-broken prose on narrow terminals, ready for wrapNarrowOutput. */
+export function reflowNarrowProse(text, cols) {
+  if (!text || !cols || cols < 1 || cols >= NARROW_MAX_COLS) return text;
+  const parts = text.split(/(\r\n|\n)/);
+  let out = parts[0];
+  for (let i = 1; i < parts.length; i += 2) {
+    const next = parts[i + 1];
+    out = isForcedBreak(parts[i - 1], next) ? out.trimEnd() + ' ' + next : out + parts[i] + next;
+  }
+  return out;
+}
+
+// The server's pager breaks text after 22 lines of 78 columns (pkg/session/
+// pager.go, C's next_page). A page that fills all 22 has another after it.
+const PAGE_LINES = 22;
+const PAGE_COLS = 78;
+
+function fillsPage(text) {
+  let line = 1;
+  let col = 1;
+  for (const c of text.replace(/\x1b[^m]*m/g, '')) {
+    if (c === '\r') {
+      col = 1;
+    } else if (c === '\n' || col > PAGE_COLS) {
+      col = 1;
+      line += 1;
+    } else {
+      col += 1;
+    }
+  }
+  return line > PAGE_LINES;
+}
+
 /**
  * Attach a Dark Pawns client to a terminal.
  *
@@ -257,6 +309,7 @@ export function createMudClient(options) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = options.wsUrl || `${proto}//${location.host}/ws`;
   const wrapNarrow = Boolean(options.wrapNarrow);
+  const announce = options.announceConnection !== false;
 
   // Every one of these is optional. The splash has the connection chrome and
   // the status bar; the admin Terminal has neither; /play drives its own dock
@@ -424,6 +477,43 @@ export function createMudClient(options) {
   let awaitingEntryReply = false;
   let queuedInput = '';
 
+  // The main menu's background story is the one reply outside the game that
+  // comes without an entry or prompt flag: the server pages it as plain text.
+  // So while the story is being read, a plain frame answers the line. Nowhere
+  // else may one do so, because the server also sends plain frames between a
+  // password and its next question.
+  let atMenu = false;
+  let readingStory = false;
+  let storyHasMore = false;
+
+  // Record what a line sent outside the game must wait for.
+  function awaitReplyTo(line) {
+    if (inGame) return;
+    awaitingEntryReply = true;
+    if (atMenu) {
+      atMenu = false;
+      readingStory = /^[ \t]*3/.test(line);
+      storyHasMore = false;
+    } else if (readingStory && storyHasMore && /^\s*q/i.test(line)) {
+      // Quitting before the last page gets no reply at all; the next line
+      // brings the menu back. On the last page, q brings the menu itself.
+      awaitingEntryReply = false;
+      readingStory = false;
+    }
+  }
+
+  function noteStoryFrame(text) {
+    // The pager's complaint about an unknown command leaves the page as it was.
+    if (!text.startsWith('Valid commands while paging')) storyHasMore = fillsPage(text);
+  }
+
+  function resetEntryWait() {
+    awaitingEntryReply = false;
+    atMenu = false;
+    readingStory = false;
+    storyHasMore = false;
+  }
+
   // Server output waits while the terminal is unfitted. A terminal measured
   // before its box is laid out gets xterm's two-column minimum; text written
   // then wraps two characters to a line, and xterm cannot reflow the cursor's
@@ -436,6 +526,7 @@ export function createMudClient(options) {
       return text;
     }
     let formatted = !inGame ? compactNarrowGreeting(text, term.cols) : text;
+    formatted = reflowNarrowProse(formatted, term.cols);
     formatted = wrapNarrowOutput(formatted, term.cols);
     return formatted;
   }
@@ -475,7 +566,7 @@ export function createMudClient(options) {
 
   function connect() {
     setStatus('disconnected');
-    term.writeln('\x1b[2mConnecting to ' + wsUrl + '...\x1b[0m');
+    if (announce) term.writeln('\x1b[2mConnecting to ' + wsUrl + '...\x1b[0m');
     try {
       ws = new WebSocket(wsUrl);
     } catch (e) {
@@ -485,7 +576,7 @@ export function createMudClient(options) {
 
     ws.onopen = function () {
       setStatus('connected');
-      term.writeln('\x1b[32mConnected.\x1b[0m\r\n');
+      if (announce) term.writeln('\x1b[32mConnected.\x1b[0m\r\n');
       ws.send(JSON.stringify({ type: 'terminal' }));
       // The admin console already knows who is signed in, so it answers the
       // name prompt for them. The server still asks for the password.
@@ -507,6 +598,7 @@ export function createMudClient(options) {
         if (msg.type === 'out') {
           const out = msg.data || {};
           writeOutput(out.text || '');
+          const storyFrame = readingStory && !out.entry && !out.prompt && Boolean(out.text);
           if (out.entry) {
             inGame = false;
             charInputSecret = Boolean(out.secret);
@@ -518,6 +610,11 @@ export function createMudClient(options) {
             options.onOut(out);
           }
           if (out.entry || out.prompt) {
+            resetEntryWait();
+            atMenu = Boolean(out.entry) && !out.secret && /Make your choice: $/.test(out.text || '');
+            drainInput();
+          } else if (storyFrame) {
+            noteStoryFrame(out.text);
             awaitingEntryReply = false;
             drainInput();
           }
@@ -542,7 +639,7 @@ export function createMudClient(options) {
       term.writeln('\x1b[31m\r\n--- Connection lost ---\x1b[0m');
       inGame = false;
       charInputSecret = false;
-      awaitingEntryReply = false;
+      resetEntryWait();
       queuedInput = '';
       inputBuffer = '';
       heldOutput = '';
@@ -567,7 +664,9 @@ export function createMudClient(options) {
 
   term.onData(function (data) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    queuedInput += data.replace(/\r\n/g, '\r');
+    // Arrow and function keys arrive as escape sequences. Input is line mode,
+    // so drop them whole; dropping only ESC typed their tails into the command.
+    queuedInput += data.replace(/\x1b(?:\[[0-9;?<=>]*[ -/]*[@-~]|O[ -~])/g, '').replace(/\r\n/g, '\r');
     drainInput();
   });
 
@@ -584,7 +683,7 @@ export function createMudClient(options) {
       if (!charInputSecret) term.writeln('');
       const input = inputBuffer;
       inputBuffer = '';
-      if (!inGame) awaitingEntryReply = true;
+      awaitReplyTo(input);
       ws.send(JSON.stringify({ type: 'line', data: { line: input } }));
     } else if (data === '\x7f' || data === '\b') {
       if (inputBuffer.length > 0) {
@@ -613,14 +712,14 @@ export function createMudClient(options) {
     } else {
       inputBuffer = '';
     }
-    if (!inGame) awaitingEntryReply = true;
+    awaitReplyTo(text);
     ws.send(JSON.stringify({ type: 'line', data: { line: text } }));
   }
 
   function resetSession() {
     inGame = false;
     charInputSecret = false;
-    awaitingEntryReply = false;
+    resetEntryWait();
     inputBuffer = '';
     queuedInput = '';
   }

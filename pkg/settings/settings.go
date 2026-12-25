@@ -70,15 +70,16 @@ type StaffPush struct {
 	RatePerMinute int    `json:"rate_per_minute" doc:"Push rate cap (restart required)"`
 }
 
-// Contact holds the public contact form's mail path. The handler builds at
-// boot; the form stays disabled until every field is present. Both secrets
-// live only in the sealed Secrets map.
+// Contact holds the public contact form's mail path and Turnstile settings.
+// Every field applies live; the form stays disabled until the delivery fields
+// are present. Both secrets live only in the sealed Secrets map.
 type Contact struct {
-	To                 string   `json:"to" doc:"Recipient address (restart required)"`
-	SMTPHost           string   `json:"smtp_host" doc:"SMTP host (restart required)"`
-	SMTPPort           int      `json:"smtp_port" doc:"SMTP port (restart required)"`
-	SMTPUser           string   `json:"smtp_user" doc:"SMTP user (restart required)"`
-	TurnstileHostnames []string `json:"turnstile_hostnames" doc:"Hostnames the Turnstile widget may serve (restart required)"`
+	To                 string   `json:"to" doc:"Recipient address"`
+	SMTPHost           string   `json:"smtp_host" doc:"SMTP host"`
+	SMTPPort           int      `json:"smtp_port" doc:"SMTP port"`
+	SMTPUser           string   `json:"smtp_user" doc:"SMTP user"`
+	TurnstileSiteKey   string   `json:"turnstile_site_key,omitempty" doc:"Public Turnstile site key served to the contact page"`
+	TurnstileHostnames []string `json:"turnstile_hostnames" doc:"Hostnames the Turnstile widget may serve"`
 }
 
 // Config is the whole file. Secrets is the sealed map, never serialized into
@@ -119,7 +120,6 @@ func Defaults() Config {
 var restartFields = map[string][]string{
 	GroupAccess:    {"trusted_proxies"},
 	GroupStaffPush: {"url", "token", "min_level", "min_type", "rate_per_minute"},
-	GroupContact:   {"to", "smtp_host", "smtp_port", "smtp_user", "smtp_password", "turnstile_secret", "turnstile_hostnames"},
 }
 
 func validateSessions(s Sessions) error {
@@ -204,6 +204,9 @@ func validateStaffPush(p StaffPush, secretSet bool) error {
 func validateContact(c Contact, smtpPassword, turnstileSecret bool) error {
 	if c.SMTPPort < 0 || c.SMTPPort > 65535 {
 		return errors.New("contact.smtp_port must be between 0 and 65535")
+	}
+	if strings.ContainsAny(c.TurnstileSiteKey, " \t\r\n") {
+		return errors.New("contact.turnstile_site_key must not contain whitespace")
 	}
 	for _, hostname := range c.TurnstileHostnames {
 		if hostname == "" || strings.Contains(hostname, "/") {

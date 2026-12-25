@@ -334,11 +334,12 @@ func (m *MobInstance) SetRoom(vnum int) {
 	m.mu.Unlock()
 }
 
-// moveRoomLocked applies char_from_room/char_to_room's one-light adjustment.
+// moveRoomLocked applies char_from_room/char_to_room's one-light adjustment
+// and updates World's per-room mob index (src/handler.c:523,537-538).
 // Caller holds World.mu; Mob.mu follows it, with no callbacks under either.
 func (m *MobInstance) moveRoomLocked(w *World, vnum int) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	oldRoom := m.RoomVNum
 	lit := false
 	for _, obj := range m.Equipment {
 		if isLitLightSource(obj) {
@@ -346,12 +347,20 @@ func (m *MobInstance) moveRoomLocked(w *World, vnum int) {
 			break
 		}
 	}
-	if lit && m.RoomVNum >= 0 {
-		w.adjustRoomLight(m.RoomVNum, -1)
+	if lit && oldRoom >= 0 {
+		w.adjustRoomLight(oldRoom, -1)
 	}
 	m.RoomVNum = vnum
 	if lit && vnum >= 0 {
 		w.adjustRoomLight(vnum, 1)
+	}
+	m.mu.Unlock()
+
+	if oldRoom >= 0 {
+		w.removeRoomMobLocked(oldRoom, m)
+	}
+	if vnum >= 0 && w.activeMobs[m.ID] == m {
+		w.addRoomMobLocked(vnum, m)
 	}
 }
 
@@ -1478,11 +1487,26 @@ func (m *MobInstance) HasMobFlag(bit int) bool {
 
 // SetMobFlag sets the given MOB flag bit.
 func (m *MobInstance) SetMobFlag(bit int) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if bit < 0 || bit >= 64 {
 		return
 	}
+	if bit == MobFlagExtract && m.world != nil {
+		w := m.world
+		w.mu.Lock()
+		m.mu.Lock()
+		m.Flags |= 1 << uint(bit)
+		m.mu.Unlock()
+		if w.activeMobs[m.ID] == m {
+			if w.pendingMobileExtractions == nil {
+				w.pendingMobileExtractions = make(map[*MobInstance]struct{})
+			}
+			w.pendingMobileExtractions[m] = struct{}{}
+		}
+		w.mu.Unlock()
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.Flags |= 1 << uint(bit)
 }
 
@@ -1608,11 +1632,21 @@ func (m *MobInstance) GetMobFlags() uint64 {
 
 // ClearMobFlag clears a specific mob flag bit.
 func (m *MobInstance) ClearMobFlag(bit int) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if bit < 0 || bit >= 64 {
 		return
 	}
+	if bit == MobFlagExtract && m.world != nil {
+		w := m.world
+		w.mu.Lock()
+		m.mu.Lock()
+		m.Flags &= ^(1 << uint(bit))
+		m.mu.Unlock()
+		delete(w.pendingMobileExtractions, m)
+		w.mu.Unlock()
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.Flags &= ^(1 << uint(bit))
 }
 

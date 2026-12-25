@@ -5,6 +5,8 @@ import type { RoutesData } from '../../lib/routes/planner';
 import { RoomPanel, type GMCPInfoRoom } from './room-panel';
 import { ChatPanel, type ChannelLine } from './chat-panel';
 import { DirectionsPanel } from './directions-panel';
+import { Arrival, PASSWORD_MAX } from './arrival.ts';
+import { ArrivalPanel } from './arrival-panel.ts';
 
 const SCREEN_READER_KEY = 'dp.play.screenReader';
 const PHONE_QUERY = '(max-width: 800px)';
@@ -26,8 +28,9 @@ function saveScreenReaderPref(on: boolean) {
 }
 
 export function initPlayApp() {
-  const root = document.getElementById('play-app');
-  if (!root) return;
+  const app = document.getElementById('play-app');
+  if (!app) return;
+  const root: HTMLElement = app;
 
   const isPhone = () => window.matchMedia(PHONE_QUERY).matches;
 
@@ -49,7 +52,10 @@ export function initPlayApp() {
   const tok = (name: string) => rootStyle.getPropertyValue(name).trim();
   const term = new Terminal({
     screenReaderMode: readScreenReaderPref(),
-    cursorBlink: true,
+    // The command line below takes all typing; the terminal only shows the game.
+    disableStdin: true,
+    cursorBlink: false,
+    cursorInactiveStyle: 'none',
     convertEol: true,
     fontSize: isPhone() ? 12.5 : 15,
     fontFamily: tok('--font-mono'),
@@ -108,7 +114,7 @@ export function initPlayApp() {
   const manaBar = document.getElementById('mana-bar');
   const moveText = document.getElementById('move-text');
   const moveBar = document.getElementById('move-bar');
-  const connStatusEl = document.getElementById('conn-status');
+  const connStatusEl = document.getElementById('session-status');
   const connLabelEl = document.getElementById('conn-label');
   const screenReaderBtn = document.getElementById('screen-reader-btn');
   const quitBtn = document.getElementById('quit-btn');
@@ -123,8 +129,7 @@ export function initPlayApp() {
   const phoneMoveText = document.getElementById('phone-move-text');
   const phoneMoveBar = document.getElementById('phone-move-bar');
 
-  // Pre-login vs in-game dock panels
-  const connectHelpEl = document.getElementById('sidebar-connect-panel');
+  // Room panel, shown once the character is in a room
   const roomPanelEl = document.getElementById('room-panel');
 
   // Desktop dock tabs (Chat / Directions)
@@ -135,13 +140,94 @@ export function initPlayApp() {
   const dockChatBadge = document.getElementById('dock-chat-badge');
 
   // Phone bottom tabs (Game / Room / Directions / Chat)
-  const phoneTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-phone-view]'));
+  const phoneTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.phone-tabbar [data-phone-view]'));
   const phoneChatBadge = document.getElementById('phone-chat-badge');
 
-  // Phone input form
-  const phoneForm = document.getElementById('phone-input-form') as HTMLFormElement | null;
-  const phoneInput = document.getElementById('phone-cmd') as HTMLInputElement | null;
-  const phoneInputLabel = document.getElementById('phone-cmd-label');
+  // Command line
+  const cmdForm = document.getElementById('cmd-form') as HTMLFormElement;
+  const cmdInput = document.getElementById('cmd-input') as HTMLInputElement;
+  const cmdLabel = document.getElementById('cmd-label');
+  const setCommandPrompt = (label: string, secret = false) => {
+    cmdInput.type = secret ? 'password' : 'text';
+    cmdInput.placeholder = label;
+    if (cmdLabel) cmdLabel.textContent = label;
+  };
+  // On a phone, focusing the box opens the keyboard, so only a tap does that.
+  const focusCommand = () => {
+    if (!isPhone()) cmdInput.focus({ preventScroll: true });
+  };
+
+  // Arrival guide: explains each sign-in question and offers its answers
+  const arrival = new Arrival();
+  const arrivalEl = document.getElementById('arrival-guide')!;
+  const arrivalIdentity = document.getElementById('arrival-identity');
+  const arrivalName = document.getElementById('arrival-name');
+  const arrivalDetail = document.getElementById('arrival-detail');
+  const cmdHelp = document.getElementById('cmd-help');
+  const cmdCount = document.getElementById('cmd-count');
+  const cmdOver = document.getElementById('cmd-over');
+  const arrivalPanel = new ArrivalPanel({
+    root: arrivalEl,
+    onSend: (value) => {
+      if (!client || connState !== 'connected') return;
+      answerArrival(value);
+      client.sendLine(value);
+      term.scrollToBottom();
+      focusCommand();
+    },
+    onHide: () => {
+      arrival.hide();
+      showArrival();
+      focusCommand();
+    },
+  });
+  function showPasswordCount() {
+    const choosing = arrival.choosingPassword();
+    const over = cmdInput.value.length - PASSWORD_MAX;
+    cmdHelp?.classList.toggle('hidden', !choosing);
+    cmdInput.setAttribute('aria-describedby', choosing ? 'terminal-help cmd-help' : 'terminal-help');
+    if (cmdCount) cmdCount.textContent = choosing && over <= 0 ? `${cmdInput.value.length} of ${PASSWORD_MAX}` : '';
+    if (cmdOver) cmdOver.textContent = choosing && over > 0 ? `${over} too many` : '';
+  }
+  function answerArrival(value: string) {
+    const before = arrival.step;
+    arrival.answered(value);
+    if (arrival.step === before) return;
+    setCommandPrompt(arrival.label());
+    showArrival();
+  }
+  function showArrival() {
+    arrivalPanel.show(arrival.guide());
+    const { name, detail } = arrival.summary();
+    if (arrivalName) arrivalName.textContent = name;
+    if (arrivalDetail) arrivalDetail.textContent = detail;
+    arrivalIdentity?.classList.toggle('hidden', loggedIn);
+    showPasswordCount();
+  }
+  cmdInput.addEventListener('input', showPasswordCount);
+  // On a phone the side panel is another view, so the guide sits with the game.
+  const placeArrival = () => {
+    if (isPhone()) document.getElementById('conn-notice')?.before(arrivalEl);
+    else roomPanelEl?.after(arrivalEl);
+  };
+  placeArrival();
+  window.matchMedia(PHONE_QUERY).addEventListener('change', placeArrival);
+
+  // Lost-connection notice and the phone's Options row
+  const noticeText = document.getElementById('conn-notice-text');
+  const noticeBtn = document.getElementById('conn-notice-btn');
+  const phoneOptionsBtn = document.getElementById('phone-options-btn');
+  const showNotice = (text: string) => {
+    if (noticeText) noticeText.textContent = text;
+    noticeText?.classList.toggle('hidden', !text);
+    noticeBtn?.classList.toggle('hidden', !text);
+    root.classList.toggle('offline', Boolean(text));
+  };
+  const setOptionsOpen = (open: boolean) => {
+    root.classList.toggle('show-options', open);
+    phoneOptionsBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  phoneOptionsBtn?.addEventListener('click', () => setOptionsOpen(!root.classList.contains('show-options')));
 
   let connState: MudConnectionState = 'disconnected';
   let desktopTab: 'chat' | 'directions' = 'chat';
@@ -149,6 +235,12 @@ export function initPlayApp() {
   let loggedIn = false;
   const cmdHistory: string[] = [];
   let historyIndex = -1;
+  let draft = '';
+  // True from a connection attempt until it opens or fails.
+  let opening = true;
+  let attemptStarted = false;
+  let lastName = '';
+  let offerLastName = false;
 
   function syncChatVisibility() {
     const chatVisible = isPhone() ? phoneView === 'chat' : desktopTab === 'chat';
@@ -226,13 +318,13 @@ export function initPlayApp() {
   });
 
   // Panels
-  let client: ReturnType<typeof createMudClient>;
+  let client: ReturnType<typeof createMudClient> | undefined;
 
   const roomPanel = new RoomPanel({
     root: roomPanelEl!,
     onMove: (dir) => {
-      client.sendLine(dir);
-      if (!isPhone()) term.focus();
+      client?.sendLine(dir);
+      focusCommand();
     },
   });
 
@@ -260,11 +352,12 @@ export function initPlayApp() {
   function updateVitalsUI(state: MudPlayerState) {
     const hasPlayer = state.maxHealth > 0 || Boolean(state.name);
     loggedIn = hasPlayer;
+    if (state.name) lastName = state.name;
+    root.classList.toggle('in-game', hasPlayer);
     charIdentityGroup?.classList.toggle('hidden', !hasPlayer);
     vitalsGroup?.classList.toggle('hidden', !hasPlayer);
     phoneVitalsBar?.classList.toggle('hidden', !hasPlayer);
     if (hasPlayer) {
-      connectHelpEl?.classList.add('hidden');
       roomPanelEl?.classList.remove('hidden');
     }
 
@@ -314,78 +407,175 @@ export function initPlayApp() {
 
   function updateConnectionUI(state: MudConnectionState) {
     connState = state;
+    // The client reports 'disconnected' as each attempt starts, before the
+    // socket exists; that first report means "connecting", not "lost".
+    const connecting = state === 'disconnected' && opening && !attemptStarted;
+    const wasInGame = client?.isInGame() ?? false;
     if (connStatusEl) {
-      connStatusEl.className = `conn-status ${state}`;
+      connStatusEl.classList.remove('connected', 'connecting', 'disconnected');
+      connStatusEl.classList.add(connecting ? 'connecting' : state);
     }
     if (connLabelEl) {
-      connLabelEl.textContent = state === 'connected' ? 'Connected' : 'Disconnected';
+      connLabelEl.textContent = connecting ? 'Connecting' : state === 'connected' ? 'Connected' : 'Disconnected';
     }
     if (quitBtn) {
       quitBtn.textContent = state === 'connected' ? 'Quit' : 'Reconnect';
     }
-    if (state === 'disconnected') {
-      loggedIn = false;
-      charIdentityGroup?.classList.add('hidden');
-      vitalsGroup?.classList.add('hidden');
-      phoneVitalsBar?.classList.add('hidden');
-      connectHelpEl?.classList.remove('hidden');
-      roomPanelEl?.classList.add('hidden');
-      roomPanel.setRoom(null);
-      chatPanel.clear();
-      if (phoneInput) {
-        phoneInput.type = 'text';
-        phoneInput.placeholder = 'Character name, or guest';
+    if (state === 'connected') {
+      opening = false;
+      showNotice('');
+      arrival.reset('name');
+      showArrival();
+      setCommandPrompt(arrival.label());
+      if (offerLastName && lastName && !cmdInput.value) {
+        cmdInput.value = lastName;
+        cmdInput.select();
       }
-      if (phoneInputLabel) phoneInputLabel.textContent = 'Character name';
-    }
-  }
-
-  quitBtn?.addEventListener('click', () => {
-    if (connState === 'disconnected') {
-      client.connect();
-      if (!isPhone()) term.focus();
+      offerLastName = false;
       return;
     }
-    if (client.isInGame()) {
+    if (connecting) {
+      attemptStarted = true;
+      showNotice('');
+    } else {
+      if (opening) {
+        showNotice("Can't reach the game. Check your connection, then try again. If it still fails, the server may be down.");
+      } else if (wasInGame) {
+        offerLastName = true;
+        showNotice('Connection lost. Your character may still be in the game, so sign back in as soon as you can.');
+      } else {
+        showNotice("You're disconnected from the game.");
+      }
+      setPhoneView('game');
+    }
+    loggedIn = false;
+    root.classList.remove('in-game');
+    setOptionsOpen(false);
+    charIdentityGroup?.classList.add('hidden');
+    vitalsGroup?.classList.add('hidden');
+    phoneVitalsBar?.classList.add('hidden');
+    roomPanelEl?.classList.add('hidden');
+    roomPanel.setRoom(null);
+    chatPanel.clear();
+    setCommandPrompt(connecting ? 'Connecting…' : 'Not connected');
+    arrival.reset(connecting ? null : 'offline');
+    showArrival();
+  }
+
+  function reconnect() {
+    opening = true;
+    attemptStarted = false;
+    client?.connect();
+    focusCommand();
+  }
+
+  noticeBtn?.addEventListener('click', reconnect);
+
+  quitBtn?.addEventListener('click', () => {
+    if (!client || connState === 'disconnected') {
+      reconnect();
+    } else if (client.isInGame()) {
       client.sendLine('quit');
-      if (!isPhone()) term.focus();
+      focusCommand();
     } else {
       client.disconnect();
       updateConnectionUI('disconnected');
     }
   });
 
-  // Phone input form with secret masking and command history
-  phoneForm?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (!phoneInput) return;
-    const value = phoneInput.value;
-    const isSecret = phoneInput.type === 'password';
-    if (!isSecret && value.trim()) {
+  function submitCommand() {
+    if (!client) return;
+    if (connState !== 'connected') {
+      // Keep what was typed; the notice says what to do next.
+      noticeBtn?.focus();
+      return;
+    }
+    const value = cmdInput.value;
+    // Only game commands are worth repeating, and nothing typed at a name or
+    // password prompt belongs in the history.
+    if (client.isInGame() && value.trim() && value !== cmdHistory[0]) {
       cmdHistory.unshift(value);
       if (cmdHistory.length > 50) cmdHistory.pop();
     }
     historyIndex = -1;
-    phoneInput.value = '';
+    draft = '';
+    if (cmdInput.type !== 'password') answerArrival(value);
+    cmdInput.value = '';
     client.sendLine(value);
+    showPasswordCount();
+    term.scrollToBottom();
+  }
+
+  function stepHistory(step: 1 | -1) {
+    if (cmdInput.type === 'password') return;
+    const next = Math.max(-1, Math.min(historyIndex + step, cmdHistory.length - 1));
+    if (next === historyIndex) return;
+    if (historyIndex === -1) draft = cmdInput.value;
+    historyIndex = next;
+    cmdInput.value = next === -1 ? draft : cmdHistory[next];
+    cmdInput.setSelectionRange(cmdInput.value.length, cmdInput.value.length);
+  }
+
+  // Keys that act on the game from the command line or the game text alike.
+  function handleGameKey(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+    if (e.key === 'ArrowUp') stepHistory(1);
+    else if (e.key === 'ArrowDown') stepHistory(-1);
+    else if (e.key === 'PageUp') term.scrollPages(-1);
+    else if (e.key === 'PageDown') term.scrollPages(1);
+    else return false;
+    e.preventDefault();
+    return true;
+  }
+
+  // Several pasted lines run as several commands, as they do in any MUD
+  // client. The last line stays in the box until Enter.
+  function pasteLines(text: string): boolean {
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    if (lines.length < 2 || cmdInput.type === 'password' || connState !== 'connected' || !client?.isInGame()) return false;
+    const rest = lines.pop() ?? '';
+    for (const line of lines) {
+      cmdInput.setRangeText(line, cmdInput.selectionStart ?? 0, cmdInput.selectionEnd ?? 0, 'end');
+      submitCommand();
+    }
+    cmdInput.value = rest;
+    return true;
+  }
+
+  cmdForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitCommand();
+  });
+  cmdInput.addEventListener('keydown', handleGameKey);
+  cmdInput.addEventListener('paste', (e) => {
+    if (pasteLines(e.clipboardData?.getData('text') ?? '')) e.preventDefault();
   });
 
-  phoneInput?.addEventListener('keydown', (e) => {
-    if (phoneInput.type === 'password') return;
-    if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
-      e.preventDefault();
-      historyIndex = Math.min(historyIndex + 1, cmdHistory.length - 1);
-      phoneInput.value = cmdHistory[historyIndex];
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (historyIndex <= 0) {
-        historyIndex = -1;
-        phoneInput.value = '';
-      } else {
-        historyIndex -= 1;
-        phoneInput.value = cmdHistory[historyIndex];
+  // Typing while the game text has focus goes to the command line, and a click
+  // that selects nothing does too. Selecting and copying text still works.
+  mount.addEventListener('keydown', (e) => {
+    if (handleGameKey(e)) {
+      e.stopPropagation();
+      return;
+    }
+    // Moving focus before the browser acts on the shortcut pastes into the box.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+      e.stopPropagation();
+      cmdInput.focus({ preventScroll: true });
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter') {
+      e.stopPropagation();
+      cmdInput.focus({ preventScroll: true });
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitCommand();
       }
     }
+  }, true);
+  mount.addEventListener('click', () => {
+    if (!term.hasSelection() && !term.options.screenReaderMode) focusCommand();
   });
 
   // On phone, keep tapping the terminal from popping a competing OS keyboard
@@ -401,18 +591,15 @@ export function initPlayApp() {
     window.matchMedia(PHONE_QUERY).addEventListener('change', syncTerminalKeyboard);
   }
 
-  // Esc anywhere inside the dock returns focus to the terminal (or phone input).
+  // Esc anywhere inside the dock returns focus to the command line.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     const active = document.activeElement;
     if (!active || active === document.body) return;
     if (active.closest('.play-dock') || active.closest('.char-bar')) {
       e.preventDefault();
-      if (isPhone() && phoneView === 'game' && phoneInput) {
-        phoneInput.focus();
-      } else {
-        term.focus();
-      }
+      if (isPhone()) setPhoneView('game');
+      cmdInput.focus({ preventScroll: true });
     }
   });
 
@@ -420,28 +607,26 @@ export function initPlayApp() {
   client = createMudClient({
     terminal: term,
     wrapNarrow: true,
+    announceConnection: false,
     onStatus: updateConnectionUI,
     onPlayerState: updateVitalsUI,
     onOut: (out: MudOutFrame) => {
-      if (phoneInput) {
-        if (out.entry) {
-          phoneInput.type = out.secret ? 'password' : 'text';
-          phoneInput.placeholder = out.secret ? 'Password' : 'Character name, or guest';
-          if (phoneInputLabel) phoneInputLabel.textContent = out.secret ? 'Password' : 'Character name';
-        } else if (out.prompt) {
-          phoneInput.type = 'text';
-          phoneInput.placeholder = 'Enter command';
-          if (phoneInputLabel) phoneInputLabel.textContent = 'Game command';
-        }
+      if (out.prompt === true) {
+        setCommandPrompt('Enter command');
+      } else if (out.entry) {
+        arrival.asked(out.text ?? '');
+        setCommandPrompt(arrival.label(), out.secret === true);
+        showArrival();
       }
     },
     onGMCP: (pkg: string, payload: unknown) => {
       if (pkg === 'Room.Info' && payload && typeof payload === 'object') {
         const info = payload as GMCPInfoRoom;
         if (Number.isInteger(info.num) && typeof info.name === 'string') {
-          connectHelpEl?.classList.add('hidden');
           roomPanelEl?.classList.remove('hidden');
           roomPanel.setRoom(info);
+          arrival.entered(info.num);
+          showArrival();
           directionsPanel.onRoomInfo(info.num, info.name);
         }
       } else if (pkg === 'Comm.Channel.Text' && payload && typeof payload === 'object') {
@@ -468,10 +653,11 @@ export function initPlayApp() {
     });
 
   // Initialize default view state.
+  focusCommand();
   setDesktopTab('chat');
   setPhoneView('game');
   if (!loggedIn) {
-    connectHelpEl?.classList.remove('hidden');
+    showArrival();
     roomPanelEl?.classList.add('hidden');
   }
 }

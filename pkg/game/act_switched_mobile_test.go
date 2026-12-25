@@ -23,7 +23,7 @@ func TestActRoutesSwitchedMobileOutputToItsDescriptor(t *testing.T) {
 		}
 	}
 	mob := NewMob(&parser.Mob{VNum: 9001, Keywords: "watcher", ShortDesc: "a watcher", LongDesc: "A watcher is here."}, 1001)
-	w.activeMobs[mob.GetID()] = mob
+	w.registerActiveMobLocked(mob)
 
 	var ownerOutput, observerOutput, mobileOutput strings.Builder
 	w.MessageSink = func(name string, message []byte) {

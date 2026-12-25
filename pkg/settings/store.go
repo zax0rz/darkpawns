@@ -44,9 +44,10 @@ type Manager struct {
 	notes         []string          // migration/override notes for the boot log
 	degraded      error             // set when the file on disk is unusable; saves refuse
 
-	aead   cipher.AEAD
-	onLive func(*Live)
-	live   atomic.Pointer[Live]
+	aead      cipher.AEAD
+	onLive    func(*Live)
+	onContact func(Contact, string, string)
+	live      atomic.Pointer[Live]
 }
 
 // New loads the settings file, importing the current environment on first
@@ -161,6 +162,15 @@ func (m *Manager) Notes() []string { return append([]string(nil), m.notes...) }
 func (m *Manager) SetOnLive(apply func(*Live)) {
 	m.mu.Lock()
 	m.onLive = apply
+	m.mu.Unlock()
+}
+
+// SetOnContact registers a live applier for the contact form handler. It is
+// invoked during ApplyLive and after every contact save or bundle restore with
+// the effective contact fields and resolved secrets.
+func (m *Manager) SetOnContact(apply func(c Contact, smtpPassword, turnstileSecret string)) {
+	m.mu.Lock()
+	m.onContact = apply
 	m.mu.Unlock()
 }
 
@@ -819,9 +829,15 @@ func (m *Manager) persistLocked(cfg Config) error {
 func (m *Manager) publishLocked() {
 	live := liveFrom(m.effective)
 	onLive := m.onLive
+	onContact := m.onContact
 	m.live.Store(live)
 	if onLive != nil {
 		onLive(cloneLive(live))
+	}
+	if onContact != nil {
+		smtpPassword, _ := m.secretLocked(SecretContactSMTP)
+		turnstileSecret, _ := m.secretLocked(SecretContactTurnstile)
+		onContact(cloneContact(m.effective.Contact), smtpPassword, turnstileSecret)
 	}
 }
 
@@ -914,6 +930,7 @@ func (m *Manager) applyEnvironmentOverridesLocked() {
 	applyString("contact.smtp_host", "CONTACT_SMTP_HOST", &effective.Contact.SMTPHost)
 	applyInt("contact.smtp_port", "CONTACT_SMTP_PORT", 1, 65535, &effective.Contact.SMTPPort)
 	applyString("contact.smtp_user", "CONTACT_SMTP_USER", &effective.Contact.SMTPUser)
+	applyString("contact.turnstile_site_key", "CONTACT_TURNSTILE_SITE_KEY", &effective.Contact.TurnstileSiteKey)
 	applyList := func(field, envName string, target *[]string) {
 		if raw, set := m.envLookup(envName); set && raw != "" {
 			*target = splitList(raw)
@@ -1001,6 +1018,7 @@ func (m *Manager) migrateFromEnvironment() (Config, []string, error) {
 	setString("CONTACT_SMTP_HOST", &cfg.Contact.SMTPHost)
 	setInt("CONTACT_SMTP_PORT", 1, 65535, &cfg.Contact.SMTPPort, 0)
 	setString("CONTACT_SMTP_USER", &cfg.Contact.SMTPUser)
+	setString("CONTACT_TURNSTILE_SITE_KEY", &cfg.Contact.TurnstileSiteKey)
 	if raw, set := lookupEnv("CONTACT_TURNSTILE_HOSTNAMES"); set && raw != "" {
 		cfg.Contact.TurnstileHostnames = splitList(raw)
 	}

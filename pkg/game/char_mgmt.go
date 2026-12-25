@@ -161,8 +161,10 @@ func (w *World) ExtractPendingChars() {
 	_ = w.ExtractPendingPlayers()
 }
 
-// HasPendingExtractions reports queued players or legacy-flagged character work without
-// draining it. The session pass can leave an ordinary empty tick alone.
+// HasPendingExtractions reports queued extraction work without scanning all
+// active mobiles on every idle pulse, mirroring C's extractions_pending check
+// (src/handler.c:42,1208,1228). Legacy standalone ExtractChar(p) calls without
+// a World are still caught by the O(players) flag scan.
 func (w *World) HasPendingExtractions() bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -172,14 +174,6 @@ func (w *World) HasPendingExtractions() bool {
 	extractMask := uint64(1 << uint(plrExtractBit))
 	for _, p := range w.players {
 		if p.GetFlags()&extractMask != 0 {
-			return true
-		}
-	}
-	for _, mob := range w.activeMobs {
-		mob.mu.RLock()
-		pending := mob.Flags&(1<<uint(MobFlagExtract)) != 0
-		mob.mu.RUnlock()
-		if pending {
 			return true
 		}
 	}
@@ -369,6 +363,7 @@ func (w *World) ExtractPendingPlayers() []*Player {
 		}
 		w.dropMobilePossessionsLocked(m)
 		if w.activeMobs[m.ID] == m {
+			w.removeRoomMobLocked(m.GetRoom(), m)
 			delete(w.activeMobs, m.ID)
 		}
 		delete(w.pendingMobileExtractions, m)

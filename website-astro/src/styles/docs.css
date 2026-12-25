@@ -121,3 +121,7 @@ starlight-tabs [role='tab'] { white-space: nowrap; }
   font-family: var(--font-mono);
 }
 .mermaid-diagram svg * { filter: none !important; }
+
+/* Starlight rounds its link cards; ours are ruled boxes like the rest of the site. */
+.sl-link-card { border-color: var(--rule); border-radius: 2px; }
+.card-grid { margin-bottom: var(--space-md-plus); }

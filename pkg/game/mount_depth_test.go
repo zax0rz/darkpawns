@@ -36,7 +36,7 @@ func newRideDepthWorld(t *testing.T) (*World, *Player, *MobInstance) {
 	w.mu.Lock()
 	mount.ID = w.nextMobID
 	w.nextMobID++
-	w.activeMobs[mount.ID] = mount
+	w.registerActiveMobLocked(mount)
 	w.mu.Unlock()
 	return w, rider, mount
 }
@@ -94,7 +94,7 @@ func TestLuaMountMobileRideAndDismountUseActualActors(t *testing.T) {
 	w.mu.Lock()
 	child.ID = w.nextMobID
 	w.nextMobID++
-	w.activeMobs[child.ID] = child
+	w.registerActiveMobLocked(child)
 	w.mu.Unlock()
 	output := captureMovementOutput(w)
 	adapter := NewWorldScriptableAdapter(w)
@@ -176,7 +176,7 @@ func TestLuaMountPlayerRideDismountAndUnmountUseBridgeBody(t *testing.T) {
 	w.mu.Lock()
 	newer.ID = w.nextMobID
 	w.nextMobID++
-	w.activeMobs[newer.ID] = newer
+	w.registerActiveMobLocked(newer)
 	w.mu.Unlock()
 	rider.SetAffect(affMounted, true)
 	mount.SetAffected(affMounted)
@@ -219,7 +219,7 @@ func TestDoRideResolvesThroughGetCharRoomVis(t *testing.T) {
 	w.mu.Lock()
 	second.ID = w.nextMobID
 	w.nextMobID++
-	w.activeMobs[second.ID] = second
+	w.registerActiveMobLocked(second)
 	w.mu.Unlock()
 
 	w.doRide(rider, nil, "ride", "2.horse")

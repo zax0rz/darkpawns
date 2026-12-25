@@ -93,7 +93,7 @@ func newMobactWanderTestWorldWithTargetFlags(t *testing.T, targetSector int, tar
 		ActionFlags: flags, Position: 8, DefaultPos: 8, Level: 10, Race: 1,
 	}, 1001)
 	w.mu.Lock()
-	w.activeMobs[mob.GetID()] = mob
+	w.registerActiveMobLocked(mob)
 	w.mu.Unlock()
 	return w, mob
 }

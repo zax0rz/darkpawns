@@ -1,6 +1,6 @@
 # Dark Pawns website
 
-The Astro site and its Starlight documentation share the Haunted Paperback design system. Read `DESIGN.md`, `PRODUCT.md`, `../docs/docs-style.md`, and `../docs/brand-voice.md` before changing public prose or interface styling.
+The Astro site and its Starlight documentation share the Haunted Paperback design system. Read `SITE-MAP.md` before adding or moving a page, and `DESIGN.md`, `PRODUCT.md`, `../docs/docs-style.md`, and `../docs/brand-voice.md` before changing public prose or interface styling.
 
 ## Build locally
 

@@ -38,14 +38,6 @@ const websiteJsonLd = JSON.stringify({
   url: Astro.site,
   description: 'The public website, documentation, world reference, and community archive for the Dark Pawns MUD.',
   inLanguage: 'en',
-  potentialAction: {
-    '@type': 'SearchAction',
-    target: {
-      '@type': 'EntryPoint',
-      urlTemplate: `${Astro.site}help/?q={search_term_string}`,
-    },
-    'query-input': 'required name=search_term_string',
-  },
 });
 const socialImage = new URL(ogImage, Astro.site);
 import Analytics from '../components/Analytics.astro';

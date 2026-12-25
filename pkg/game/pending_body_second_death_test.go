@@ -42,7 +42,7 @@ func secondDeathWorld(t *testing.T) (*World, *Player, *MobInstance, *strings.Bui
 	mob.Runtime.NameOverride = "fish"
 	mob.SetHealth(1)
 	w.mu.Lock()
-	w.activeMobs[mob.ID] = mob
+	w.registerActiveMobLocked(mob)
 	w.mu.Unlock()
 
 	room := &strings.Builder{}

@@ -37,12 +37,13 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a stable tag: $RELEASE_TAG" >&2; exit 1; }
-          release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,body,isDraft)
+          release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body,isDraft)
           if [[ "$(jq -r .isDraft <<<"$release")" == "true" ]]; then
             echo "$RELEASE_TAG is still a draft; not announcing." >&2
             exit 1
           fi
-          url=$(jq -r .url <<<"$release")
+          release_slug="${RELEASE_TAG//./-}"
+          url="https://darkpawns.org/docs/releases/${release_slug}/"
           # Discord embed descriptions hold at most 4096 characters.
           payload=$(jq -n --arg title "Dark Pawns $RELEASE_TAG" --arg url "$url" \
             --arg body "$(jq -r .body <<<"$release")" '

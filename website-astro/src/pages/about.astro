@@ -5,7 +5,7 @@ import EraLedger from '../components/EraLedger.astro';
 import LineageTree from '../components/LineageTree.astro';
 ---
 
-<Base title="About Dark Pawns" description="Dark Pawns began in 1994. This is the sourced history of the original MUD, its players, DPReturns, and the modern Go restoration.">
+<Base title="About Dark Pawns: the history of a 1994 MUD" description="Dark Pawns began in 1994. This is the sourced history of the original MUD, its players, DPReturns, and the modern Go restoration.">
   <article class="about-page">
     <div class="container">
       <ChapterHeader title="Dark Pawns began in 1994." />
@@ -31,6 +31,44 @@ import LineageTree from '../components/LineageTree.astro';
         <p><a href="/archive/">See what has been recovered</a></p>
         <p><a href="/contact/">Send me a private message</a></p>
       </aside>
+    </section>
+
+    <section class="which container" id="which-dark-pawns" aria-labelledby="which-heading">
+      <div class="section-heading">
+        <h2 id="which-heading">Which Dark Pawns?</h2>
+        <p>Four versions of the game are running today, by different people. They share a world and a history, and a character on one doesn't exist on the others.</p>
+      </div>
+      <dl>
+        <div>
+          <dt>Dark Pawns, <span>this site</span></dt>
+          <dd>
+            <p>The game as it stood in 2010, rebuilt from the surviving source. It's open source, you can play in a browser, and you can run a world of your own.</p>
+            <p class="address"><code>darkpawns.org 7777</code></p>
+          </dd>
+        </div>
+        <div>
+          <dt><a href="https://play.noblecache.com/">Dark Pawns: Unbound</a></dt>
+          <dd>
+            <p>Slayer's new edition, opened in 2026, and still growing: new areas, items, quests and classes. Pick this one to see where the story goes next. It's for adults only.</p>
+            <p class="address"><code>play.noblecache.com 4300</code></p>
+          </dd>
+        </div>
+        <div>
+          <dt><a href="https://www.darkpawns.net/">darkpawns.net</a></dt>
+          <dd>
+            <p>The revival former players opened in 2019, on the original C code with their own additions. Vintage runs it.</p>
+            <p class="address"><code>50.16.123.54 6969</code></p>
+          </dd>
+        </div>
+        <div>
+          <dt>Dark Knights Remorted</dt>
+          <dd>
+            <p>A version that stays close to the original, with a new class and a few added zones.</p>
+            <p class="address"><code>45.55.242.95 4350</code></p>
+          </dd>
+        </div>
+      </dl>
+      <p class="checked">All four servers answered on December 22, 2026. Unbound keeps <a href="https://play.noblecache.com/">its own guide to the four</a>, which this list draws on.</p>
     </section>
 
     <section class="history-section">
@@ -90,6 +128,13 @@ import LineageTree from '../components/LineageTree.astro';
   .about-intro > div { max-width: var(--content-width); }
   .signature { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
   .about-intro aside { align-self: start; border-top: 2px solid var(--accent); background: var(--paper-deep); padding: var(--space-md); }
+  .which { padding-bottom: var(--space-xl); }
+  .which dl { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-lg) var(--space-xl); margin: var(--space-lg) 0; }
+  .which dl > div { border-top: 1px solid var(--rule); padding-top: var(--space-md); }
+  .which dt { font-family: var(--font-display); font-size: var(--text-xl); }
+  .which dt span { color: var(--ink-muted); }
+  .which dd { margin: var(--space-sm) 0 0; }
+  .which dd p { margin: 0 0 var(--space-sm); }
   .history-section { background: var(--paper-deep); border-block: 1px solid var(--rule); padding-block: var(--space-xl); }
   .section-heading { max-width: var(--content-width); }
   .section-heading > p:last-child { color: var(--ink-muted); }
@@ -103,6 +148,6 @@ import LineageTree from '../components/LineageTree.astro';
   .about-cta { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; padding-block: var(--space-lg) var(--space-xl); border-top: 1px solid var(--rule); }
   .about-cta p { font-family: var(--font-display); font-size: var(--text-xl); margin: 0 auto 0 0; }
   .text-link { padding: var(--space-sm-plus) 0; }
-  @media (max-width: 799px) { .about-intro, .revivals { grid-template-columns: 1fr; gap: var(--space-lg); } }
-  @media (max-width: 640px) { .about-intro, .history-section .container, .revivals, .about-cta { padding-inline: var(--space-md); } .about-epigraph blockquote { padding-left: var(--space-md); } .attribution { margin-left: calc(var(--space-md) + 3px); } }
+  @media (max-width: 799px) { .about-intro, .revivals, .which dl { grid-template-columns: 1fr; gap: var(--space-lg); } }
+  @media (max-width: 640px) { .about-intro, .which, .history-section .container, .revivals, .about-cta { padding-inline: var(--space-md); } .about-epigraph blockquote { padding-left: var(--space-md); } .attribution { margin-left: calc(var(--space-md) + 3px); } }
 </style>
