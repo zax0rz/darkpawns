@@ -119,6 +119,16 @@ func (m rpc) invoke(ctx context.Context, d *Desk) (any, error) {
 			return nil, err
 		}
 		return d.Start(ctx, key, note)
+	case "Models":
+		if err := m.decode(&key); err != nil {
+			return nil, err
+		}
+		return d.Models(ctx, key)
+	case "UseModel":
+		if err := m.decode(&key); err != nil {
+			return nil, err
+		}
+		return nil, d.UseModel(key)
 	case "Stop":
 		if err := m.decode(&key); err != nil {
 			return nil, err

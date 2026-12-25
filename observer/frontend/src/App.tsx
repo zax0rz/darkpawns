@@ -31,6 +31,7 @@ import { stamp } from "./text";
 import Reader from "./Reader";
 import Asking from "./Asking";
 import Errand from "./Errand";
+import Models from "./Models";
 import { ArchiveSearch } from "./Archive";
 import "./style.css";
 
@@ -309,8 +310,8 @@ function App() {
         </div>
         <button
           className="icon"
-          title="Library settings"
-          aria-label="Library settings"
+          title="Settings"
+          aria-label="Settings"
           aria-pressed={settings}
           onClick={() => {
             setSettings(!settings);
@@ -378,7 +379,12 @@ function App() {
           />
         ))}
       {settings && (
-        <Settings lib={lib} run={task} close={() => setSettings(false)} />
+        <Settings
+          lib={lib}
+          run={task}
+          report={report}
+          close={() => setSettings(false)}
+        />
       )}
       <div className="workspace" hidden={settings}>
         {place ? (
@@ -883,16 +889,19 @@ function Home({
 function Settings({
   lib,
   run,
+  report,
   close,
 }: {
   lib: Library;
   run: Runner;
+  report: (e: unknown) => void;
   close: () => void;
 }) {
   const [days, setDays] = useState(lib.Days);
   return (
     <main className="settings">
-      <h1>Library settings</h1>
+      <h1>Settings</h1>
+      <Models report={report} />
       <h2>Retention</h2>
       <p>
         Delete recordings and notes after this many days without new events. The

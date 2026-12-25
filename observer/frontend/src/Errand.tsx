@@ -37,9 +37,14 @@ export default function Errand({
             : out
               ? `${o.Name} is out`
               : over
-                ? `${o.Name} ${endings[o.State] || "stopped after"} ${steps(o.Step)}`
+                ? o.Silent
+                  ? `${o.Name} stopped after ${steps(o.Step)}`
+                  : `${o.Name} ${endings[o.State] || "stopped after"} ${steps(o.Step)}`
                 : `Send ${o.Name} out`}
         </h2>
+        {over && o.Silent && (
+          <p>The model didn't answer. Check it in Settings.</p>
+        )}
         {(preparing || out) && (
           <p>
             {preparing

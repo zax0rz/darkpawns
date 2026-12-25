@@ -39,6 +39,21 @@ export interface Library {
     "Smoke": boolean;
 }
 
+/**
+ * Model is one that can play the owner's characters. Observer learns the name
+ * of the key it needs and whether there is one, never the key.
+ */
+export interface Model {
+    "id": string;
+    "name": string;
+    "key_name": string;
+    "has_key": boolean;
+    "works": boolean;
+    "latency_ms": number;
+    "problem": string;
+    "Chosen": boolean;
+}
+
 export interface Odds {
     "option": string;
     "odds": number | null;
@@ -57,6 +72,11 @@ export interface Outing {
     "Track": string;
     "Step": number;
     "Terminal": boolean;
+
+    /**
+     * over because the model gave no answer
+     */
+    "Silent": boolean;
 }
 
 export interface Profile {

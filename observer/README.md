@@ -222,3 +222,11 @@ To send a character out from Observer, add two more fields:
 ```
 
 While you're signed in to that server, Observer shows **Start** for each character. It gives the program `{"character":"Wren","goal":"bread-water"}` on standard input. The program gets the character ready, leaves the errand running and prints `{"id":"..."}` within two minutes, or `{"error":"..."}` to say why it couldn't. Keys and passwords stay with that program. Observer opens the session once the character has made a choice, and **Stop errand** runs `mission.stop`.
+
+To choose the model that plays, add one more:
+
+```json
+"Models": ["/absolute/path/to/models-program"]
+```
+
+**Settings** then lists what that program prints. It reads `{}`, or `{"check":"jev"}` when you press **Check**, and answers in the format of `mission.models --json`. The program can load your keys and run that command. Observer learns which key a model needs and whether there is one, never the key. Your choice goes to the start program as `"model"`.

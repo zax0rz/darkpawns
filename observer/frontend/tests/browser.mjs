@@ -156,6 +156,15 @@ async function errands() {
     .getByRole("heading", { name: "Wren was stopped after 7 steps" })
     .waitFor();
   await btn("Start again").waitFor();
+  outing = { ...outing, Silent: true };
+  await row
+    .getByRole("heading", { name: "Wren stopped after 7 steps" })
+    .waitFor();
+  assert.match(
+    await row.innerText(),
+    /The model didn't answer\. Check it in Settings\./,
+  );
+  await audit("errand silent");
   assert.deepEqual(calls, [
     ["Wren", "water-bread"],
     ["Wren", "water-bread"],
@@ -168,6 +177,79 @@ async function errands() {
   await page.setViewportSize(full);
   await page.unroute("**/rpc");
   await row.waitFor({ state: "detached" });
+}
+async function modelSetup() {
+  await click("Settings");
+  await see("Retention");
+  assert.equal(
+    await page.locator(".models").count(),
+    0,
+    "no harness, no choice",
+  );
+  await click("Done");
+  const model = (id, name, more) => ({
+    id,
+    name,
+    key_name: id.toUpperCase() + "_KEY",
+    has_key: true,
+    works: false,
+    latency_ms: 0,
+    problem: "",
+    Chosen: false,
+    ...more,
+  });
+  let answer = { problem: "The key was refused" };
+  const chosen = [];
+  await page.route("**/rpc", async (route) => {
+    const { Method, Args } = route.request().postDataJSON();
+    if (Method.endsWith(".UseModel")) {
+      chosen.push(Args[0]);
+      if (chosen.length === 1)
+        return route.fulfill({ status: 400, body: "the disk is full" });
+      return route.fulfill({ json: null });
+    }
+    if (!Method.endsWith(".Models")) return route.fallback();
+    const all = [
+      model("first", "First model", { Chosen: true }),
+      model("second", "Second model"),
+      model("third", "Third model", { has_key: false }),
+    ];
+    return route.fulfill({
+      json: all.map((m) => (m.id === Args[0] ? { ...m, ...answer } : m)),
+    });
+  });
+  await click("Settings");
+  const row = (name) => page.locator(".model", { hasText: name });
+  await row("First model").waitFor();
+  assert.equal(await row("First model").getByRole("radio").isChecked(), true);
+  assert.equal(await row("Third model").getByRole("radio").isDisabled(), true);
+  assert.match(await row("Third model").innerText(), /Needs a key: THIRD_KEY/);
+  await click("Check Second model");
+  await row("Second model").getByText("The key was refused").waitFor();
+  answer = { works: true, latency_ms: 163 };
+  await click("Check First model");
+  await row("First model").getByText("Answered in 0.2 seconds").waitFor();
+  await row("Second model").getByText("The key was refused").waitFor();
+  await row("Second model").getByRole("radio").click();
+  await page.locator(".notice", { hasText: "The disk is full" }).waitFor();
+  assert.equal(await row("First model").getByRole("radio").isChecked(), true);
+  await row("Second model").getByRole("radio").check();
+  assert.deepEqual(chosen, ["second", "second"]);
+  assert.equal(await row("First model").getByRole("radio").isChecked(), false);
+  for (const r of await page.locator(".model").all()) {
+    const name = await r.locator("label").boundingBox();
+    const said = await r.locator("span").boundingBox();
+    assert.ok(name.height < 30, "a model's name wrapped");
+    if (said) assert.ok(name.x + name.width <= said.x, "text overlaps");
+  }
+  await audit("models");
+  await screenshot("models");
+  const full = page.viewportSize();
+  await page.setViewportSize({ width: 760, height: 540 });
+  await fits("models small");
+  await page.setViewportSize(full);
+  await page.unroute("**/rpc");
+  await click("Done");
 }
 async function readerEdits(token) {
   await click("Open sample");
@@ -590,7 +672,7 @@ try {
   await click("Notes");
   await page.locator(".hit strong").click();
   await event(18);
-  await click("Library settings");
+  await click("Settings");
   await audit("settings");
   await page.getByLabel("Days to keep").fill("60");
   await click("Apply and prune");
@@ -623,6 +705,7 @@ try {
   await answers();
   await click("Sessions");
   await errands();
+  await modelSetup();
   assert.deepEqual(failures, []);
 } catch (e) {
   console.error(failures);

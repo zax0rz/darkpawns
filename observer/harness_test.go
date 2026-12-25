@@ -173,6 +173,17 @@ func TestOuting(t *testing.T) {
 	if err != nil || !strings.HasSuffix(string(said), `{"character":"Wren","goal":"bread-water"}`) {
 		t.Fatalf("%s %v", said, err)
 	}
+	// The model picked in Settings goes along, but only to a harness with models.
+	d.prefs.Model = "jev"
+	h.Models = []string{"true"}
+	gather()
+	if _, err = d.Start(t.Context(), "Wren", "bread-water"); err != nil {
+		t.Fatal(err)
+	}
+	if said, err = os.ReadFile(asked); err != nil || !strings.HasSuffix(string(said), `{"character":"Wren","goal":"bread-water","model":"jev"}`) {
+		t.Fatalf("%s %v", said, err)
+	}
+	h.Models = nil
 	// The start program's own explanation reaches the owner.
 	h.Env["REPLY"] = `{"error":"the game did not open"}`
 	gather()
@@ -211,5 +222,52 @@ func TestOuting(t *testing.T) {
 	}
 	if err = d.Stop(t.Context(), "Wren"); err == nil {
 		t.Fatal("stopped an errand that was over")
+	}
+	h.Env["LOG"] = `{"id":"m2","state":"stopped","terminal":true,"decisions":[{"step":5,"blocked":"policy error"}]}`
+	if o := gather(); !o.Silent {
+		t.Fatal("hid that the model gave no answer", o)
+	}
+}
+
+func TestModels(t *testing.T) {
+	d, err := openDesk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.close() })
+	h := harnessLink{Origin: "http://game", World: "town", Command: []string{"false"}}
+	setHarness(t, h)
+	if all, err := d.Models(t.Context(), ""); err != nil || all != nil {
+		t.Fatal(all, err)
+	}
+	h.Models = []string{"sh", "-c", `case "$(cat)" in '{}') works=false ;; '{"check":"b"}') works=true ;; esac
+echo "{\"models\":[{\"id\":\"a\",\"has_key\":true},{\"id\":\"b\",\"works\":$works}]}"`}
+	setHarness(t, h)
+	all, err := d.Models(t.Context(), "")
+	if err != nil || len(all) != 2 || !all[0].Chosen || all[1].Chosen || all[1].Works {
+		t.Fatal(all, err)
+	}
+	if err = d.UseModel("b"); err != nil {
+		t.Fatal(err)
+	}
+	// Changing another setting keeps the choice, and so does the next opening.
+	if err = d.Retention(t.Context(), 9); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.Forget("http://game"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := openDesk(d.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { again.close() })
+	if all, err = again.Models(t.Context(), "b"); err != nil || all[0].Chosen || !all[1].Chosen || !all[1].Works || again.prefs.Days != 9 {
+		t.Fatal(all, err)
+	}
+	h.Models = []string{"false"}
+	setHarness(t, h)
+	if _, err = d.Models(t.Context(), ""); err == nil {
+		t.Fatal("hid a harness that did not answer")
 	}
 }

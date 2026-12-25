@@ -97,6 +97,14 @@ export function Mark(key: string, id: number, note: string, remove: boolean): $C
 }
 
 /**
+ * Models lists the models the harness can use, and asks the one named by check
+ * a small question to see if it answers. It returns nil when there is no choice.
+ */
+export function Models(check: string): $CancellablePromise<$models.Model[] | null> {
+    return $Call.ByName("main.Desk.Models", check);
+}
+
+/**
  * Outings returns the characters that can be sent out from here.
  */
 export function Outings(): $CancellablePromise<$models.Outing[] | null> {
@@ -136,4 +144,11 @@ export function Stop(name: string): $CancellablePromise<void> {
 
 export function Trace(key: string): $CancellablePromise<replay$0.Point[] | null> {
     return $Call.ByName("main.Desk.Trace", key);
+}
+
+/**
+ * UseModel remembers which model plays from the next Start.
+ */
+export function UseModel(id: string): $CancellablePromise<void> {
+    return $Call.ByName("main.Desk.UseModel", id);
 }

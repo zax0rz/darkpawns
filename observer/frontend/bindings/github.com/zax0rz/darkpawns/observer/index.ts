@@ -10,6 +10,7 @@ export type {
     Decision,
     Decisions,
     Library,
+    Model,
     Odds,
     Outing,
     Profile,

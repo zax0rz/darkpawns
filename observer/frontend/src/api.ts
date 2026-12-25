@@ -6,6 +6,7 @@ export type {
   Decisions,
   Question,
   Outing,
+  Model,
 } from "../bindings/github.com/zax0rz/darkpawns/observer/models";
 export type {
   View,

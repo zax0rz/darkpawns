@@ -91,7 +91,7 @@ A program that plays often sends `look`, `exits`, `inventory` and `score` before
 
 ## Keep or remove a copy
 
-1. Open **Library settings** to check **Days to keep**.
+1. Open **Settings** to check **Days to keep**.
 
    The default is 30 days without new events. The limit covers favorites and notes. **Apply and prune** deletes older recordings immediately. Observer checks again on startup.
 
@@ -99,7 +99,7 @@ A program that plays often sends `look`, `exits`, `inventory` and `score` before
 3. Under **Sessions**, choose the trash button beside the saved character.
 4. Choose **Delete recording** only if you want to remove that recording and its notes.
 
-   To remove a remembered token as well, use **Library settings → Saved servers → Forget**.
+   To remove a remembered token as well, use **Settings → Saved servers → Forget**.
 
 ## Did it work?
 

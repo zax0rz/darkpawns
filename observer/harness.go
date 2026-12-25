@@ -30,6 +30,10 @@ type harnessLink struct {
 	// the character is on its way, leaving the errand running.
 	Start      []string
 	Characters []string
+	// Models is an optional program that lists the models able to play. It reads
+	// {} or {"check": id} and prints {"models": [...]}. Start is then told which
+	// one the owner picked, as "model".
+	Models []string
 }
 
 type (
@@ -241,6 +245,7 @@ func (d *Desk) gather(ctx context.Context, h harnessLink, tracks []replay.Track,
 		if n := len(log.Decisions); n > 0 {
 			last := log.Decisions[n-1]
 			out.Step, out.Room = last.Step, last.Room
+			out.Silent = log.Terminal && last.Blocked == "policy error"
 			if last.After != "" {
 				out.Room = last.After
 			}
@@ -280,6 +285,7 @@ type Outing struct {
 	Track    string
 	Step     int
 	Terminal bool
+	Silent   bool // over because the model gave no answer
 }
 
 // Outings returns the characters that can be sent out from here.
@@ -320,7 +326,15 @@ func (d *Desk) Start(ctx context.Context, name, goal string) (string, error) {
 		ID    string `json:"id"`
 		Error string `json:"error"`
 	}
-	err = h.run(ctx, 2*time.Minute, h.Start, map[string]string{"character": name, "goal": goal}, &res)
+	req := map[string]string{"character": name, "goal": goal}
+	if len(h.Models) > 0 {
+		d.mu.Lock()
+		if d.prefs.Model != "" {
+			req["model"] = d.prefs.Model
+		}
+		d.mu.Unlock()
+	}
+	err = h.run(ctx, 2*time.Minute, h.Start, req, &res)
 	if res.Error != "" {
 		return "", errors.New(res.Error)
 	}
@@ -345,4 +359,53 @@ func (d *Desk) Stop(ctx context.Context, name string) error {
 	}
 	var res struct{}
 	return h.call(ctx, "mission.stop", map[string]string{"id": o.ID}, &res)
+}
+
+// Model is one that can play the owner's characters. Observer learns the name
+// of the key it needs and whether there is one, never the key.
+type Model struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	KeyName   string `json:"key_name"`
+	HasKey    bool   `json:"has_key"`
+	Works     bool   `json:"works"`
+	LatencyMS int64  `json:"latency_ms"`
+	Problem   string `json:"problem"`
+	Chosen    bool
+}
+
+// Models lists the models the harness can use, and asks the one named by check
+// a small question to see if it answers. It returns nil when there is no choice.
+func (d *Desk) Models(ctx context.Context, check string) ([]Model, error) {
+	h, err := d.harness()
+	if err != nil || len(h.Models) == 0 {
+		return nil, err
+	}
+	req := map[string]string{}
+	if check != "" {
+		req["check"] = check
+	}
+	var res struct {
+		Models []Model `json:"models"`
+	}
+	if err = h.run(ctx, 40*time.Second, h.Models, req, &res); err != nil {
+		return nil, errors.New("could not ask the harness about its models")
+	}
+	d.mu.Lock()
+	chosen := d.prefs.Model
+	d.mu.Unlock()
+	named := func(m Model) bool { return m.ID == chosen }
+	if len(res.Models) > 0 {
+		res.Models[max(0, slices.IndexFunc(res.Models, named))].Chosen = true
+	}
+	return res.Models, nil
+}
+
+// UseModel remembers which model plays from the next Start.
+func (d *Desk) UseModel(id string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	prefs := d.prefs
+	prefs.Model = id
+	return d.save(prefs)
 }
