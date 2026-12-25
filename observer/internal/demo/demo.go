@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	Run   = "synthetic-1"
-	Focus = 16
+	Origin = "Sample play"
+	Run    = "synthetic-1"
+	Focus  = 16
 )
 
 type character struct {
@@ -26,7 +27,7 @@ var cast = []character{{"Wren", "Thief", 21}, {"Rook", "Warrior", 24}, {"Hester"
 func Install(ctx context.Context, s *replay.Store) (string, error) {
 	var key string
 	for n, c := range cast {
-		t := replay.Track{Origin: "Sample play", Run: Run, ID: fmt.Sprintf("sample-%d", n+1), Name: c.name, Build: "synthetic-v1", Format: "Synthetic", Ended: true}
+		t := replay.Track{Origin: Origin, Run: Run, ID: fmt.Sprintf("sample-%d", n+1), Name: c.name, Build: "synthetic-v1", Format: "Synthetic", Ended: true}
 		events := eventsFor(n, c)
 		t, err := s.Append(ctx, t, events)
 		if err != nil {

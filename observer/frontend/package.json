@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "@fontsource-variable/source-serif-4": "5.3.2",
     "@fontsource/dm-serif-display": "5.3.1",
     "@wailsio/runtime": "3.2.0",
     "lucide-react": "1.90.0",

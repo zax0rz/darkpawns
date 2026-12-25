@@ -160,7 +160,7 @@ type Status struct {
 }
 
 func NewLink(parent context.Context, r *Remote, archive *Store, record bool) (*Link, error) {
-	tmp, err := openContext(parent, ":memory:")
+	tmp, err := OpenMemory(parent)
 	if err != nil {
 		return nil, err
 	}

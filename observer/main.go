@@ -26,6 +26,10 @@ func (d *Desk) Import(ctx context.Context) (importer.Report, error) {
 	if err != nil || len(paths) == 0 {
 		return importer.Report{}, err
 	}
+	return d.importFiles(ctx, paths)
+}
+
+func (d *Desk) importFiles(ctx context.Context, paths []string) (importer.Report, error) {
 	return importer.Files(ctx, d.archive, paths)
 }
 
@@ -89,16 +93,34 @@ func run() int {
 		return 1
 	}
 	desk.smoke = smoke
+	var window *application.WebviewWindow
+	size := lastFrame(dir)
 	icon, _ := assets.ReadFile("frontend/dist/pawn.png")
 	app := application.New(application.Options{
 		Name: "Dark Pawns Observer", Description: "Read-only Dark Pawns spectator",
 		Icon: icon, Linux: application.LinuxOptions{ProgramName: "org.darkpawns.Observer"},
 		Services: []application.Service{application.NewService(desk)},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
-		Logger:   slog.New(slog.DiscardHandler), OnShutdown: desk.close,
+		Logger:   slog.New(slog.DiscardHandler), OnShutdown: func() {
+			size.save(dir)
+			desk.close()
+		},
+		SingleInstance: alone(dir, smoke, func() {
+			if window != nil {
+				front(window)
+			}
+		}),
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Dark Pawns Observer", Width: 1360, Height: 860, MinWidth: 760, MinHeight: 540, URL: "/", ZoomControlEnabled: true})
+	menus(app)
+	options := application.WebviewWindowOptions{Title: "Dark Pawns Observer", Width: size.Width, Height: size.Height, MinWidth: 760, MinHeight: 540, URL: "/", UseApplicationMenu: true, EnableFileDrop: true, BackgroundColour: shade(size.Dark)}
+	if size.Maximised {
+		options.StartState = application.WindowStateMaximised
+	}
+	window = app.Window.NewWithOptions(options)
+	size.follow(window)
+	desk.dress = size.dress(window)
+	desk.dropped(app.Context(), window)
 	if !smoke {
 		watching, stop := context.WithCancel(context.Background())
 		defer stop()

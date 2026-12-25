@@ -40,6 +40,10 @@ type Store struct {
 }
 
 func Open(path string) (*Store, error) { return openContext(context.Background(), path) }
+
+// OpenMemory opens a small library that is gone once it is closed.
+func OpenMemory(ctx context.Context) (*Store, error) { return openContext(ctx, ":memory:") }
+
 func openContext(ctx context.Context, path string) (*Store, error) {
 	limit := int64(2_000_000)
 	bytes := int64(2 << 30)
@@ -157,6 +161,13 @@ func (s *Store) Remove(ctx context.Context, key string) error {
 func (s *Store) interrupt(ctx context.Context, key string, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE events SET flag=CASE WHEN flag='' THEN 'Viewer interrupted after this event' ELSE flag||' · Viewer interrupted after this event' END WHERE k=? AND id=? AND instr(flag,'Viewer interrupted')=0`, key, id)
 	return err
+}
+
+// Began is when a track's first kept event happened, in Unix milliseconds.
+func (s *Store) Began(ctx context.Context, key string) (int64, error) {
+	var at int64
+	err := s.db.QueryRowContext(ctx, "SELECT at FROM events WHERE k=? ORDER BY id LIMIT 1", key).Scan(&at)
+	return at, err
 }
 
 func (s *Store) SetFavorite(ctx context.Context, key string, on bool) error {

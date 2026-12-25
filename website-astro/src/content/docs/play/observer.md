@@ -16,7 +16,7 @@ Did Wren flee at 5 [HP](/docs/reference/glossary/), or did the game do it for he
 
 ## Read a fight
 
-1. Choose **Open sample**.
+1. Choose **Watch a sample**.
 
    Wren has 5 of 21 HP at event 16. Her **Wimpy** setting is 5. Automatic flight checks for HP *below* that setting.
 
@@ -36,7 +36,7 @@ Did Wren flee at 5 [HP](/docs/reference/glossary/), or did the game do it for he
 
 5. Choose **Wren** to return to her view.
 
-A program that plays often sends `look`, `exits`, `inventory` and `score` before each choice. **Fold checks** shows such a round as one line. Combat lines stay visible. Turn it off to see every event.
+A program that plays often sends `look`, `exits`, `inventory` and `score` before each choice. **Fold checks** shows such a round as one line. Combat lines stay visible. Turn it off to see every event. In a live game, choose **Playback** first.
 
 ## Find the command again
 
@@ -54,11 +54,11 @@ A program that plays often sends `look`, `exits`, `inventory` and `score` before
 6. Enter a **Private note**.
 7. Choose **Bookmark**.
 
-   Observer saves the sample and its bookmarks on this computer. Notes on temporary sessions disappear with them.
+   The sample and its bookmarks are gone once you close Observer. Bookmarks on runs you keep stay with them.
 
 ## Watch live
 
-1. Choose **Sessions**.
+1. Choose **Connect to a game**.
 2. Enter the game's HTTPS address without a path under **Server address**.
 
    The address for a game on another computer looks like `https://game.example.org`. Only a game running on this computer can use a loopback address like `http://127.0.0.1:4350`.
@@ -67,12 +67,14 @@ A program that plays often sends `look`, `exits`, `inventory` and `score` before
    Look for **Observer v1** and the server build.
 
 4. Paste the **Observer token**.
-5. If you have permission to keep copies, select **Record permitted sessions locally**.
+5. Check the two choices below the token. Both start ticked.
 
-   This saves all eligible sessions on that connection, including available history. Leave it clear for temporary viewing.
+   **Stay signed in on this computer** puts the token in your system keyring, and Observer connects by itself next time. **Keep runs on this computer** saves every session you have permission to copy, including available history. Clear it for temporary viewing.
 
-6. Choose **Sign in**.
-7. Select a character under **Sessions**.
+6. Choose **Connect**.
+7. Select a character under **Playing**.
+
+   Observer opens the first one to start playing by itself.
 8. Press Space to pause your view.
 
    The game continues. Use Left and Right to step by event, Shift+Left and Shift+Right for commands, or Alt+Left and Alt+Right for rounds. **Character** shows the last known sheet at that point.
@@ -81,8 +83,8 @@ A program that plays often sends `look`, `exits`, `inventory` and `score` before
 
 ## Return to a recording
 
-1. Open **Sessions**.
-2. Choose **Find in recordings** or press Ctrl+Shift+F.
+1. Select a run under **Past runs**, or choose **All runs** to see every recording.
+2. To search inside them, choose **All runs** and then **Find in recordings** or press Ctrl+Shift+F.
 3. Enter a phrase from the fight.
 4. Select a result to open that event.
 5. To return to your notes, press Ctrl+B.
@@ -95,20 +97,20 @@ A program that plays often sends `look`, `exits`, `inventory` and `score` before
 
    The default is 30 days without new events. The limit covers favorites and notes. **Apply and prune** deletes older recordings immediately. Observer checks again on startup.
 
-2. To remove one recording from a connected game, choose **Sign out** first.
-3. Under **Sessions**, choose the trash button beside the saved character.
-4. Choose **Delete recording** only if you want to remove that recording and its notes.
+2. To remove a recording of a session the game still lists, choose **Sign out** in **Settings** first.
+3. Under **All runs**, choose the trash button beside the run.
+4. Choose **Delete run** only if you want to remove that recording and its notes.
 
    To remove a remembered token as well, use **Settings → Saved servers → Forget**.
 
 ## Did it work?
 
-After you reopen Observer offline, a saved bookmark takes you back to the same event. In Wren's sample, event 17 still comes before the escape.
+In Wren's sample, event 17 comes before the escape. After you reopen Observer, a bookmark on a run you kept takes you back to the same event.
 
 ## If it didn't work
 
-- **No sessions available**. Ask the operator to check which characters you can watch before the player enters or reconnects.
-- **No recordings yet**. Check whether you selected recording and had both history and export access. Signing out clears temporary play.
+- **Nobody yet**. Ask the operator to check which characters you can watch before the player enters or reconnects.
+- **No runs yet**. Check whether **Keep runs on this computer** was ticked and you had both history and export access. Signing out clears temporary play.
 - **Interrupted**. Check the game address and connection. If a grant expired, ask for a new token. See [Observer can't connect](/docs/host/observer-troubleshooting/).
 
 ## Related

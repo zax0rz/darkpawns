@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/zax0rz/darkpawns/observer/internal/replay"
+	"github.com/zax0rz/darkpawns/pkg/observer/wire"
 )
 
 func setHarness(t *testing.T, h harnessLink) {
@@ -286,5 +287,60 @@ echo "{\"models\":[{\"id\":\"a\",\"has_key\":true},{\"id\":\"b\",\"works\":$work
 	setHarness(t, h)
 	if _, err = d.Models(t.Context(), ""); err == nil {
 		t.Fatal("hid a harness that did not answer")
+	}
+}
+
+func TestRecall(t *testing.T) {
+	d, err := openDesk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.close()
+	ctx := t.Context()
+	at := func(s int64) int64 { return s * 1000 }
+	add := func(id, origin string, from, to int64) string {
+		t.Helper()
+		track := replay.Track{Origin: origin, Run: "r", ID: id, Name: "Wren"}
+		track.Key = track.Identity()
+		saved, err := d.archive.Append(ctx, track, []wire.Event{{ID: 1, At: at(from), Kind: "executed", Text: "look"}, {ID: 2, At: at(to), Kind: "executed", Text: "look"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved.Key
+	}
+	ready := add("ready", "http://game", 5, 8)
+	dressed := add("dressed", "http://game", 9, 12) // open until after the first choice
+	played := add("played", "http://game", 10, 20)
+	other := add("other", "http://elsewhere", 10, 20)
+	asked := filepath.Join(t.TempDir(), "asked")
+	// As the harness does, answer with the latest errand by then. Before ten
+	// seconds that is one from an earlier recording.
+	h := harnessLink{Origin: "http://game", World: "town", Env: map[string]string{"ASKED": asked, "STATE": "active"}, Command: []string{"sh", "-c", `
+echo x >> "$ASKED"
+if grep -q 00:00:08; then echo '{"id":"m1","goal":"old errand","state":"completed","terminal":true,"decisions":[{"step":3,"at":"1970-01-01T00:00:02Z"}]}'
+else echo '{"id":"m2","goal":"find the bank","state":"'$STATE'","terminal":true,"decisions":[{"step":1,"at":"1970-01-01T00:00:11Z"},{"step":8,"at":"1970-01-01T00:00:19Z"}]}'; fi`}}
+	setHarness(t, h)
+	d.recall(ctx, h)
+	d.recall(ctx, h)
+	lib, err := d.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := lib.Runs[played]; r.Goal != "find the bank" || r.State != "active" || r.Steps != 8 {
+		t.Fatal(r)
+	}
+	for _, key := range []string{ready, dressed} {
+		if r, ok := lib.Runs[key]; !ok || r.Goal != "" {
+			t.Fatal("named a recording its errand is not in", r, ok)
+		}
+	}
+	if len(lib.Mine) != 0 {
+		t.Fatal("signed out, yet characters are ready to go", lib.Mine)
+	}
+	if _, ok := lib.Runs[other]; ok {
+		t.Fatal("asked about a server that is not the harness's")
+	}
+	if said, err := os.ReadFile(asked); err != nil || string(said) != "x\nx\nx\n" {
+		t.Fatalf("a settled run was read again: %q %v", said, err)
 	}
 }

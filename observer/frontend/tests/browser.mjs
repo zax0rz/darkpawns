@@ -161,6 +161,10 @@ async function errands() {
     return route.fulfill({ json: null });
   });
   const row = page.locator(".errand");
+  // Reading an old run is no time to offer a new errand.
+  await page.waitForResponse((r) => r.url().endsWith("/rpc"));
+  assert.equal(await row.count(), 0);
+  await page.locator(".run", { hasText: "Home" }).click();
   await row.getByRole("heading", { name: "Send Wren out" }).waitFor();
   await audit("errand ready");
   await screenshot("errand-ready");
@@ -292,8 +296,8 @@ async function modelSetup() {
   await click("Done");
 }
 async function readerEdits(token) {
-  await click("Open sample");
-  await event(16);
+  await click("All runs");
+  await openWren(false);
   const current = page.locator(".line.selected [data-event]");
   for (const [press, id] of [
     ["ArrowRight", 17],
@@ -337,18 +341,44 @@ async function readerEdits(token) {
   await checkNoteSave(current, note);
   await jump(16);
   await note.fill(draft);
-  await click("Sessions");
-  await openSampleNote();
+  await click("All runs");
+  await openWren();
   if ((await note.inputValue()) !== draft)
     failures.push("Reopening the reader lost a draft");
-  await click("Sessions");
   await checkDraftLifetime(token, note);
 }
-async function openSampleNote() {
-  await click("Open sample");
-  await event(16);
-  await click("Notes");
+// The sample plays by itself, so a test stops it at a known event.
+async function openSample() {
+  await click("Watch a sample");
+  await jump(16);
 }
+async function command(name, key = "") {
+  await page.evaluate(
+    ([name, key]) =>
+      window.dispatchEvent(
+        new CustomEvent("wails:command", { detail: { name, key } }),
+      ),
+    [name, key],
+  );
+}
+async function openWren(notes = true) {
+  await page.locator(".entry", { hasText: "Wren" }).click();
+  await jump(16);
+  if (notes) await click("Notes");
+}
+const rpc = (Method, ...Args) =>
+  page.evaluate(
+    async (body) => {
+      const r = await fetch("/rpc", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw Error(await r.text());
+      return r.json();
+    },
+    { Method: "main.Desk." + Method, Args },
+  );
 async function checkNoteSave(current, note) {
   // An empty edit of a saved note is itself a draft.
   await current.press("ArrowRight");
@@ -427,27 +457,169 @@ async function checkDraftLifetime(token, note) {
     return route.fallback();
   });
   await see("Interrupted");
-  await token.fill("a".repeat(64));
+  await click("Settings");
   await click("Sign out");
   await see("Offline");
   assert.equal(interrupted, false);
-  if (await token.inputValue())
-    failures.push("Sign out retained a typed token");
-  await openSampleNote();
+  await click("All runs");
+  await openWren();
   assert.equal(await note.inputValue(), "");
 
-  // Reinstalling the sample recreates Wren with the same track key.
+  // Saving the run again recreates Wren with the same key.
   await note.fill("Discard on delete");
-  await click("Sessions");
+  await click("All runs");
   await click("Delete Wren");
-  await click("Delete recording");
+  await click("Delete run");
   await btn("Delete Wren").waitFor({ state: "detached" });
-  await openSampleNote();
+  await rpc("Seed");
+  await openWren();
   assert.equal(await note.inputValue(), "");
   await note.fill("Keep in memory only");
+  await page.unrouteAll({ behavior: "wait" });
   await page.reload();
-  await openSampleNote();
+  await click("All runs");
+  await openWren();
   assert.equal(await note.inputValue(), "");
+}
+// The column names runs by their errands and opens them playing.
+async function column() {
+  const key = (n) => String(n).repeat(32);
+  const run = (n, more) => ({
+    Key: key(n),
+    Origin: "https://game.example.org",
+    Run: "r",
+    ID: key(n),
+    Name: "Wren",
+    Build: "",
+    Format: "Observer v1",
+    First: 1,
+    Last: 25,
+    Updated: 1000 * n,
+    StartTick: 0,
+    EndTick: 0,
+    Ended: true,
+    Favorite: false,
+    Partial: false,
+    Incomplete: false,
+    HP: 5,
+    MaxHP: 21,
+    ...more,
+  });
+  const sample = await rpc("Demo");
+  let sessions = [];
+  const stars = [];
+  await page.route(url + "/rpc", async (route) => {
+    const { Method, Args } = route.request().postDataJSON();
+    const real = Args[0]?.Key;
+    if (Method.endsWith(".Read") && /^[1-9]{32}$/.test(real)) {
+      const view = await rpc("Read", { ...Args[0], Key: sample });
+      view.Track = { ...view.Track, Key: real, Name: "Wren", Format: "" };
+      return route.fulfill({ json: view });
+    }
+    if (Method.endsWith(".Trace")) return route.fulfill({ json: [] });
+    if (Method.endsWith(".Favorite")) {
+      stars.push(Args);
+      return route.fulfill({ json: null });
+    }
+    if (!Method.endsWith(".Library")) return route.fallback();
+    const lib = await (await route.fetch()).json();
+    lib.Status = {
+      State: "Connected",
+      Origin: "https://game.example.org",
+      Run: "r",
+      Recording: true,
+      Sessions: sessions,
+    };
+    lib.Archives = [run(1), run(2), run(3), run(4)];
+    lib.Runs = {
+      [key(1)]: { Goal: "find the bank", State: "completed", Steps: 8 },
+      [key(2)]: { Goal: "bread-water", State: "stopped", Steps: 1 },
+      [key(3)]: { Goal: "", State: "", Steps: 0 },
+    };
+    return route.fulfill({ json: lib });
+  });
+  await page.reload();
+  await see("Nobody is playing");
+  const list = page.locator(".lists .run");
+  await list.nth(3).waitFor();
+  const names = await list.locator("strong").allInnerTexts();
+  assert.deepEqual(names, [
+    "Nobody yet",
+    "Wren",
+    "Buy bread, fill the water skin, come back",
+    "Find the bank",
+  ]);
+  assert.match(await list.nth(2).innerText(), /Stopped, 1 step ·/);
+  assert.match(await list.nth(3).innerText(), /Done, 8 steps ·/);
+  await audit("column");
+  await screenshot("column");
+  await list.nth(3).click();
+  await page.locator("h1", { hasText: "Find the bank" }).waitFor();
+  await btn("Pause").waitFor();
+  await command("open", key(2));
+  await page.locator("h1", { hasText: "Buy bread" }).waitFor();
+  await command("favorite", key(2));
+  await command("delete", key(2));
+  await btn("Delete run").waitFor();
+  await audit("delete in column");
+  await click("Cancel");
+  assert.deepEqual(stars, [[key(2), true]]);
+  await command("runs");
+  await btn("Show runs").waitFor();
+  await command("runs");
+  // Someone who signs in while an old run is open does not take its place.
+  sessions = [
+    { Track: run(5, { Ended: false }), Status: "Following", Recording: true },
+  ];
+  await see("Live");
+  assert.match(await page.locator("h1").innerText(), /Buy bread/);
+  await list.first().click();
+  await page.locator("h1", { hasText: "Wren" }).waitFor();
+  assert.equal(await page.locator(".transport").count(), 0);
+  assert.deepEqual(await page.locator(".margin nav button").allInnerTexts(), [
+    "Character",
+  ]);
+  await audit("live");
+  await screenshot("live");
+  // The game writes 80 columns. They fit while watching and while reading back.
+  const columns = () =>
+    page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
+      const body = document.querySelector(".crt .line.game .body");
+      const probe = body.appendChild(document.createElement("span"));
+      probe.textContent = "0".repeat(80);
+      probe.style.whiteSpace = "pre";
+      const one = probe.getBoundingClientRect().width / 80;
+      probe.remove();
+      return Math.floor(body.clientWidth / one || 0);
+    });
+  await page.addStyleTag({ content: ".line .body { display: block }" });
+  for (const width of [1360, 1280, 1216, 1100]) {
+    await page.setViewportSize({ width, height: 860 });
+    for (const mode of ["watching", "reading back"]) {
+      const n = await columns();
+      console.log(width, mode, n, "columns");
+      if (n < 80) failures.push([width, mode, n + " columns"]);
+      await click("Playback");
+    }
+  }
+  for (const [width, height] of [
+    [1024, 600],
+    [760, 540],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await fits("live " + width);
+    await screenshot("live-" + width);
+  }
+  await click("Show runs");
+  await audit("drawer");
+  await screenshot("drawer");
+  await list.last().click();
+  await page.locator(".runs").waitFor({ state: "detached" });
+  await page.locator("h1", { hasText: "Find the bank" }).waitFor();
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.unrouteAll({ behavior: "wait" });
+  await page.reload();
 }
 async function screenshot(name) {
   await capture(page, name);
@@ -461,7 +633,14 @@ async function screenshot(name) {
     animations: "disabled",
   });
 }
+// Every screen is checked in both shades.
 async function audit(label) {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await inspect(label + ", dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await inspect(label);
+}
+async function inspect(label) {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -493,7 +672,7 @@ async function fits(label) {
     const excess = body.scrollWidth - body.clientWidth;
     const bad = [
       ...document.querySelectorAll(
-        ".controls,.time,.mast,.focus,.line,.crt,.dock,.entry,.margin nav,.stepset,.sample,.trace,.session,.scrub",
+        ".controls,.time,.focus,.line,.crt,.dock,.entry,.margin nav,.stepset,.trace,.session,.scrub,.stage,.prompt,.lists,.run",
       ),
     ]
       .filter((el) => el.scrollWidth > el.clientWidth + 3)
@@ -518,7 +697,7 @@ async function fits(label) {
 }
 try {
   await page.goto(url);
-  await see("No recordings yet");
+  await see("Connect to a game");
   await screenshot("first");
   await audit("first");
   await fits("first");
@@ -534,7 +713,7 @@ try {
     await click("Dismiss");
   }
   await token.fill("f".repeat(64));
-  await click("Sign in");
+  await click("Connect");
   await page
     .getByRole("alert")
     .filter({ hasText: "Access denied or expired" })
@@ -545,19 +724,20 @@ try {
   await screenshot("denied");
   await click("Dismiss");
   await page.reload();
-  await see("No recordings yet");
+  await see("Connect to a game");
   for (
     let i = 0;
     i < 10 &&
-    !(await btn("Open sample").evaluate((el) => el.matches(":focus")));
+    !(await btn("Watch a sample").evaluate((el) => el.matches(":focus")));
     i++
   )
     await key("Tab");
   assert(
-    await btn("Open sample").evaluate((el) => el.matches(":focus-visible")),
+    await btn("Watch a sample").evaluate((el) => el.matches(":focus-visible")),
   );
   await key("Enter");
-  await event(16);
+  await btn("Pause").waitFor();
+  await jump(16);
   await page.waitForFunction(
     () => document.querySelectorAll(".trace path.steps[d^=M]").length === 3,
   );
@@ -677,17 +857,28 @@ try {
     await fits("reader " + width);
     await screenshot("reader-" + width);
   }
-  for (let i = 0; i < 6; i++) await click("Larger text");
+  for (let i = 0; i < 6; i++) await command("larger");
   await fits("minimum at 160%");
   await screenshot("reader-zoom");
+  await click("Back");
+  // Nothing of the sample stays behind.
+  await see("Connect to a game");
+  assert.equal(await page.locator(".runs").count(), 0);
+  const wren = await rpc("Seed");
+  await rpc("Mark", wren, 18, "Before the next prompt.", false);
+  await btn("Show runs").waitFor();
+  await command("settings");
+  await fits("settings at 160%");
   await click("160%");
-  await click("Sessions");
+  await click("Done");
+  await command("library");
   await page.locator(".entry").first().waitFor();
   assert.equal(await page.locator(".entry").count(), 8);
   await fits("library 760");
   await page.setViewportSize({ width: 1360, height: 860 });
+  await btn("Hide runs").waitFor();
   await audit("library");
-  await screenshot("sessions");
+  await screenshot("library");
   await click("Find in recordings");
   await page.getByLabel("Search saved transcripts").fill("flee");
   await page.getByLabel("Recorded character").selectOption("Wren");
@@ -698,13 +889,13 @@ try {
   await page.locator(".archive .hit").last().click();
   await event(17);
   await page.locator(".selected mark").waitFor();
-  await click("Sessions");
+  await click("All runs");
   await click("Favorite Wren");
-  await page.getByLabel("Session filter").selectOption("Favorites");
+  await page.getByLabel("Run filter").selectOption("Favorites");
   await page.waitForFunction(
     () => document.querySelectorAll(".entry").length === 1,
   );
-  await page.getByLabel("Session filter").selectOption("All");
+  await page.getByLabel("Run filter").selectOption("All");
   await key("Control+f");
   await page.keyboard.type("Wren");
   await key("Enter");
@@ -714,10 +905,27 @@ try {
   await event(18);
   await click("Settings");
   await audit("settings");
+  // The page follows the desktop until its owner picks a shade.
+  const ground = () =>
+    page.evaluate(
+      () => getComputedStyle(document.documentElement).backgroundColor,
+    );
+  const [light, dark] = ["rgb(244, 241, 235)", "rgb(28, 26, 25)"];
+  assert.equal(await ground(), light);
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert.equal(await ground(), dark);
+  await click("Light");
+  assert.equal(await ground(), light);
+  await page.emulateMedia({ colorScheme: "light" });
+  await click("Dark");
+  assert.equal(await ground(), dark);
+  assert.equal(await page.evaluate(() => localStorage.getItem("look")), "dark");
+  await click("Match the desktop");
+  assert.equal(await ground(), light);
   await page.getByLabel("Days to keep").fill("60");
   await click("Apply and prune");
   await event(18);
-  await click("Sessions");
+  await click("All runs");
   // Only Perrin has a harness in this fixture. Its choices follow the cursor.
   assert.equal(await btn("Choices").count(), 0);
   await page.locator(".entry", { hasText: "Perrin" }).locator("strong").click();
@@ -735,16 +943,16 @@ try {
   assert.doesNotMatch(seen, /bridge/, "a later choice showed early");
   await key("Home");
   await see("No decision had been made by this point in the recording.");
-  await click("Sessions");
+  await click("All runs");
   await click("Delete Fen");
-  await click("Delete recording");
+  await click("Delete run");
   await page.waitForFunction(
     () => document.querySelectorAll(".entry").length === 7,
   );
   await readerEdits(token);
   await answers();
-  await click("Sessions");
   await errands();
+  await column();
   await modelSetup();
   assert.deepEqual(failures, []);
 } catch (e) {

@@ -223,6 +223,88 @@ func (d *Desk) look(ctx context.Context, tell func(Question)) {
 		}
 	}
 	d.gather(ctx, h, tracks, tell)
+	d.recall(ctx, h)
+}
+
+// Run is the errand a recording holds.
+type Run struct {
+	Goal  string
+	State string
+	Steps int
+	last  int64 // the recording's length when this was read
+	over  bool  // nothing more can come of it
+	id    string
+	began int64 // set while the recording may be the one its errand began in
+}
+
+// recall names the owner's recordings after the errands in them, a few at a
+// time. A recording with no errand, such as one made while a character was got
+// ready, gets an empty Run.
+func (d *Desk) recall(ctx context.Context, h harnessLink) {
+	tracks, err := d.archive.List(ctx)
+	if err != nil {
+		return
+	}
+	d.mu.Lock()
+	if d.link != nil {
+		sessions := d.link.Status().Sessions
+		for i := range sessions {
+			if t := sessions[i].Track; strings.HasPrefix(t.Key, "live:") {
+				tracks = append(tracks, t)
+			}
+		}
+	}
+	d.mu.Unlock()
+	left := 4
+	for i := range tracks {
+		t := &tracks[i]
+		d.mu.Lock()
+		known, ok := d.runs[t.Key]
+		d.mu.Unlock()
+		if t.Origin != h.Origin || t.Last == 0 || ok && known.last == t.Last && known.over {
+			continue
+		}
+		if left--; left < 0 {
+			return
+		}
+		s, k, _, err := d.store(t.Key)
+		if err != nil {
+			continue // signed out meanwhile
+		}
+		began, err := s.Began(ctx, k)
+		if err != nil {
+			continue // deleted meanwhile
+		}
+		log, err := d.Decisions(ctx, t.Origin, t.Name, t.Updated)
+		if err != nil || log == nil {
+			return
+		}
+		run := Run{last: t.Last, over: log.Terminal || time.Since(time.UnixMilli(t.Updated)) > 10*time.Minute}
+		if n := len(log.Decisions); n > 0 && log.Decisions[n-1].At.UnixMilli() >= began {
+			run.id, run.Goal, run.State, run.Steps = log.ID, log.Goal, log.State, log.Decisions[n-1].Step
+			if began <= log.Decisions[0].At.UnixMilli() {
+				run.began = began
+			}
+		}
+		d.mu.Lock()
+		if d.runs == nil {
+			d.runs = map[string]Run{}
+		}
+		// The session that got the character ready can outlast the first choice.
+		// The errand is in the last one to open before it.
+		for key, o := range d.runs {
+			if key == t.Key || o.id != run.id || o.began == 0 || run.began == 0 {
+				continue
+			}
+			if o.began > run.began {
+				run = Run{last: run.last, over: run.over}
+			} else {
+				d.runs[key] = Run{last: o.last, over: o.over}
+			}
+		}
+		d.runs[t.Key] = run
+		d.mu.Unlock()
+	}
 }
 
 // gather asks the harness about each character and replaces what is known.

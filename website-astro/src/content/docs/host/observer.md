@@ -90,7 +90,7 @@ For a remote spectator, keep the game HTTP listener on loopback behind a same-ho
 
 ## Did it work?
 
-With observation enabled, Wren appears under **Sessions** after entering the game. The spectator can see her next prompt. A token for Wren alone shows no other character's session.
+With observation enabled, Wren appears under **Playing** after entering the game. The spectator can see her next prompt. A token for Wren alone shows no other character's session.
 
 ## Withdraw access when you're done
 
