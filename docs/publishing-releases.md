@@ -52,6 +52,9 @@ switching publishers. There is no silent key download or trust-on-first-use path
 3. Dispatch `Publish portable release` from main with that tag. It independently
    runs native instance/lifecycle/update/bootstrap journeys and full build, vet,
    race tests and lint. A cross-build is not runtime proof for all six architectures.
+   GitHub sometimes has no Mac to give: the macOS job is then cancelled after about
+   15 minutes with "The job was not acquired by Runner". That is not a test failure.
+   Choose **Re-run failed jobs**, which keeps the other platforms' results.
 4. Review the source commit, tag, CI and generated artifacts, then approve the
    protected publication job. It builds the six archives from the tagged tree
    inside the protected environment, and a GoReleaser build post-hook signs each
@@ -120,8 +123,11 @@ The channels are generated into `dist/` by GoReleaser (`skip_upload: true`)
 and pushed by `scripts/publish-package-channels.sh` only **after** the
 GitHub release and its download URLs are live, so no formula, bucket entry
 or winget manifest ever points at a URL that 404s. Every push is
-idempotent (blob shas, winget branch reuse, open pull request reuse), so a
-failed channel step is retriable against a complete release. A test in
+idempotent (blob shas, winget branch reuse, open pull request reuse), and the
+step retries up to four times, because GitHub's API sometimes answers a push with
+a 502. If all four fail, the release is still complete and still announced. Don't
+rerun the job: it refuses a release that already exists. Finish the missing
+channel by hand from the release's own assets and checksums. A test in
 `internal/releaseguard` fails the build if the channel step ever moves
 ahead of the release publication.
 
