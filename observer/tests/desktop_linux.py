@@ -100,7 +100,9 @@ class Window:
             while context.pending():
                 context.iteration(False)
             for node in walk(Atspi.get_desktop(0)):
-                if role is not None and node.get_role_name() != role:
+                # AT-SPI 2.52, in Ubuntu 24.04, calls a button a "push button".
+                kind = node.get_role_name().removeprefix("push ")
+                if role is not None and kind != role:
                     continue
                 if role in ("status bar", "section", "paragraph"):
                     name = Atspi.Text.get_text(node, 0, -1) if node.is_text() else ""
