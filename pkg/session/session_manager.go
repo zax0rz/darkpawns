@@ -176,9 +176,7 @@ func (m *Manager) sendToPlaying(message, eventType, label string, eligible func(
 		if s.stageHeartbeat(msg, "", false) {
 			continue
 		}
-		select {
-		case s.send <- msg:
-		default:
+		if !s.offerSend(msg) {
 			slog.Debug(label+": dropping message to full channel", "player", s.playerName)
 		}
 	}
