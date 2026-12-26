@@ -137,6 +137,11 @@ jobs:
       - name: Windows editor access adapter
         if: runner.os == 'Windows'
         run: go test ./pkg/session -run '^TestPortableWindowsEditorDelete$'
+      - name: Windows secret storage
+        # Go reports mode 0666 or 0444 for every Windows file, so a Unix
+        # permission check on the key file refuses every saved secret there.
+        if: runner.os == 'Windows'
+        run: go test ./pkg/notify ./pkg/settings
       - name: Select the native target from the shared release definition
         shell: python
         run: |

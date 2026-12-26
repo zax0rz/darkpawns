@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 )
 
@@ -149,7 +150,13 @@ func (v *credentialVault) loadKey(create bool) error {
 		return ErrCredentialStorage
 	}
 	info, err := os.Stat(v.keyPath) // #nosec G703 -- server-configured key path
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || len(key) != 32 {
+	if err != nil || !info.Mode().IsRegular() || len(key) != 32 {
+		return ErrCredentialStorage
+	}
+	// Windows has no mode bits: Go reports 0666 or 0444 for every file and the
+	// 0600 above sets no ACL. The key there has only the access rules it
+	// inherits from its folder, which this does not check.
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		return ErrCredentialStorage
 	}
 	digest := sha256.Sum256(key)

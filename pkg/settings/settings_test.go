@@ -2,8 +2,10 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -287,6 +289,67 @@ func TestSecretUpdateSetAndClear(t *testing.T) {
 	}
 	if m.SettingsView().StaffPush.TokenSet {
 		t.Fatal("view still reports token after clear")
+	}
+}
+
+// A key file that already exists before the first secret save goes through the
+// same checks as a generated one. The 16-byte key is a valid AES-128 key, so
+// only the length check refuses it.
+func TestSecretSaveChecksKeyFile(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		size     int
+		mode     os.FileMode
+		unixOnly bool
+		ok       bool
+	}{
+		{name: "generated", ok: true},
+		{name: "private", size: 32, mode: 0o600, ok: true},
+		{name: "short", size: 16, mode: 0o600},
+		{name: "group-readable", size: 32, mode: 0o640, unixOnly: true},
+		{name: "world-readable", size: 32, mode: 0o604, unixOnly: true},
+		{name: "directory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.unixOnly && runtime.GOOS == "windows" {
+				t.Skip("Windows has no Unix mode bits")
+			}
+			t.Setenv("DP_SETTINGS_KEY_PATH", "")
+			m := newManager(t, nil)
+			key := m.Path() + ".key"
+			switch tc.name {
+			case "generated":
+			case "directory":
+				if err := os.Mkdir(key, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := os.WriteFile(key, []byte(strings.Repeat("k", tc.size)), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(key, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			token := "tok-123456"
+			_, err := m.SaveStaffPush(1, StaffPush{URL: "https://ntfy.example.com/staff", MinLevel: 31, MinType: 1, RatePerMinute: 30}, SecretUpdate{SecretStaffPushToken: &token})
+			if !tc.ok {
+				if !errors.Is(err, ErrStorage) {
+					t.Fatalf("unusable key: got %v, want ErrStorage", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("usable key refused: %v", err)
+			}
+			restarted, err := New(m.Path())
+			if err != nil {
+				t.Fatalf("restart: %v", err)
+			}
+			if value, ok := restarted.SecretValue(SecretStaffPushToken); !ok || value != token {
+				t.Fatal("secret did not survive a restart")
+			}
+		})
 	}
 }
 
