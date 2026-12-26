@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -43,7 +44,8 @@ func TestEncryptedCredentialLifecycle(t *testing.T) {
 	}
 	for _, p := range []string{path, path + ".key"} {
 		info, err := os.Stat(p)
-		if err != nil || info.Mode().Perm() != 0o600 {
+		// Windows has no mode bits; Go reports 0666 for any writable file.
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 			t.Fatal("private file mode", err)
 		}
 	}
@@ -97,6 +99,9 @@ func TestEncryptedCredentialLifecycle(t *testing.T) {
 func TestCredentialTamperingAndKeyLossFailClosed(t *testing.T) {
 	for _, kind := range []string{"missing-key", "wrong-key", "permissive-key", "corrupt-cipher", "provider-swap"} {
 		t.Run(kind, func(t *testing.T) {
+			if kind == "permissive-key" && runtime.GOOS == "windows" {
+				t.Skip("Windows has no Unix mode bits")
+			}
 			emptyEnv(t)
 			path := filepath.Join(t.TempDir(), "notifications.json")
 			s, err := New(path)
@@ -145,6 +150,57 @@ func TestCredentialTamperingAndKeyLossFailClosed(t *testing.T) {
 			}
 			if _, err := New(path); err == nil {
 				t.Fatal("compromised storage accepted")
+			}
+		})
+	}
+}
+
+// A key file that already exists before the first save goes through the same
+// checks as a generated one. The 16-byte key is a valid AES-128 key, so only the
+// length check refuses it.
+func TestCredentialSaveChecksExistingKeyFile(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		size     int
+		mode     os.FileMode
+		unixOnly bool
+		ok       bool
+	}{
+		{name: "private", size: 32, mode: 0o600, ok: true},
+		{name: "short", size: 16, mode: 0o600},
+		{name: "group-readable", size: 32, mode: 0o640, unixOnly: true},
+		{name: "world-readable", size: 32, mode: 0o604, unixOnly: true},
+		{name: "directory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.unixOnly && runtime.GOOS == "windows" {
+				t.Skip("Windows has no Unix mode bits")
+			}
+			emptyEnv(t)
+			path := filepath.Join(t.TempDir(), "notifications.json")
+			if tc.name == "directory" {
+				if err := os.Mkdir(path+".key", 0o700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.WriteFile(path+".key", []byte(strings.Repeat("k", tc.size)), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path+".key", tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, err := New(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Credentials{URL: "https://discord.com/api/webhooks/123/private"}
+			err = s.SaveCredentials(Discord, 1, &c)
+			if tc.ok && err != nil {
+				t.Fatalf("usable key refused: %v", err)
+			}
+			if !tc.ok && !errors.Is(err, ErrCredentialStorage) {
+				t.Fatalf("unusable key: got %v, want ErrCredentialStorage", err)
 			}
 		})
 	}
