@@ -41,11 +41,24 @@ func readAuditFile(t *testing.T, path string) (string, []auditRecord) {
 // a secret in plain text. None of the pre-validation audit sites may ever
 // write it: invalid names log no user (length only), and the rate-limit and
 // lockout sites log the name only when it passed the entry gate.
+// useAuditLog sends audit events to path and closes the file afterwards, which
+// Windows needs before it can delete the test's directory.
+func useAuditLog(t *testing.T, path string) {
+	t.Helper()
+	logger, err := audit.NewAuditLogger(path)
+	if err != nil {
+		t.Fatalf("open audit log: %v", err)
+	}
+	audit.Use(logger)
+	t.Cleanup(func() {
+		audit.Use(nil)
+		_ = logger.Close()
+	})
+}
+
 func TestAuditNeverRecordsRejectedNameInput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
-	if err := audit.Init(path); err != nil {
-		t.Fatalf("audit.Init: %v", err)
-	}
+	useAuditLog(t, path)
 	m := makeTestManager(t)
 
 	newSession := func(remote string) *Session {
@@ -98,9 +111,7 @@ func TestAuditNeverRecordsRejectedNameInput(t *testing.T) {
 // silence legitimate lockout attribution.
 func TestAuditRecordsGatePassedName(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
-	if err := audit.Init(path); err != nil {
-		t.Fatalf("audit.Init: %v", err)
-	}
+	useAuditLog(t, path)
 	m := makeTestManager(t)
 
 	s := makeCharSession(t, m)

@@ -261,7 +261,11 @@ func TestReleaseEndpointOverrideFeedsCheckAndDownloadBase(t *testing.T) {
 	}
 	// A mirror-hosted asset passes selection only under the override.
 	tag := "v9.9.9"
-	name := "darkpawns_9.9.9_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
+	extension := ".tar.gz"
+	if runtime.GOOS == "windows" {
+		extension = ".zip"
+	}
+	name := "darkpawns_9.9.9_" + runtime.GOOS + "_" + runtime.GOARCH + extension
 	asset := releaseAsset{Name: name, URL: downloadBaseFor(tag) + name, Digest: "sha256:" + strings.Repeat("0", 64), Size: 42}
 	if _, err := selectAsset(githubRelease{Tag: tag, Assets: []releaseAsset{asset}}); err != nil {
 		t.Fatalf("mirror asset rejected under override: %v", err)

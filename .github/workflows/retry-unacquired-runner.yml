@@ -1,0 +1,35 @@
+name: Retry when GitHub has no runner
+# Hosted Macs are capacity-limited, and a job no runner picks up is cancelled
+# after about 15 minutes. That held up v1.0.1 and v1.0.2 until someone pressed
+# "Re-run failed jobs". This presses it, and only for that cause: the script
+# leaves a run alone if any job really failed or was cancelled by a person.
+on:
+  workflow_run:
+    workflows: [Portable bundle, Publish portable release]
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: retry-${{ github.event.workflow_run.id }}
+jobs:
+  retry:
+    if: contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 355 # one job follows a run through all its retries
+    permissions:
+      actions: write # rerun the failed jobs
+      checks: read # tell a missing runner from a person's cancel
+      contents: read
+    steps:
+      # Always the default branch, never the triggering pull request's code:
+      # this job's token can write.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Rerun if the only problem was a missing runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 scripts/retry_unacquired_runner.py

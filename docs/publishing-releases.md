@@ -48,13 +48,22 @@ switching publishers. There is no silent key download or trust-on-first-use path
    known boundaries. Release publishing does not replace the fidelity process.
 2. Create the stable tag on that reviewed main commit and push it. Confirm it
    resolves to the intended commit. The workflow refuses nonstable tag syntax or
-   commits outside main's history.
+   commits outside main's history. Then run `make release-check TAG=vX.Y.Z` on the
+   machine that ran the census, and don't continue unless it prints `READY`. It
+   checks that a clean `--combined --release --draw-parity` census exists for that
+   exact commit, that the pushed tag matches and is on main, that the release notes
+   are on main, and that the version isn't already published. The workflow can't
+   check the census, because its evidence never leaves that machine: v1.0.1 shipped
+   on a census of the commit before its tag.
 3. Dispatch `Publish portable release` from main with that tag. It independently
    runs native instance/lifecycle/update/bootstrap journeys and full build, vet,
    race tests and lint. A cross-build is not runtime proof for all six architectures.
    GitHub sometimes has no Mac to give: the macOS job is then cancelled after about
    15 minutes with "The job was not acquired by Runner". That is not a test failure.
-   Choose **Re-run failed jobs**, which keeps the other platforms' results.
+   `retry-unacquired-runner.yml` reruns it by itself, waiting 10 minutes and then 10
+   longer each time, up to six attempts in all. It leaves the run alone if anything
+   else failed. After that, or to go sooner, choose **Re-run failed jobs**, which
+   keeps the other platforms' results.
 4. Review the source commit, tag, CI and generated artifacts, then approve the
    protected publication job. It builds the six archives from the tagged tree
    inside the protected environment, and a GoReleaser build post-hook signs each
@@ -99,7 +108,9 @@ GoReleaser's built-in publishers against the signed archives:
   checksum verification, tagged `vX.Y.Z` and `latest`, running as a
   non-root user with the instance in `/data`. The image is built by an
   explicit buildx step **after** the signing step, so no key file exists
-  while third-party base images execute during the build.
+  while third-party base images execute during the build. It is built before
+  the release goes live, so a broken image stops the release, but pushed only
+  afterwards, so `latest` never names an unreleased version.
 
 All four pin per-release checksums of the signed archives; none bypasses the
 signed-bundle trust model, and the launcher re-verifies the publisher
@@ -126,11 +137,12 @@ GitHub release and its download URLs are live, so no formula, bucket entry
 or winget manifest ever points at a URL that 404s. Every push is
 idempotent (blob shas, winget branch reuse, open pull request reuse), and the
 step retries up to four times, because GitHub's API sometimes answers a push with
-a 502. If all four fail, the release is still complete and still announced. Don't
-rerun the job: it refuses a release that already exists. Finish the missing
-channel by hand from the release's own assets and checksums. A test in
-`internal/releaseguard` fails the build if the channel step ever moves
-ahead of the release publication.
+a 502. The container image push works the same way, and neither step stops the
+other. If all four attempts fail, the release is still complete and still
+announced. Don't rerun the job: it refuses a release that already exists. Finish
+the missing channel by hand from the release's own assets and checksums. Tests in
+`internal/releaseguard` fail the build if either step ever moves ahead of the
+release publication.
 
 These channels need `PACKAGES_GITHUB_TOKEN` in the protected
 `portable-release` environment (created by the maintainer, never committed).
@@ -143,6 +155,12 @@ repository the token's owner can push to, so the token lives only in the
 protected environment and expires after 90 days; a dedicated account that
 belongs only to the `darkpawns` organization would narrow it further. The
 organization must allow classic tokens (Settings → Personal access tokens).
+
+To replace the token, create a new one with the same two scopes and a 90-day
+expiry, then save it over `PACKAGES_GITHUB_TOKEN` in the environment's settings.
+The publish job checks the token before it builds anything. It stops if the token
+has expired or lacks a scope, and warns during its last three weeks.
+`make release-check` gives the same warning from the date the secret was saved.
 
 ### WinGet pull requests
 
@@ -177,8 +195,8 @@ the workflow retries it.
 
 ### Dry run (no publishing)
 
-Every channel generates its artifacts locally under a prerelease-looking tag,
-because `skip_upload`/`skip_push` are set to `auto`:
+Every channel generates its artifacts locally, because `skip_upload` is `true`
+and only `scripts/publish-package-channels.sh` pushes them:
 
 ```sh
 export DP_SNAPSHOT_PUBLISHER_KEY=$(base64 -w0 snapshot-public.pem)
@@ -190,7 +208,7 @@ goreleaser release --clean --skip=validate     # add --skip=docker to skip the i
 
 `dist/homebrew/Formula/darkpawns.rb`, `dist/scoop/darkpawns.json`,
 `dist/winget/manifests/**` and `dist/checksums.txt` can then be inspected;
-nothing is pushed (prerelease tag, and no real token). The retained example
+nothing is pushed. The retained example
 output lives in `docs/evidence/2026-10-28-packaging-dryrun/`.
 
 ## Verification boundaries

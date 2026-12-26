@@ -104,6 +104,13 @@ test-all:
 	scripts/test_deadcode_ratchet.sh
 	python3 -m unittest discover -s scripts -p 'test_*.py'
 
+# Is this tag ready to publish? Reads the census evidence kept on this machine.
+# Run it before starting the publish workflow; it changes nothing.
+.PHONY: release-check
+release-check:
+	@test -n "$(TAG)" || { echo "usage: make release-check TAG=v1.0.3"; exit 1; }
+	@python3 scripts/release_check.py "$(TAG)"
+
 test-unit:
 	./test.sh unit
 

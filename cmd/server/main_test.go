@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -75,6 +76,9 @@ func bootServerContext(t *testing.T, args []string, timeout time.Duration, env .
 		return 0, string(out)
 	}
 	if exitErr, ok := runErr.(*exec.ExitError); ok {
+		if ctx.Err() != nil {
+			return -1, string(out) // still running at the deadline; Windows reports a killed process as 1
+		}
 		return exitErr.ExitCode(), string(out)
 	}
 	t.Fatalf("boot helper failed to run: %v\n%s", runErr, out)
@@ -418,7 +422,9 @@ func TestServerBootFailsCleanlyOnAnUnopenableDatabase(t *testing.T) {
 	if !strings.Contains(out, "Database initialization failed") {
 		t.Errorf("expected database initialization error, got:\n%s", out)
 	}
-	if !strings.Contains(out, filepath.Dir(unopenable)) {
+	// The log quotes the error, which doubles a Windows path's backslashes.
+	quoted := strings.Trim(strconv.Quote(filepath.Dir(unopenable)), `"`)
+	if !strings.Contains(out, quoted) {
 		t.Errorf("refusal does not name the directory it could not use:\n%s", out)
 	}
 }
