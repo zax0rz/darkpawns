@@ -54,7 +54,7 @@ func main() {
 	if err := os.MkdirAll(*dir, 0o700); err != nil {
 		log.Fatal(err)
 	}
-	if info, err := os.Stat(*dir); err != nil || info.Mode().Perm()&0o077 != 0 {
+	if info, err := os.Stat(*dir); err != nil || observer.OpenToOthers(info) {
 		log.Fatal("use a private directory")
 	}
 	path := filepath.Join(*dir, g.Hash[:16]+".json")

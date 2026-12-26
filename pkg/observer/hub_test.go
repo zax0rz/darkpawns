@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +170,36 @@ func TestActiveStreamExpiryWithAnotherViewer(t *testing.T) {
 	}
 	if _, ok := h.page(ctx, src.id, 0, "live"); ok {
 		t.Fatal("expired grant read stream")
+	}
+}
+
+func TestGrantsMustBePrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode bits")
+	}
+	key := strings.Repeat("e", 64)
+	data, err := json.Marshal(grantsFor(key, wire.Rights{Roster: true})[Digest(key)])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		dir, file os.FileMode
+		ok        bool
+	}{{0o700, 0o600, true}, {0o750, 0o600, false}, {0o700, 0o604, false}} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "wren.json")
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, tc.file); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, tc.dir); err != nil {
+			t.Fatal(err)
+		}
+		if g, err := readGrants(dir); (err == nil) != tc.ok || (len(g) == 1) != tc.ok {
+			t.Errorf("folder %o, file %o: %d grants, %v", tc.dir, tc.file, len(g), err)
+		}
 	}
 }
 

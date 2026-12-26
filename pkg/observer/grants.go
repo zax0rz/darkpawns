@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -87,9 +88,16 @@ func (g Grant) Validate() error {
 	return nil
 }
 
+// OpenToOthers reports whether the mode bits let another account in. Windows has
+// none: Go reports 0777 for every folder and 0666 or 0444 for every file. Access
+// there comes from the rules the folder inherits, which this does not check.
+func OpenToOthers(info os.FileInfo) bool {
+	return runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0
+}
+
 func readGrants(dir string) (grants, error) {
 	info, err := os.Stat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+	if err != nil || !info.IsDir() || OpenToOthers(info) {
 		return nil, errors.New("observer requires a private grants directory (0700)")
 	}
 	entries, err := os.ReadDir(dir)
@@ -102,7 +110,7 @@ func readGrants(dir string) (grants, error) {
 			continue
 		}
 		fi, err := e.Info()
-		if err != nil || !fi.Mode().IsRegular() || fi.Size() > 65536 || fi.Mode().Perm()&0o077 != 0 {
+		if err != nil || !fi.Mode().IsRegular() || fi.Size() > 65536 || OpenToOthers(fi) {
 			return nil, errors.New("invalid observer grant file or permissions (0600 required)")
 		}
 		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
