@@ -280,6 +280,18 @@ var (
 	commit  = "none" // Ditto; checkout builds keep these sentinels.
 )
 
+// Shutdown waits run one after another, plus one second for the shutdown notice
+// to reach players. Something else kills the server if they take too long: the
+// launcher 30 seconds after its interrupt (internal/portable/run.go), and
+// systemd after TimeoutStopSec, 45 seconds in the unit the launcher installs
+// (internal/portable/service.go) and 90 in docs/portable-hosting.md. Together
+// these must stay below the shortest, with room left to close the database.
+const (
+	heartbeatStopTimeout = 10 * time.Second
+	httpStopTimeout      = 5 * time.Second
+	playerSaveTimeout    = 10 * time.Second
+)
+
 func main() {
 	// Every path has a real default so that `./server`, run from a checkout
 	// root, does something. The world tree is lib/world, not lib/: the parser
@@ -1203,13 +1215,13 @@ func main() {
 	slog.Info("Shutting down gracefully...")
 
 	// 1. Stop standalone world tickers, then stop heartbeat callbacks. A
-	// heartbeat callback can be doing slow world work, so bound the wait well
-	// below systemd's stop timeout instead of allowing SIGKILL to decide.
+	// heartbeat callback can be doing slow world work, so bound the wait
+	// instead of allowing SIGKILL to decide (see heartbeatStopTimeout).
 	// The AI ticker and point update ticker share the World's done channel;
 	// StopAITicker closes it and stops both. Zone resets use this heartbeat.
 	gameWorld.StopAITicker()
 	loopCancel()
-	heartbeatCtx, heartbeatCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	heartbeatCtx, heartbeatCancel := context.WithTimeout(context.Background(), heartbeatStopTimeout)
 	heartbeatErr := gameLoop.StopContext(heartbeatCtx)
 	heartbeatCancel()
 	if heartbeatErr != nil {
@@ -1223,7 +1235,7 @@ func main() {
 	manager.StopWhodListener()
 
 	// 3. Stop HTTP/WebSocket server (accepting new WebSocket connections)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), httpStopTimeout)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		slog.Error("HTTP server shutdown error", "error", err)
@@ -1231,9 +1243,9 @@ func main() {
 
 	// 4. Drain active player sessions (stops combat, broadcasts leave, saves profiles, closes connections)
 	if shutdownFromCommand {
-		manager.ShutdownGracefullyWithoutNotice(5 * time.Second)
+		manager.ShutdownGracefullyWithoutNotice(playerSaveTimeout)
 	} else {
-		manager.ShutdownGracefully(5 * time.Second)
+		manager.ShutdownGracefully(playerSaveTimeout)
 	}
 
 	// Wait for the boot/zone-reset goroutine to finish so nothing is still
