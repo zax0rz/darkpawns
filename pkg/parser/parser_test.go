@@ -49,7 +49,7 @@ func TestValidateWorldPath_AbsoluteClean(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected no error for clean path, got %v", err)
 	}
-	if clean != "/home/darkpawns/lib/wld/test.wld" {
+	if clean != filepath.FromSlash("/home/darkpawns/lib/wld/test.wld") {
 		t.Errorf("expected cleaned path unchanged, got %q", clean)
 	}
 }
@@ -60,7 +60,7 @@ func TestValidateWorldPath_RelativeClean(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected no error for clean relative path, got %v", err)
 	}
-	if clean != "lib/wld/test.wld" {
+	if clean != filepath.FromSlash("lib/wld/test.wld") {
 		t.Errorf("expected cleaned path unchanged, got %q", clean)
 	}
 }
@@ -71,7 +71,7 @@ func TestValidateWorldPath_ReturnsCleanedPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected no error (Clean resolves traversal), got %v", err)
 	}
-	if clean != "/etc/passwd" {
+	if clean != filepath.FromSlash("/etc/passwd") {
 		t.Errorf("expected cleaned path /etc/passwd, got %q", clean)
 	}
 }
@@ -366,19 +366,21 @@ func TestParseAllMobFiles_NoDir(t *testing.T) {
 	}
 }
 
-// traversalToExistingDir creates a real directory and returns a path string
-// that reaches it using a literal ".." segment. The ParseAll* functions must
-// reject the traversal spelling before reading any directory contents.
+// traversalToExistingDir creates a real directory and returns a path that
+// reaches it through "..". Only a path that starts there still has ".." after
+// filepath.Clean. The directory must exist: a missing one fails to open with an
+// error that also contains "..", which once let these tests pass without the
+// check.
 func traversalToExistingDir(t *testing.T) string {
 	t.Helper()
 	tmpDir := t.TempDir()
-	// Create a directory reachable through traversal.
-	nested := filepath.Join(tmpDir, "a", "b")
-	if err := os.MkdirAll(nested, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
+	for _, name := range []string{"world", "cwd"} {
+		if err := os.Mkdir(filepath.Join(tmpDir, name), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
 	}
-	// Build a path with a literal ".." without filepath.Clean removing it.
-	return tmpDir + string(filepath.Separator) + "a" + string(filepath.Separator) + "c" + string(filepath.Separator) + ".." + string(filepath.Separator) + "b"
+	t.Chdir(filepath.Join(tmpDir, "cwd"))
+	return filepath.Join("..", "world")
 }
 
 func assertTraversalRejected(t *testing.T, err error) {

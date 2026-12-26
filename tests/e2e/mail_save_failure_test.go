@@ -182,6 +182,9 @@ func TestMailProductionRecipientSave(t *testing.T) {
 	serverTwo.stop(t)
 	_ = recipientConn.Close()
 	serverLog := serverTwo.logBuffer.String()
+	if strings.Contains(serverLog, "session cleanup timed out") {
+		t.Fatalf("server gave up on the recipient's shutdown save before it finished, so the persisted row is stale: %s", serverLog)
+	}
 	if strings.Contains(serverLog, "DB save error") || strings.Contains(serverLog, "linkdead save error") {
 		t.Fatalf("production recipient shutdown save logged an error: %q", serverLog)
 	}

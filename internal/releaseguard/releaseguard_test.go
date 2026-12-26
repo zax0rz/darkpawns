@@ -145,3 +145,79 @@ func TestChannelFailureNeitherStopsAtOnceNorSilencesTheRelease(t *testing.T) {
 		t.Error("the release must be marked released only after gh release edit publishes it")
 	}
 }
+
+// v1.0.2 was released while four Windows tests failed: PowerShell reports only
+// the last command of a multi-line step, so the job stayed green.
+func TestMultiLineWindowsStepsFailOnAnyCommand(t *testing.T) {
+	_, native, found := strings.Cut(repoFile(t, ".github", "workflows", "portable.yml"), "\n  native:\n")
+	if !found {
+		t.Fatal("no native job in portable.yml")
+	}
+	native, _, _ = strings.Cut(native, "\n  portable-ok:\n")
+	steps := strings.Split(native, "\n      - ")[1:]
+	checked := 0
+	for _, step := range steps {
+		if !strings.Contains(step, "run: |") {
+			continue
+		}
+		checked++
+		if !strings.Contains(step, "\n        shell: bash\n") && !strings.Contains(step, "\n        shell: python\n") {
+			name, _, _ := strings.Cut(step, "\n")
+			t.Errorf("step %q runs several commands without shell: bash, so Windows would hide a failure", name)
+		}
+	}
+	if checked < 5 {
+		t.Fatalf("found only %d multi-line steps; this check no longer reads the job", checked)
+	}
+}
+
+// The image used to be pushed first, so a release that then failed would have
+// left ":latest" naming a version nobody released.
+func TestContainerImageIsPushedOnlyAfterTheReleaseIsLive(t *testing.T) {
+	_, publish, found := strings.Cut(repoFile(t, ".github", "workflows", "release.yml"), "\n  publish:\n")
+	if !found {
+		t.Fatal("publish job not found in release.yml")
+	}
+	order := []string{
+		"python3 scripts/check_package_token.py",
+		"goreleaser release --clean",
+		"docker buildx build",
+		"gh release edit",
+		`echo "released=true"`,
+		"docker login",
+		"--push",
+	}
+	last := -1
+	for _, want := range order {
+		at := strings.Index(publish, want)
+		if at <= last {
+			t.Fatalf("%q must come after the steps before it in %v", want, order)
+		}
+		last = at
+	}
+	// Each needs its own condition, or one failing would skip the other.
+	for _, name := range []string{"Push the container image", "Publish the package channels"} {
+		_, step, _ := strings.Cut(publish, "- name: "+name+"\n")
+		step, _, _ = strings.Cut(step, "\n      - name: ")
+		if !strings.Contains(step, "if: ${{ !cancelled() && steps.release.outputs.released == 'true' }}") {
+			t.Errorf("step %q must run when the release is live, even if the other channel failed", name)
+		}
+	}
+}
+
+// workflow_run matches workflows by display name, so a rename would silently
+// turn the retry off. Its token can write, so it must never run a pull
+// request's code.
+func TestRunnerRetryWatchesTheRealWorkflows(t *testing.T) {
+	retry := repoFile(t, ".github", "workflows", "retry-unacquired-runner.yml")
+	for _, file := range []string{"portable.yml", "release.yml"} {
+		first, _, _ := strings.Cut(repoFile(t, ".github", "workflows", file), "\n")
+		name := strings.TrimPrefix(first, "name: ")
+		if !regexp.MustCompile(`(?m)^    workflows: \[.*\b` + regexp.QuoteMeta(name) + `\b.*\]$`).MatchString(retry) {
+			t.Errorf("the retry workflow does not watch %q (%s)", name, file)
+		}
+	}
+	if !strings.Contains(retry, "ref: ${{ github.event.repository.default_branch }}") {
+		t.Error("the retry workflow must check out the default branch, not the triggering commit")
+	}
+}

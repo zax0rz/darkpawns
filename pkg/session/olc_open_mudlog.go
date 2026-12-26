@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 
 	"github.com/zax0rz/darkpawns/pkg/game"
@@ -37,6 +38,11 @@ func olcOpenParentObstruction(err error, parent string) bool {
 func olcSaveTargetDirectoryFailure(err error, target string) bool {
 	var failure *os.LinkError
 	targetKindError := errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.EEXIST) || errors.Is(err, syscall.ENOTEMPTY)
+	if runtime.GOOS == "windows" {
+		// Windows has no separate code for this, only ERROR_ACCESS_DENIED (5). The
+		// directory check below tells it from a permission problem.
+		targetKindError = errors.Is(err, syscall.Errno(5))
+	}
 	if target == "" || !errors.As(err, &failure) || failure.Op != "rename" ||
 		filepath.Clean(failure.New) != filepath.Clean(target) || !targetKindError {
 		return false

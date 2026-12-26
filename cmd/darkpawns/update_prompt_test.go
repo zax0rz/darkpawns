@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -87,6 +88,9 @@ func writeUpdatePromptBundle(t *testing.T, root, version, commit string) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"darkpawns", "darkpawns-server"} {
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
 		if err := os.WriteFile(filepath.Join(root, name), binary, 0o700); err != nil {
 			t.Fatal(err)
 		}
