@@ -148,6 +148,24 @@ func TestObserverEditorAndCombatProvenance(t *testing.T) {
 	}
 }
 
+// Shutdown tears sessions down without cleanupSession, so it has to end the
+// spectator's view itself, and must not wait for a slow save to do it.
+func TestObserverEndsAtShutdown(t *testing.T) {
+	m, sessions := shutdownSaveFixture(t, &slowSaveStore{stuck: "Watched"}, "Watched")
+	s := sessions["Watched"]
+	s.player.SetLevel(1)
+	grantObserver(t, s)
+	s.beginObservation("login")
+	o := s.watch.Load()
+	if o == nil {
+		t.Fatal("failed to attach to a granted mortal")
+	}
+	m.ShutdownGracefullyWithoutNotice(100 * time.Millisecond)
+	if o.src.Active() || s.watch.Load() != nil {
+		t.Fatal("spectator view outlived the server's shutdown")
+	}
+}
+
 // Exercise the full snapshot path separately from the bounded queue handoff.
 // Timing is informational. Shared build hosts should not fail on jitter.
 func TestObserverSheetTiming(t *testing.T) {

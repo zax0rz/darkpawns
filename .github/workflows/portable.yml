@@ -115,6 +115,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Portable unit and asset-curation checks
+        # Without bash, Windows runs this in PowerShell, which reports only the
+        # last command's result: v1.0.2 was released with four failures here.
+        shell: bash
         run: |
           go test ./internal/buildcompat ./internal/portable ./internal/releaseauth ./cmd/darkpawns ./cmd/dp-release
           python -m unittest discover -s scripts -p test_stage_portable_release.py
@@ -245,13 +248,39 @@ jobs:
             dist/checksums.txt
           retention-days: 7
 
+  windows-server:
+    # The native job starts the server on Windows but ran almost none of its
+    # tests there, so Windows could not save admin-console credentials (#3317)
+    # and nothing noticed. Test every package the two shipped programs are built
+    # from; the list comes from the imports, so a new package joins by itself.
+    needs: plan
+    if: contains(needs.plan.outputs.os, 'windows')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Keep the world files' line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_ref || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test every package that ships
+        shell: bash
+        run: |
+          packages=$(go list -deps ./cmd/server ./cmd/darkpawns)
+          packages=$(grep '^github.com/zax0rz/darkpawns/' <<<"$packages")
+          [ "$(wc -l <<<"$packages")" -ge 30 ] || { echo "::error::only found: $packages"; exit 1; }
+          go test $packages
+
   portable-ok:
     # The check branch protection requires from this workflow. It fails when
     # any platform the plan asked for failed or was cancelled: a macOS job no
     # runner acquired is not a pass, so rerun it rather than merging around it.
     # #3200 merged that way on 2026-11-30 and main's macOS job stayed red for
     # five days (#3261).
-    needs: [plan, native]
+    needs: [plan, native, windows-server]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -260,6 +289,7 @@ jobs:
         env:
           PLAN: ${{ needs.plan.result }}
           NATIVE: ${{ needs.native.result }}
+          WINDOWS: ${{ needs.windows-server.result }}
           OS: ${{ needs.plan.outputs.os }}
         run: |
           if [ "$PLAN" != success ]; then
@@ -272,6 +302,10 @@ jobs:
           fi
           if [ "$NATIVE" != success ]; then
             echo "::error::platform jobs ($OS): $NATIVE. A cancelled job is not a pass; rerun it."
+            exit 1
+          fi
+          if [ "$WINDOWS" != success ]; then
+            echo "::error::Windows server tests: $WINDOWS. A cancelled job is not a pass; rerun it."
             exit 1
           fi
           echo "Every planned platform passed: $OS"

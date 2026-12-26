@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1943,6 +1945,16 @@ func (m *Manager) enterWorld(name string, s *Session) error {
 // multiple times for the same session. Both Unregister and UnregisterAndClose
 // delegate here to guarantee consistent cleanup ordering.
 func (m *Manager) cleanupSession(s *Session, playerName string, retainWorldBody bool) {
+	if rec := m.beginCleanup(s, playerName); rec != nil {
+		m.saveDeparting(rec, playerName)
+	}
+	m.finishCleanup(s, retainWorldBody)
+}
+
+// beginCleanup is the half of cleanupSession before the save. It returns the
+// record to write, or nil when this session has nothing to save. Like the rest
+// of the teardown it requires playerLifecycleMu.
+func (m *Manager) beginCleanup(s *Session, playerName string) *db.PlayerRecord {
 	s.endObservation("logout")
 	m.untrackDescriptor(s)
 	if s.activePCSwitch() {
@@ -2019,22 +2031,35 @@ func (m *Manager) cleanupSession(s *Session, playerName string, retainWorldBody 
 	}
 	s.textEditMu.Unlock()
 
-	// 4. Save player to DB. A descriptor at the menu has no character in
-	// the game: C's close_socket saves only CON_PLAYING characters, and an
+	// 4. Build the record to save. A descriptor at the menu has no character
+	// in the game: C's close_socket saves only CON_PLAYING characters, and an
 	// extracted one was already saved by extract_char.
-	if m.hasDB && s.player != nil && s.player.ID > 0 && !s.menuActive {
-		// C's close_socket saves a playing character with load_room NOWHERE
-		// (comm.c:2130).
-		if rec, err := s.playerRecordForSave(s.player, game.LoadRoomNowhere); err == nil {
-			// C close_socket's save_char runs char_to_store
-			// (src/db.c:2547-2639) before the record is written.
-			s.player.ApplyCharToStoreSideEffects()
-			if err := m.db.SavePlayer(rec); err != nil {
-				slog.Error("DB save error", "player", playerName, "error", err)
-			}
-		}
+	if !m.hasDB || s.player == nil || s.player.ID <= 0 || s.menuActive {
+		return nil
 	}
+	// C's close_socket saves a playing character with load_room NOWHERE
+	// (comm.c:2130).
+	rec, err := s.playerRecordForSave(s.player, game.LoadRoomNowhere)
+	if err != nil {
+		slog.Error("DB save error: build record", "player", playerName, "error", err)
+		return nil
+	}
+	// C close_socket's save_char runs char_to_store (src/db.c:2547-2639)
+	// before the record is written.
+	s.player.ApplyCharToStoreSideEffects()
+	return rec
+}
 
+// saveDeparting writes the record beginCleanup built.
+func (m *Manager) saveDeparting(rec *db.PlayerRecord, playerName string) {
+	if err := m.db.SavePlayer(rec); err != nil {
+		slog.Error("DB save error", "player", playerName, "error", err)
+	}
+}
+
+// finishCleanup is the half of cleanupSession after the save. It requires
+// playerLifecycleMu.
+func (m *Manager) finishCleanup(s *Session, retainWorldBody bool) {
 	// 5. Remove from world after a normal session close. do_purge closes the
 	// descriptor first, then queues extract_char for the next heartbeat.
 	if !retainWorldBody {
@@ -2103,10 +2128,10 @@ func (m *Manager) handleTransportDisconnect(s *Session) bool {
 		s.saveCharacter("switched lost link", game.LoadRoomNowhere)
 	} else if m.hasDB && p.ID > 0 {
 		// Lost-link save: load_room NOWHERE (comm.c:2130).
-		if rec, err := s.playerRecordForSave(p, game.LoadRoomNowhere); err == nil {
-			if err := m.db.SavePlayer(rec); err != nil {
-				slog.Error("linkdead save error", "player", s.playerName, "error", err)
-			}
+		if rec, err := s.playerRecordForSave(p, game.LoadRoomNowhere); err != nil {
+			slog.Error("linkdead save error: build record", "player", s.playerName, "error", err)
+		} else if err := m.db.SavePlayer(rec); err != nil {
+			slog.Error("linkdead save error", "player", s.playerName, "error", err)
 		}
 	}
 
@@ -2141,12 +2166,18 @@ func (m *Manager) UnregisterSession(s *Session) {
 	m.unregisterSession(s, s.playerName)
 }
 
-// unregisterSession requires playerLifecycleMu; the key lets shutdown retire
-// its captured descriptor without assuming a mutable display name is a key.
+// unregisterSession requires playerLifecycleMu.
 func (m *Manager) unregisterSession(s *Session, key string) {
-	if s == nil {
-		return
+	if s != nil && m.removeSession(s, key) {
+		m.cleanupSession(s, key, false)
 	}
+}
+
+// removeSession takes s out of the session map and reports whether the caller
+// now owes it a cleanup: a superseded session no longer owns its character. It
+// requires playerLifecycleMu; the key lets shutdown retire its captured
+// descriptor without assuming a mutable display name is a key.
+func (m *Manager) removeSession(s *Session, key string) bool {
 	// C close_socket frees the descriptor and the entry name it holds in one
 	// step: REMOVE_FROM_LIST drops it from descriptor_list (comm.c:2148), so
 	// Valid_Name stops seeing it (ban.c:266-268). Release the claim before the
@@ -2162,12 +2193,12 @@ func (m *Manager) unregisterSession(s *Session, key string) {
 	}
 	m.mu.Unlock()
 	if ok && current == s {
-		m.cleanupSession(s, key, false)
-		return
+		return true
 	}
 	if s.cancelFunc != nil {
 		s.cancelFunc()
 	}
+	return false
 }
 
 func (m *Manager) Unregister(playerName string) {
@@ -2847,6 +2878,9 @@ func (m *Manager) GetOLCDirtyZones() []olc.DirtyEntry {
 }
 
 // ShutdownGracefully drains and shuts down all active sessions gracefully.
+// It returns once every player is saved, or when timeout has passed since the
+// notice went out. The process exits soon afterwards, so any save still running
+// at the timeout is lost and is logged by player name.
 func (m *Manager) ShutdownGracefully(timeout time.Duration) {
 	m.shutdownGracefully(timeout, true)
 }
@@ -2861,21 +2895,16 @@ func (m *Manager) shutdownGracefully(timeout time.Duration, notify bool) {
 	m.Stop()
 
 	m.mu.Lock()
-	sessions := make(map[string]*Session)
-	for name, s := range m.sessions {
-		sessions[name] = s
-	}
+	sessions := maps.Clone(m.sessions)
 	m.mu.Unlock()
 
-	if len(sessions) == 0 {
-		return
+	if len(sessions) > 0 {
+		slog.Info("session manager: shutting down active sessions", "count", len(sessions))
 	}
-
-	slog.Info("session manager: shutting down active sessions", "count", len(sessions))
 
 	// 1. Notify players of an external shutdown. A command-triggered C
 	// shutdown already emitted its own global bytes and save notices.
-	if notify {
+	if notify && len(sessions) > 0 {
 		for _, s := range sessions {
 			s.Send("Shutting down for maintenance.\r\n")
 		}
@@ -2883,35 +2912,124 @@ func (m *Manager) shutdownGracefully(timeout time.Duration, notify bool) {
 		time.Sleep(1 * time.Second)
 	}
 
-	// 3. Unregister and cleanup each session sequentially with safety timeouts
-	for name, s := range sessions {
-		done := make(chan struct{})
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					slog.Error(
-						"CRITICAL PANIC in session shutdown cleanup",
-						"player", name,
-						"recover", r,
-					)
-				}
-				close(done)
-			}()
-			m.playerLifecycleMu.Lock()
-			defer m.playerLifecycleMu.Unlock()
-			m.unregisterSession(s, name)
-		}()
+	// 3. Save and clean up every session. This runs even with no sessions: a
+	// player who has just quit is out of the map while their save still runs.
+	m.drainSessions(sessions, timeout)
+}
 
-		select {
-		case <-done:
-			// Cleanup completed successfully
-		case <-time.After(1 * time.Second):
-			slog.Error("session cleanup timed out during graceful shutdown", "player", name)
-			if s.cancelFunc != nil {
-				s.cancelFunc()
+// drainSessions retires sessions within one overall deadline. The saves run
+// side by side, so a stuck one costs only its own player.
+//
+// One goroutine holds playerLifecycleMu for the whole drain, so no login can
+// adopt a body or load a record while its save is running, and every teardown
+// step stays serialized. If the deadline passes, that goroutine keeps the lock:
+// the process is about to exit, and an unfinished save must stay protected.
+func (m *Manager) drainSessions(sessions map[string]*Session, timeout time.Duration) {
+	var mu sync.Mutex // guards stages, which holds only players not yet saved
+	stages := make(map[string]string, len(sessions))
+	for name := range sessions {
+		stages[name] = "waiting for cleanup"
+	}
+	setStage := func(name, stage string) {
+		mu.Lock()
+		defer mu.Unlock()
+		stages[name] = stage
+	}
+	settled := func(name string) {
+		mu.Lock()
+		defer mu.Unlock()
+		delete(stages, name)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.playerLifecycleMu.Lock()
+		defer m.playerLifecycleMu.Unlock()
+
+		saved := make(chan string, len(sessions))
+		saving := 0
+		for _, name := range shutdownOrder(sessions) {
+			s := sessions[name]
+			var rec *db.PlayerRecord
+			owed := false
+			setStage(name, "cleaning up")
+			if !guardShutdownCleanup(name, func() {
+				if owed = m.removeSession(s, name); owed {
+					rec = m.beginCleanup(s, name)
+				}
+			}) || !owed {
+				settled(name)
+				continue
 			}
+			setStage(name, "saving")
+			saving++
+			go func() {
+				defer func() { saved <- name }()
+				if rec != nil {
+					guardShutdownCleanup(name, func() { m.saveDeparting(rec, name) })
+				}
+				settled(name)
+			}()
+		}
+		for range saving {
+			name := <-saved
+			guardShutdownCleanup(name, func() { m.finishCleanup(sessions[name], false) })
+		}
+	}()
+
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	select {
+	case <-done:
+		return
+	case <-deadline.C:
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(stages) == 0 {
+		slog.Error("session cleanup timed out during graceful shutdown: every active player is saved, but a player who left just before may not be")
+	}
+	for _, name := range slices.Sorted(maps.Keys(stages)) {
+		slog.Error("session cleanup timed out during graceful shutdown", "player", name, "stage", stages[name])
+		if cancel := sessions[name].cancelFunc; cancel != nil {
+			cancel()
 		}
 	}
+}
+
+// shutdownOrder puts sessions whose editor lock is held last. Cleanup needs
+// that lock, so a command stuck inside an editor would otherwise block every
+// player behind it.
+func shutdownOrder(sessions map[string]*Session) []string {
+	order := make([]string, 0, len(sessions))
+	var busy []string
+	for name, s := range sessions {
+		if s.textEditMu.TryLock() {
+			s.textEditMu.Unlock()
+			order = append(order, name)
+		} else {
+			busy = append(busy, name)
+		}
+	}
+	return append(order, busy...)
+}
+
+// guardShutdownCleanup keeps one player's panic from losing the others. It
+// reports whether step returned normally.
+func guardShutdownCleanup(name string, step func()) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error(
+				"CRITICAL PANIC in session shutdown cleanup",
+				"player", name,
+				"recover", r,
+			)
+		}
+	}()
+	step()
+	return true
 }
 
 // readPump reads messages from the WebSocket.
