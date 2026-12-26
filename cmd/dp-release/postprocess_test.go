@@ -102,6 +102,10 @@ func tarBundle(t *testing.T, bundle, archive string) {
 		if info.IsDir() {
 			header.Name += "/"
 		}
+		// Windows files have no executable bit, so set what goreleaser packs.
+		if rel == "darkpawns" || rel == "darkpawns-server" {
+			header.Mode = 0o755
+		}
 		if err := w.WriteHeader(header); err != nil {
 			return err
 		}

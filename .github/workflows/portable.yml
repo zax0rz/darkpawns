@@ -115,6 +115,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Portable unit and asset-curation checks
+        # Without bash, Windows runs this in PowerShell, which reports only the
+        # last command's result: v1.0.2 was released with four failures here.
+        shell: bash
         run: |
           go test ./internal/buildcompat ./internal/portable ./internal/releaseauth ./cmd/darkpawns ./cmd/dp-release
           python -m unittest discover -s scripts -p test_stage_portable_release.py
