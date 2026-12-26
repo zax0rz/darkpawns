@@ -1031,7 +1031,16 @@ func (tc *telnetConn) sendMSSP() {
 		payload = append(payload, []byte(value)...)
 	}
 
-	writeField("NAME", "Dark Pawns")
+	// Operator details are configured, never built in: an unset one is omitted
+	// so a self-hosted server does not list another server's website or contact.
+	identity := currentMSSPIdentity()
+	writeOptional := func(name, value string) {
+		if value != "" {
+			writeField(name, value)
+		}
+	}
+
+	writeField("NAME", identity.Name)
 	// PLAYERS counts playing characters, not raw sessions: SessionCount
 	// is len(manager.sessions), which includes pre-auth connections (a
 	// crawler would count its own login screen). The count uses the
@@ -1049,12 +1058,16 @@ func (tc *telnetConn) sendMSSP() {
 	// CREATED: website/data/history.toml is the source of truth
 	// (founded_year = 1994).
 	writeField("CREATED", "1994")
-	writeField("WEBSITE", "https://darkpawns.org")
-	writeField("CONTACT", "zdgreene@gmail.com")
-	writeField("DISCORD", "https://discord.gg/cGt8cjRQ3E")
-	writeField("ICON", "https://darkpawns.org/icon-512.png")
-	writeField("DESCRIPTION", "Dark Pawns is a dark-fantasy MUD first opened in September 1994, faithfully restored in Go from the surviving CircleMUD 3.0 C source and world files.")
-	writeField("PORT", "7777")
+	writeOptional("WEBSITE", identity.Website)
+	writeOptional("CONTACT", identity.Contact)
+	writeOptional("DISCORD", identity.Discord)
+	writeOptional("ICON", identity.Icon)
+	writeField("DESCRIPTION", identity.Description)
+	// PORT is the plain telnet port actually bound, absent when only TLS runs.
+	plainAddr, _ := ListenerAddresses()
+	if _, port, err := net.SplitHostPort(plainAddr); err == nil {
+		writeField("PORT", port)
+	}
 	// SSL is the standard MSSP variable for crawlers; TLS (with the
 	// certificate's HOSTNAME) is what Mudlet reads to offer a plaintext
 	// player the encrypted port. Neither prints anything to the player.
@@ -1070,7 +1083,7 @@ func (tc *telnetConn) sendMSSP() {
 	writeField("GMCP", "1")
 	writeField("MCCP", "1")
 	writeField("LANGUAGE", "English")
-	writeField("LOCATION", "United States")
+	writeOptional("LOCATION", identity.Location)
 	writeField("GENRE", "Fantasy")
 	writeField("GAMEPLAY", "Hack and Slash")
 	writeField("STATUS", "Live")

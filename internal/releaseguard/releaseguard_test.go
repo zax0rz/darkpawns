@@ -110,6 +110,23 @@ func TestWingetManifestsUsePackageVersionFolder(t *testing.T) {
 	}
 }
 
+// winget-pkgs policy 1.5.1 held up the first submissions: the default-locale
+// manifest needs a PrivacyUrl whose page covers the program itself.
+func TestWingetManifestLinksAPrivacyPolicyForTheProgram(t *testing.T) {
+	_, winget, found := strings.Cut(repoFile(t, ".goreleaser.yaml"), "\nwinget:\n")
+	if !found {
+		t.Fatal("no winget section in .goreleaser.yaml")
+	}
+	for _, want := range []string{"\n    privacy_url: https://darkpawns.org/privacy/\n", "\n    tags:\n"} {
+		if !strings.Contains(winget, want) {
+			t.Errorf("winget section no longer contains %q", want)
+		}
+	}
+	if !strings.Contains(repoFile(t, "website-astro", "src", "pages", "privacy.astro"), `id="software"`) {
+		t.Error("the privacy page no longer has a section about the program")
+	}
+}
+
 // v1.0.1 was published but never announced, and one channel was lost, because a
 // single GitHub 502 failed the last step of the publish job.
 func TestChannelFailureNeitherStopsAtOnceNorSilencesTheRelease(t *testing.T) {
