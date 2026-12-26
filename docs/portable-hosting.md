@@ -43,8 +43,9 @@ Bind addresses do not configure a firewall or TLS. Plain telnet remains plaintex
 The standalone server equivalents are `-telnet-bind`, `-telnet-tls-bind` and
 `-whod-bind`; their empty defaults also retain all-interface binding.
 
-HTTP remains on loopback behind your reverse proxy. Only the four documented
-`server_env` keys are accepted. Inherited TLS, Mudlet, database, admin and
+HTTP remains on loopback behind your reverse proxy. `server_env` accepts only the
+keys above, the `DP_MSSP_*` keys [below](#directory-listing-mssp) and the
+`DP_DISCORD_*` keys in [`gmcp.md`](gmcp.md). Inherited TLS, Mudlet, database, admin and
 notification settings are still stripped; this configuration explicitly opts
 into hosting settings. Other environment variables, such as contact delivery and
 trusted proxy configuration, follow the existing server environment contract.
@@ -58,6 +59,54 @@ Updates and failed-start recovery use the corresponding release's package. The
 file is public (0644); private instance files remain private. Proxy the live
 `/darkpawns-map.xml` route to the game, and serve `/darkpawns.xml` from this public
 directory. Keep the Astro website deployment separate.
+
+## Directory listing (MSSP)
+
+MUD directories such as Grapevine read a server's details over telnet with MSSP.
+Nothing about you is sent until you set it. These `server_env` keys, all
+optional, fill in your listing:
+
+| Key | MSSP field | When unset |
+|---|---|---|
+| `DP_MSSP_NAME` | `NAME` | `Dark Pawns` |
+| `DP_MSSP_DESCRIPTION` | `DESCRIPTION` | the game's own description |
+| `DP_MSSP_WEBSITE` | `WEBSITE` | omitted |
+| `DP_MSSP_CONTACT` | `CONTACT` | omitted |
+| `DP_MSSP_DISCORD` | `DISCORD` | `DP_DISCORD_INVITE_URL`, or omitted |
+| `DP_MSSP_ICON` | `ICON` | omitted |
+| `DP_MSSP_LOCATION` | `LOCATION` | omitted |
+
+```json
+{
+  "server_env": {
+    "DP_MSSP_NAME": "My Pawns",
+    "DP_MSSP_WEBSITE": "https://mud.example.invalid",
+    "DP_MSSP_CONTACT": "admin@mud.example.invalid",
+    "DP_MSSP_LOCATION": "Canada"
+  }
+}
+```
+
+Anyone who connects can read these values and directories republish them, so use
+a contact address you are happy to make public. Set your own name if you want a
+directory listing separate from the official server. The website, Discord and
+icon values must be HTTPS URLs. `PORT` is always the telnet port the server
+listens on; it is left out when only TLS telnet runs.
+
+These keys need a release newer than v1.0.2. v1.0.2 and older refuse to load an
+`instance.json` that contains them, so add them only after updating:
+
+1. `darkpawns stop`
+2. `darkpawns update`
+3. Add the keys to `instance.json`.
+4. Restart the external service if you use one, which also replaces its older
+   monitor process. Otherwise run `darkpawns start`.
+
+Before going back to v1.0.2 or older, remove the keys first.
+
+Releases through v1.0.2 sent the official server's website, contact, Discord and
+location from every server. If a directory listed yours with those details,
+updating corrects them the next time it reads your server.
 
 ## Optional release greeting
 

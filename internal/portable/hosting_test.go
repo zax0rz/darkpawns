@@ -23,6 +23,11 @@ func TestHostingConfigurationFailsClosed(t *testing.T) {
 		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MUDLET_MAP_URL": "https://user:password@example.invalid/map"}},
 		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_DISCORD_INVITE_URL": "http://example.invalid/discord"}},
 		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_DISCORD_APPLICATION_ID": "not-a-snowflake"}},
+		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MSSP_WEBSITE": "http://example.invalid"}},
+		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MSSP_DISCORD": "example.invalid/discord"}},
+		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MSSP_ICON": "https://user:password@example.invalid/icon.png"}},
+		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MSSP_CONTACT": ""}},
+		{HTTPPort: 4350, ServerEnv: map[string]string{"DP_MSSP_CONTACT": "admin@example.invalid\x01PLAYERS"}},
 		{HTTPPort: 4350, ServerEnv: map[string]string{"TELNET_TLS_KEY_FILE": "relative.key"}},
 		{HTTPPort: 4350, MudletDirectory: "relative"},
 	} {
@@ -37,12 +42,18 @@ func TestHostingConfigurationFailsClosed(t *testing.T) {
 		"DP_DISCORD_APPLICATION_ID": "1581796896517787750",
 		"DP_DISCORD_INVITE_URL":     "https://darkpawns.org/discord/",
 		"DP_DISCORD_SMALL_IMAGE":    "discord_server_icon_1024_square",
+		"DP_MSSP_NAME":              "Example Pawns",
+		"DP_MSSP_DESCRIPTION":       "An example world.",
+		"DP_MSSP_WEBSITE":           "https://example.invalid",
+		"DP_MSSP_CONTACT":           "admin@example.invalid",
+		"DP_MSSP_DISCORD":           "https://example.invalid/discord",
+		"DP_MSSP_ICON":              "https://example.invalid/icon.png",
 	}}
 	if err := cfg.validateHosting(); err != nil {
 		t.Fatal(err)
 	}
-	env := strings.Join(instanceEnv([]string{"DP_MUDLET_PACKAGE_URL=https://foreign.invalid/pkg", "TELNET_TLS_KEY_FILE=foreign"}, "bundle", "instance", cfg), "\n")
-	if strings.Contains(env, "foreign") || !strings.Contains(env, "DP_MUDLET_PACKAGE_URL=https://example.invalid/darkpawns.xml") {
+	env := strings.Join(instanceEnv([]string{"DP_MUDLET_PACKAGE_URL=https://foreign.invalid/pkg", "TELNET_TLS_KEY_FILE=foreign", "DP_MSSP_CONTACT=foreign", "DP_MSSP_LOCATION=foreign"}, "bundle", "instance", cfg), "\n")
+	if strings.Contains(env, "foreign") || !strings.Contains(env, "DP_MUDLET_PACKAGE_URL=https://example.invalid/darkpawns.xml") || !strings.Contains(env, "DP_MSSP_CONTACT=admin@example.invalid") {
 		t.Fatal("hosting settings leaked from another instance or explicit configuration was lost")
 	}
 }
