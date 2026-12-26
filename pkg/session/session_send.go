@@ -181,6 +181,24 @@ func (s *Session) sendTextMessage(message string, literal bool) error {
 	return nil
 }
 
+// offerSend queues msg without waiting. It reports false only when the queue is
+// full, so the caller can log what it dropped. A closed session drops silently:
+// the client is gone. Sending on a closed channel panics even inside a select,
+// which on a telnet input goroutine would stop the server.
+func (s *Session) offerSend(msg []byte) bool {
+	s.sendMu.RLock()
+	defer s.sendMu.RUnlock()
+	if s.sendClosed {
+		return true
+	}
+	select {
+	case s.send <- msg:
+		return true
+	default:
+		return false
+	}
+}
+
 // sendGuarded delivers a pre-marshaled message under the same
 // sendMu/sendClosed discipline as SendMessage. A bare blocking send parked on
 // a full channel is woken by CloseSend (the link-dead takeover) into a "send
