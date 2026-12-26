@@ -3,32 +3,100 @@ import Base from '../layouts/Base.astro';
 import { CLOUDFLARE_BEACON_TOKEN } from '../lib/analytics';
 ---
 
-<Base title="Privacy | Dark Pawns" description="What the Dark Pawns website collects and how contact messages are handled.">
+<Base title="Privacy | Dark Pawns" description="What the Dark Pawns game server, the official server at darkpawns.org and this website store, send and delete.">
   <article class="container privacy-page">
     <h1>Privacy</h1>
-    <p class="lede">Most of this website is static. It does not run advertising or behavioral analytics.</p>
+    <p class="lede">This page covers three things: the Dark Pawns program you download, the official server at darkpawns.org, and this website. None of them has advertising, and the program has no telemetry.</p>
+    <p class="updated">Last updated December 26, 2026.</p>
 
     <div class="prose">
-      <h2>Contact messages</h2>
-      <p>The contact form collects the reply address, message, and any optional character name or years played that you provide. The server sends that information by email to the project maintainer. It is used to reply, correct the historical record, or follow up on an offer to help.</p>
+      <h2 id="software">The program you download</h2>
+      <p>This section covers the Dark Pawns launcher and game server from every source: WinGet, Homebrew, Scoop, Docker, the install scripts and the release archives.</p>
+      <p>When you run your own server, its data stays on your computer. There is no account to make with us, and the program sends us no usage data or crash reports. Whoever runs a server controls the data on it, so if you play on someone else's, ask them about it.</p>
+
+      <h3>What a server stores</h3>
+      <ul>
+        <li><strong>Characters:</strong> name, password hash, class, level, belongings, description, title, last login time, and the network address last used. The game doesn't ask for an email address or a real name.</li>
+        <li><strong>What players write:</strong> in-game mail, board posts, and bug, typo and idea reports.</li>
+        <li><strong>Moderation records:</strong> bans, which can name a network address, and penalties and abuse reports with their reasons.</li>
+        <li><strong>Logs:</strong> connections with their network addresses, character names, staff actions and errors. A separate audit log records console changes and security events, with a shortened hash in place of the address.</li>
+        <li><strong>Activity history:</strong> logins, new characters and deaths, with character name, class, level and room. The admin console shows it.</li>
+      </ul>
+      <p>These files aren't encrypted, apart from the credentials described below. Staff can read the logs and, as in the original game, can watch a player's session with the <code>snoop</code> command.</p>
+
+      <h3>Who can connect</h3>
+      <p>A server made with the launcher accepts connections only from your own computer until you change that, and keeps the who list below turned off. Starting <code>darkpawns-server</code> yourself is different: once the world has a character, it accepts connections from other computers and opens the who list, unless your options say otherwise.</p>
+      <p>A public server tells any client or MUD directory that asks how many players are online. The who list is a separate port. While it's open, anyone who connects to it can see the names, classes, levels and titles of characters online.</p>
+
+      <h3>When it contacts other services</h3>
+      <p>Updates run only when you ask for them. The other features here are off until the person running the server sets them up, and can be turned off again in the same place. The host name lookup also runs whenever the who list is open.</p>
+      <div class="table-scroll" role="region" aria-label="Services the program can contact" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Feature</th><th scope="col">What is sent</th><th scope="col">Who receives it</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Update check and download</th><td>A request for the latest release and its files. It carries no player or server data, but the receiver sees your network address.</td><td>GitHub, or a mirror you choose</td></tr>
+            <tr><th scope="row">Discord alerts</th><td>The events you pick: a character's name and that they were created, logged in, left, died or gained a level</td><td>Discord</td></tr>
+            <tr><th scope="row">Pushover alerts</th><td>The same events, with your Pushover token and user key</td><td>Pushover</td></tr>
+            <tr><th scope="row">Gossip mirror</th><td>Every line on the public gossip channel, with the speaker's name</td><td>Discord</td></tr>
+            <tr><th scope="row">Heartbeat</th><td>A request each minute while the game is running, with no player data</td><td>Healthchecks.io</td></tr>
+            <tr><th scope="row">Staff log push</th><td>Staff log lines, which can include character names and network addresses</td><td>The ntfy server you choose</td></tr>
+            <tr><th scope="row">Contact form</th><td>The message, reply address and any character name or years played go to your mail server. The spam check response and the sender's network address go to Cloudflare.</td><td>Your mail provider and Cloudflare Turnstile</td></tr>
+            <tr><th scope="row">Host name lookup</th><td>The network address of someone connecting. Staff can turn this on for players. The who list does it for anyone who connects to that port.</td><td>Your DNS provider</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A server can also offer Discord Rich Presence to the Mudlet client. The server sends Mudlet a game name and an invitation link; Mudlet, on the player's own computer, decides what to show in Discord.</p>
+      <p>Their own policies cover what these services do with the data: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>, <a href="https://discord.com/privacy">Discord</a>, <a href="https://pushover.net/privacy">Pushover</a>, <a href="https://healthchecks.io/privacy/">Healthchecks.io</a> and <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>. If you install through a package manager, its policy applies to the installation.</p>
+
+      <h3>Passwords and credentials</h3>
+      <p>Character passwords are stored only as bcrypt hashes. Plain telnet sends a password unencrypted, so use the server's TLS port when it has one. Signing in to the admin console sets one cookie, which lasts up to 24 hours.</p>
+      <p>Webhook addresses, tokens and mail passwords saved in the admin console are encrypted on disk and never shown again. The key is a separate file on the same server, so anyone who can read both can recover them. Values you set as environment variables are stored wherever you put them.</p>
+
+      <h3>Keeping and deleting data</h3>
+      <ul>
+        <li>Activity history is deleted after seven days. Nothing else expires on its own. Logs grow until you delete them.</li>
+        <li>Each update keeps a full backup of the server's data in the <code>.updates</code> folder until you delete it.</li>
+        <li>A player can delete a character from the game menu, and staff can delete one in the admin console. That removes the character's belongings and aliases and closes the record. The closed record, including its password hash and last network address, stays in the database until someone makes a new character with that name. Mail and board posts stay too.</li>
+        <li>To erase a character completely, the person running the server has to remove it from the database and from any backups.</li>
+        <li>To erase everything, stop the server, run <code>darkpawns service remove</code> if it starts automatically, and delete the server's folder. Uninstalling the program doesn't delete that folder.</li>
+      </ul>
+
+      <h2 id="official-server">The official server</h2>
+      <p>The project maintainer runs the server at darkpawns.org with the same program, so it stores everything listed above. That data is used to run the game, fix problems and deal with abuse.</p>
+      <ul>
+        <li>The public gossip channel is copied to the project's Discord, with character names. Tells, says and mail are not.</li>
+        <li>Healthchecks.io receives the heartbeat, which has no player data in it.</li>
+        <li>The who list is open, so anyone can see the names, classes, levels and titles of characters online. MUD directories can read the number of players.</li>
+        <li>The server is backed up daily to a machine the maintainer controls. Old backups are thinned out and the last copy is deleted after about six months, so deleted data can remain in a backup until then.</li>
+      </ul>
+      <p>Choose a password you don't use anywhere else. To see, correct or erase what the official server holds about you, use the <a href="/contact/">contact form</a> and give your character's name.</p>
+
+      <h2 id="website">This website</h2>
+      <p>Most of this website is static. It does not run advertising or behavioral analytics.</p>
+
+      <h3>Contact messages</h3>
+      <p>The contact form collects the reply address, message, and any optional character name or years played that you provide. The server sends that information by email, through Google's mail service, to the project maintainer. It is used to reply, correct the historical record, or follow up on an offer to help.</p>
       <p>Messages remain in the maintainer's mailbox until they are no longer useful for that conversation or record. Use the same <a href="/contact/">contact form</a> to ask for a message or personal detail to be removed.</p>
 
-      <h2>Spam protection</h2>
+      <h3>Spam protection</h3>
       <p>The form uses Cloudflare Turnstile. The server sends the Turnstile response and your network address to Cloudflare to check that the submission is legitimate. Cloudflare describes its handling of this data in its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.</p>
       <p>The Dark Pawns server also keeps a temporary, in-memory count of contact attempts by network address for up to one hour. This limits automated abuse. The counter is not written to the project database.</p>
 
-      <h2>Server records</h2>
+      <h3>Server records</h3>
       <p>The hosting and delivery systems may keep ordinary request records such as network address, requested path, browser identifier, response status, and time. These records are used to operate and secure the service.</p>
 
       {CLOUDFLARE_BEACON_TOKEN && <>
-        <h2>Visit counts</h2>
+        <h3>Visit counts</h3>
         <p>The site counts visits with Cloudflare Web Analytics, which sets no cookies and stores nothing in your browser. It records the page, the referring site, and the browser and country a request comes from, and reports them only as totals. Cloudflare describes its handling of this data in its privacy policy.</p>
       </>}
 
-      <h2>Cookies and local storage</h2>
-      <p>The public site does not set advertising or analytics cookies. The embedded game client, Cloudflare, or Turnstile may use storage needed to provide their requested function. Because the site does not use non-essential tracking, it does not show a consent banner.</p>
+      <h3>Fonts</h3>
+      <p>Pages load their typefaces from Google Fonts, so Google receives your network address and browser identifier. Google describes its handling of this data in its <a href="https://policies.google.com/privacy">privacy policy</a>.</p>
 
-      <h2>Public archive</h2>
+      <h3>Cookies and local storage</h3>
+      <p>The public site does not set advertising or analytics cookies. The map and the browser game client remember a few display choices in your browser. The game client, Cloudflare, or Turnstile may use storage needed to provide their requested function. Because the site does not use non-essential tracking, it does not show a consent banner.</p>
+
+      <h3>Public archive</h3>
       <p>The community archive contains selected material that was published on earlier Dark Pawns websites. Each archived page identifies its source. If an entry concerns you and you want it corrected or removed, use the <a href="/contact/">private contact form</a>.</p>
 
       <h2>Questions</h2>
@@ -39,5 +107,9 @@ import { CLOUDFLARE_BEACON_TOKEN } from '../lib/analytics';
 
 <style>
   .privacy-page { max-width: 52rem; padding-block: var(--space-xl); }
+  .updated { color: var(--ink-muted); font-size: var(--text-sm); }
+  .table-scroll { overflow-x: auto; }
+  .table-scroll table { display: table; min-width: 36rem; }
+  .table-scroll th[scope='row'] { text-align: left; }
   .lede { color: var(--ink-muted); font-size: var(--text-md); }
 </style>
