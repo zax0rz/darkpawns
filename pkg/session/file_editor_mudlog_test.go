@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -146,8 +147,8 @@ func TestFileEditorDeleteMudlog(t *testing.T) {
 			a.handleTextEditInput("/c")
 			drainSessionText(t, a)
 			if kind == "unreadable" {
-				if os.Getuid() == 0 {
-					t.Skip("readability boundary requires non-root uid")
+				if os.Getuid() == 0 || runtime.GOOS == "windows" {
+					t.Skip("readability boundary requires POSIX modes and a non-root uid")
 				}
 				if err := os.Chmod(path, 0); err != nil {
 					t.Fatal(err)
@@ -180,8 +181,8 @@ func TestFileEditorDeleteMudlog(t *testing.T) {
 }
 
 func TestFileEditorDeleteErrorMudlog(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("permission boundary requires non-root uid")
+	if os.Getuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("permission boundary requires POSIX modes and a non-root uid")
 	}
 	m, a, watch, _, normal, file := fileEditorLogFixture(t)
 	parent := filepath.Join(m.world.ScriptsDir, "mob")

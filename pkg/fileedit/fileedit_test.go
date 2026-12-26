@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -27,6 +28,7 @@ func TestWriteUsesAtomicRenameAndStrongETag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	os.SameFile(before, before) // Windows reads a file's identity on first use; do it before the save
 	old := ETag([]byte("return 1\n"))
 	got, err := Write(root, "script.lua", []byte("return 2\n"), old)
 	if err != nil {
@@ -41,7 +43,7 @@ func TestWriteUsesAtomicRenameAndStrongETag(t *testing.T) {
 	if os.SameFile(before, after) {
 		t.Fatal("save reused the old inode; expected temp-file + rename")
 	}
-	if after.Mode().Perm() != 0o640 {
+	if runtime.GOOS != "windows" && after.Mode().Perm() != 0o640 {
 		t.Fatalf("mode = %v, want the existing file's 0640 preserved", after.Mode().Perm())
 	}
 	if got.ETag != ETag([]byte("return 2\n")) {
@@ -149,7 +151,7 @@ func TestAtomicWriteKeepsSymlinkAndModeForTelnetSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	content, _ := os.ReadFile(real)
-	if string(content) != "new\n" || info.Mode().Perm() != 0o640 {
+	if string(content) != "new\n" || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o640) {
 		t.Fatalf("target = %q mode %v; want new content, 0640 kept", content, info.Mode().Perm())
 	}
 }
