@@ -34,9 +34,7 @@ func (s *Session) maybeRefreshToken() {
 	if s.stageHeartbeat(msg, "", false) {
 		return
 	}
-	select {
-	case s.send <- msg:
-	default:
+	if !s.offerSend(msg) {
 		slog.Warn("dropping token_refresh: channel full", "player", s.player.Name)
 	}
 }
@@ -75,10 +73,7 @@ func (m *Manager) CheckIdlePasswords() {
 		})
 		staged := err == nil && s.stageHeartbeat(timeoutMsg, "", false)
 		if err == nil && !staged {
-			select {
-			case s.send <- timeoutMsg:
-			default:
-			}
+			s.offerSend(timeoutMsg)
 		}
 		if staged {
 			// Queue the heartbeat close + post-commit transport drain barrier

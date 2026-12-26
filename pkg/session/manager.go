@@ -400,9 +400,7 @@ func NewManager(world *game.World, database db.GameStore) *Manager {
 			return
 		}
 		// Preserve main's ordinary queue path exactly outside active switching.
-		select {
-		case s.send <- wrapped:
-		default:
+		if !s.offerSend(wrapped) {
 			slog.Warn("MessageSink channel full — dropping message", "player", playerName)
 		}
 	}
@@ -674,9 +672,7 @@ func (m *Manager) SetCombatMessageFunc() error {
 			return
 		}
 		s.notePlayerOutput()
-		select {
-		case s.send <- msg:
-		default:
+		if !s.offerSend(msg) {
 			slog.Warn("dropping combat message: channel full", "player", s.playerName)
 		}
 	}

@@ -236,9 +236,7 @@ func (s *Session) sendText(text string) {
 	// (comm.c:1631); a sendText-only response owed a frame it never got
 	// (PF-063 cluster 5: do_ungroup's reply lost its blank line).
 	s.notePlayerOutput()
-	select {
-	case s.send <- msg:
-	default:
+	if !s.offerSend(msg) {
 		slog.Warn("session sendText channel full — dropping message", "player", s.playerName)
 	}
 }
