@@ -7,7 +7,8 @@
 #   Homebrew  darkpawns/homebrew-packages      Formula/darkpawns.rb     (default branch)
 #   Scoop     darkpawns/scoop-packages      darkpawns.json           (default branch)
 #   winget    darkpawns/winget-pkgs       manifests/**             (branch = the tag)
-#             and then the pull request to microsoft/winget-pkgs.
+#             and then the pull request to microsoft/winget-pkgs,
+#             unless one of ours is still open there.
 #
 # Idempotent: file updates carry the current blob sha; the winget branch is
 # created from the fork's default branch only when missing; an open PR is
@@ -67,29 +68,62 @@ while IFS= read -r manifest; do
   put_file darkpawns winget-pkgs "$rel" "$tag" "$manifest" "darkpawns $version"
 done < <(find dist/winget -type f | sort)
 
+# The lookups below fail the script when GitHub does, so the workflow retries
+# instead of taking an error for "nothing is open" or "not accepted yet".
+#
 # gh pr create takes OWNER:BRANCH, but gh pr list matches the branch name only
 # and silently finds nothing for OWNER:BRANCH, so filter by owner here.
-head="darkpawns:${tag}"
-url_base="https://github.com/zax0rz/darkpawns/releases/download/${tag}"
-if existing=$(gh pr list --repo microsoft/winget-pkgs --head "$tag" --state open --json url,headRepositoryOwner --jq '[.[] | select(.headRepositoryOwner.login == "darkpawns")][0].url // empty') && [ -n "$existing" ]; then
+upstream=microsoft/winget-pkgs
+package=DarkPawns.DarkPawns
+existing=$(gh pr list --repo "$upstream" --head "$tag" --state open \
+  --json url,headRepositoryOwner \
+  --jq '[.[] | select(.headRepositoryOwner.login == "darkpawns")][0].url // empty')
+if [ -n "$existing" ]; then
   echo "channels: winget pull request already open: $existing"
   exit 0
 fi
+
+# Microsoft reviews a submission by hand, and one package needs only one open
+# pull request: a second one per release makes duplicates for the reviewers.
+waiting=$(gh pr list --repo "$upstream" --state open --limit 100 \
+  --search "\"$package\" in:title" \
+  --json url,headRefName,headRepositoryOwner \
+  --jq '[.[] | select(.headRepositoryOwner.login == "darkpawns") | "\(.headRefName) \(.url)"] | join(", ")')
+if [ -n "$waiting" ]; then
+  notice="No winget pull request opened for $tag: $package already has one open ($waiting). The manifests are on $fork branch $tag; see docs/publishing-releases.md to submit them."
+  echo "::warning title=winget $tag not submitted::$notice"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "**Warning:** $notice" >> "$GITHUB_STEP_SUMMARY"
+  fi
+  exit 0
+fi
+
+# The package is new until its folder is on master. Only a 404 says that.
+kind="Update"
 first_note=""
-if [ "${WINGET_FIRST_SUBMISSION:-true}" = true ]; then
+if ! lookup=$(gh api --silent "repos/$upstream/contents/manifests/d/DarkPawns/DarkPawns?ref=master" 2>&1); then
+  case "$lookup" in
+    *"(HTTP 404)"*) ;;
+    *)
+      echo "channels: cannot tell whether $upstream has $package: $lookup" >&2
+      exit 1
+      ;;
+  esac
+  kind="New Package"
   first_note="
 
 This is the first submission of this package identifier; happy to answer
 anything during review."
 fi
+url_base="https://github.com/zax0rz/darkpawns/releases/download/${tag}"
 gh pr create \
-  --repo microsoft/winget-pkgs \
+  --repo "$upstream" \
   --base master \
-  --head "$head" \
-  --title "New Package: DarkPawns.DarkPawns version $version" \
+  --head "darkpawns:${tag}" \
+  --title "$kind: $package version $version" \
   --body "#### Dark Pawns $tag
 
-Automated manifest submission for DarkPawns.DarkPawns.
+Automated manifest submission for $package.
 
 - Installer: \`${url_base}/\` (portable zip, SHA-256 pinned in the manifest)
 - Publisher: Dark Pawns - https://darkpawns.org
