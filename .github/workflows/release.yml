@@ -135,6 +135,12 @@ jobs:
           test -n "${{ secrets.PACKAGES_GITHUB_TOKEN }}" || { echo 'Configure PACKAGES_GITHUB_TOKEN in the protected portable-release environment (package-manager channels; see docs/publishing-releases.md).' >&2; exit 1; }
           reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/portable-release" --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
           test "$reviewers" -gt 0 || { echo 'portable-release must require human approval.' >&2; exit 1; }
+      - name: Check that the package token still works
+        # It lasts 90 days. Found out here, an expired one costs a rerun; found
+        # out after the release is live, it leaves every channel to finish by hand.
+        env:
+          PACKAGES_GITHUB_TOKEN: ${{ secrets.PACKAGES_GITHUB_TOKEN }}
+        run: python3 scripts/check_package_token.py
       - name: Build, sign and publish the archives and package manifests
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -176,23 +182,16 @@ jobs:
           assert actual == expected, (actual, expected)
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Build and push the container image
-        env:
-          PACKAGES_GITHUB_TOKEN: ${{ secrets.PACKAGES_GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.tag }}
+      - name: Build the container image without pushing it
+        # A broken image stops the release here, while nothing is public. No
+        # credential exists in this step; the push below reuses its layers.
         shell: bash
         run: |
           set -euo pipefail
-          # Runs after the signing step: no key file exists any more. The
-          # login exists only for this step and is dropped immediately after.
-          echo "$PACKAGES_GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
             --pull \
-            -t "ghcr.io/darkpawns/darkpawns:${RELEASE_TAG}" \
-            -t "ghcr.io/darkpawns/darkpawns:latest" \
-            -f docker/Dockerfile --push .
+            -f docker/Dockerfile .
       - name: Create a complete draft and publish it
         id: release
         env:
@@ -217,7 +216,40 @@ jobs:
           gh release edit "$RELEASE_TAG" --draft=false --latest
           echo "released=true" >> "$GITHUB_OUTPUT"
           echo "Published $RELEASE_TAG from $SOURCE_SHA." >> "$GITHUB_STEP_SUMMARY"
+      - name: Push the container image
+        # After the release, so `latest` never names an unreleased version. This
+        # and the package channels each run whether or not the other one failed.
+        if: ${{ !cancelled() && steps.release.outputs.released == 'true' }}
+        env:
+          PACKAGES_GITHUB_TOKEN: ${{ secrets.PACKAGES_GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Runs after the signing step: no key file exists any more. The
+          # login exists only for this step and is dropped immediately after.
+          trap 'docker logout ghcr.io' EXIT
+          push() {
+            echo "$PACKAGES_GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin &&
+              docker buildx build \
+                --platform linux/amd64,linux/arm64 \
+                -t "ghcr.io/darkpawns/darkpawns:${RELEASE_TAG}" \
+                -t "ghcr.io/darkpawns/darkpawns:latest" \
+                -f docker/Dockerfile --push .
+          }
+          for attempt in 1 2 3 4; do
+            if push; then
+              break
+            fi
+            if [ "$attempt" = 4 ]; then
+              echo "::error::The release is live, but the container image failed four times. See docs/publishing-releases.md to finish it by hand."
+              exit 1
+            fi
+            echo "::warning::Container image push failed (attempt $attempt of 4); retrying."
+            sleep $((attempt * 20))
+          done
       - name: Publish the package channels
+        if: ${{ !cancelled() && steps.release.outputs.released == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.PACKAGES_GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.tag }}

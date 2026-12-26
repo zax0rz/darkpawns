@@ -22,6 +22,8 @@ class PortableStagingTest(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text('must not ship\n')
         subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+        # Git for Windows would otherwise archive the fixture with CRLF endings.
+        subprocess.run(['git', 'config', 'core.autocrlf', 'false'], cwd=root, check=True)
         subprocess.run(['git', 'add', '.'], cwd=root, check=True)
         subprocess.run(['git', '-c', 'user.name=Portable test', '-c', 'user.email=portable@example.invalid', 'commit', '-qm', 'fixture'], cwd=root, check=True)
         ui = root / 'admin-ui/dist'
