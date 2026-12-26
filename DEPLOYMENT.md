@@ -173,6 +173,21 @@ While the TLS port runs, MSSP advertises it (`TLS`, plus `HOSTNAME` from the
 certificate), and Mudlet offers the encrypted port to players who connect in
 plaintext. The login banner is unchanged.
 
+### Directory listing (optional)
+
+MUD directories read the server's details over MSSP. Your website, contact,
+Discord, icon and location are left out until you set them:
+
+```bash
+export DP_MSSP_NAME='My Pawns'
+export DP_MSSP_WEBSITE='https://mud.example.invalid'
+export DP_MSSP_CONTACT='admin@mud.example.invalid'
+```
+
+[`docs/portable-hosting.md`](docs/portable-hosting.md#directory-listing-mssp)
+lists every key. A portable instance sets them in `instance.json`, not the
+environment.
+
 ### The Mudlet package (optional)
 
 The telnet listener speaks GMCP (see [`docs/gmcp.md`](docs/gmcp.md)), so

@@ -136,6 +136,19 @@ winget:
     license_url: https://github.com/zax0rz/darkpawns/blob/main/LICENSE
     homepage: https://darkpawns.org
     publisher_url: https://darkpawns.org
+    # winget-pkgs policy 1.5.1: the page must cover this program, not only the
+    # website. Its #software section does.
+    privacy_url: https://darkpawns.org/privacy/
+    tags:
+      - mud
+      - game
+      - server
+      - multiplayer
+      - text-adventure
+      - telnet
+      - self-hosted
+      - circlemud
+      - dikumud
     url_template: "https://github.com/zax0rz/darkpawns/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
     repository:
       owner: darkpawns

@@ -75,7 +75,7 @@ by a settings screen).
 | `telnet_port` / `telnet_tls_port` / `whod_port` | int | 7777 / 0 / 0 | listener ports (0 = off; WHOD derives telnet+1 when unset) | restart | exposure |
 | `greeting_overlay` | bool | true | build version in login greeting | restart | cosmetic |
 | `jwt_secret` | generated 32 B | — | admin/web auth signing | display only | auth |
-| `server_env` (allowlist: `DP_MUDLET_PACKAGE_URL`, `DP_MUDLET_MAP_URL`, `TELNET_TLS_CERT_FILE`, `TELNET_TLS_KEY_FILE`) | map | empty | validated extras (`hosting.go:38-55`) | restart | exposure/secrets |
+| `server_env` (allowlist: `DP_MUDLET_PACKAGE_URL`, `DP_MUDLET_MAP_URL`, `TELNET_TLS_CERT_FILE`, `TELNET_TLS_KEY_FILE`, `DP_DISCORD_*`, `DP_MSSP_*`) | map | empty | validated extras (`hosting.go:38-55`) | restart | exposure/secrets |
 | `mudlet_directory` | path | empty | where the Mudlet package is published | restart | ops |
 
 Port validation covers range, cross-listener collisions (telnet/TLS/WHOD/HTTP)
