@@ -141,9 +141,7 @@ func (s *Session) flushDirtyVars() {
 	if s.stageHeartbeat(msg, "", false) {
 		return
 	}
-	select {
-	case s.send <- msg:
-	default:
+	if !s.offerSend(msg) {
 		slog.Warn("flushDirtyVars channel full — dropping vars", "player", s.playerName, "dirty_count", len(dirty))
 	}
 }
@@ -163,9 +161,7 @@ func (s *Session) sendFullVarDump() {
 	if s.stageHeartbeat(msg, "", false) {
 		return
 	}
-	select {
-	case s.send <- msg:
-	default:
+	if !s.offerSend(msg) {
 		slog.Warn("sendFullVarDump channel full — dropping vars", "player", s.playerName)
 	}
 }
