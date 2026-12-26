@@ -46,7 +46,11 @@ func popup(ctx context.Context, window application.Window) func(Question) {
 		if n == nil {
 			return
 		}
-		if err := n.SendNotification(notifications.NotificationOptions{ID: fmt.Sprint(q.ID, "-", q.Step), Title: q.Name + " is stuck", Body: "Open Observer to answer."}); err != nil {
+		title := q.Name + " is stuck"
+		if q.Done {
+			title = q.Name + " may be done"
+		}
+		if err := n.SendNotification(notifications.NotificationOptions{ID: fmt.Sprint(q.ID, "-", q.Step), Title: title, Body: "Open Observer to answer."}); err != nil {
 			fmt.Fprintln(os.Stderr, "Could not show a notification:", err)
 		}
 	}

@@ -55,7 +55,7 @@ async function answers() {
   await page.route("**/rpc", async (route) => {
     const { Method, Args } = route.request().postDataJSON();
     if (Method.endsWith(".Asking")) return route.fulfill({ json: open });
-    if (!Method.endsWith(".Answer")) return route.fallback();
+    if (!/\.(Answer|Agree)$/.test(Method)) return route.fallback();
     sent.push(Args);
     if (fail) return route.fulfill({ status: 400, body: "it was lost" });
     open = [];
@@ -93,6 +93,41 @@ async function answers() {
     ["m1", 9, "Go around by the bridge."],
   ]);
   assert.equal(await strip.count(), 0);
+  // The same strip asks whether a goal is reached. Saying no needs no words.
+  const claim = (Step) => [
+    {
+      ID: "m1",
+      Step,
+      Name: "Wren",
+      Track: "live:none",
+      At: "2026-11-07T19:41:02Z",
+      Done: true,
+      Text: "I think this is done: find the temple. In: The Temple Square. Exits: north, south. Carrying: 28 coins, no bread, water skin empty. Last tried: move north.",
+    },
+  ];
+  open = claim(12);
+  await strip.getByRole("heading", { name: "Wren may be done" }).waitFor();
+  assert.match(await strip.innerText(), /Find the temple\./);
+  await audit("claim");
+  await screenshot("claim");
+  await click("Not yet");
+  await see("Wren is carrying on.");
+  open = claim(20);
+  await strip.waitFor();
+  await page
+    .getByLabel("If not, what is missing?")
+    .fill("That is the square. Go inside.");
+  await click("Not yet");
+  await see("You told Wren: That is the square. Go inside.");
+  open = claim(24);
+  await strip.waitFor();
+  await click("Yes, it’s done");
+  await see("You agreed that Wren is done.");
+  assert.deepEqual(sent.slice(2), [
+    ["m1", 12, ""],
+    ["m1", 20, "That is the square. Go inside."],
+    ["m1", 24],
+  ]);
   await page.unroute("**/rpc");
 }
 async function errands() {
@@ -129,12 +164,17 @@ async function errands() {
   await row.getByRole("heading", { name: "Send Wren out" }).waitFor();
   await audit("errand ready");
   await screenshot("errand-ready");
-  await row
-    .getByLabel("Errand", { exact: true })
-    .selectOption({ label: "Fill the water skin, buy bread, come back" });
+  const box = row.getByLabel("What should Wren do?");
+  await box.fill("temple");
+  await click("Start");
+  await row.getByText("Say it in two words or more.").waitFor();
+  await audit("errand refused");
+  assert.equal(calls.length, 0);
+  await box.fill(" find  the temple ");
   await click("Start");
   await page.locator(".notice", { hasText: "The game did not open" }).waitFor();
   await btn("Start").waitFor();
+  await click("Fill the water skin, buy bread, come back");
   await click("Start");
   await row.getByRole("heading", { name: "Getting Wren ready" }).waitFor();
   assert.equal(await btn("Start").isDisabled(), true);
@@ -166,7 +206,7 @@ async function errands() {
   );
   await audit("errand silent");
   assert.deepEqual(calls, [
-    ["Wren", "water-bread"],
+    ["Wren", "find the temple"],
     ["Wren", "water-bread"],
     ["Wren"],
   ]);

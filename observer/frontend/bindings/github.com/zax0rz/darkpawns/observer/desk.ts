@@ -20,6 +20,13 @@ import * as wire$0 from "../pkg/observer/wire/models.js";
 import * as $models from "./models.js";
 
 /**
+ * Agree ends the errand of a character that thinks its goal is reached.
+ */
+export function Agree(id: string, step: number): $CancellablePromise<void> {
+    return $Call.ByName("main.Desk.Agree", id, step);
+}
+
+/**
  * Answer tells a waiting character something, and an empty text lets it carry
  * on without help. The words go to the harness, which shows them to whatever is
  * playing. Nothing is sent to the game.

@@ -61,6 +61,7 @@ type (
 		State     string     `json:"state"`
 		Reason    string     `json:"reason"`
 		NeedsHelp bool       `json:"needs_help"`
+		SaysDone  bool       `json:"says_done"`
 		Terminal  bool       `json:"terminal"`
 		Decisions []Decision `json:"decisions"`
 	}
@@ -102,13 +103,13 @@ func (d *Desk) Decisions(ctx context.Context, origin, name string, at int64) (*D
 }
 
 // call runs one harness operation.
-func (h harnessLink) call(ctx context.Context, op string, req map[string]string, res any) error {
+func (h harnessLink) call(ctx context.Context, op string, req, res any) error {
 	return h.run(ctx, 5*time.Second, append(slices.Clone(h.Command), op, "--json"), req, res)
 }
 
 // run gives a program one JSON object and reads one back. What it printed is
 // decoded even when it failed, because that may say why.
-func (h harnessLink) run(ctx context.Context, limit time.Duration, command []string, req map[string]string, res any) error {
+func (h harnessLink) run(ctx context.Context, limit time.Duration, command []string, req, res any) error {
 	in, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -137,6 +138,7 @@ type Question struct {
 	Track string
 	At    time.Time
 	Text  string
+	Done  bool // the character thinks its goal is reached
 }
 
 func (q Question) same(o Question) bool { return q.ID == o.ID && q.Step == o.Step }
@@ -152,6 +154,18 @@ func (d *Desk) Asking() []Question {
 // on without help. The words go to the harness, which shows them to whatever is
 // playing. Nothing is sent to the game.
 func (d *Desk) Answer(ctx context.Context, id string, step int, text string) error {
+	if text = strings.TrimSpace(text); text == "" {
+		return d.settle(ctx, id, step, "mission.resume", map[string]any{"id": id})
+	}
+	return d.settle(ctx, id, step, "mission.answer", map[string]any{"id": id, "text": text})
+}
+
+// Agree ends the errand of a character that thinks its goal is reached.
+func (d *Desk) Agree(ctx context.Context, id string, step int) error {
+	return d.settle(ctx, id, step, "mission.answer", map[string]any{"id": id, "done": true})
+}
+
+func (d *Desk) settle(ctx context.Context, id string, step int, op string, req map[string]any) error {
 	h, err := d.harness()
 	if err != nil {
 		return err
@@ -160,10 +174,6 @@ func (d *Desk) Answer(ctx context.Context, id string, step int, text string) err
 	waiting := func(q Question) bool { return q.same(asked) }
 	if !slices.ContainsFunc(d.Asking(), waiting) {
 		return errors.New("that question is no longer open")
-	}
-	op, req := "mission.answer", map[string]string{"id": id, "text": strings.TrimSpace(text)}
-	if req["text"] == "" {
-		op, req = "mission.resume", map[string]string{"id": id}
 	}
 	var res struct {
 		NeedsHelp bool `json:"needs_help"`
@@ -255,7 +265,7 @@ func (d *Desk) gather(ctx context.Context, h harnessLink, tracks []replay.Track,
 				out.Track = ""
 			}
 			if log.NeedsHelp && t.Key != "" {
-				found = append(found, Question{ID: log.ID, Step: last.Step, Name: name, Track: t.Key, At: last.At, Text: last.Question})
+				found = append(found, Question{ID: log.ID, Step: last.Step, Name: name, Track: t.Key, At: last.At, Text: last.Question, Done: log.SaysDone})
 			}
 		}
 		if len(h.Start) > 0 && slices.Contains(h.Characters, name) {

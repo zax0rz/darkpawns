@@ -356,8 +356,15 @@ function App() {
             setTold(
               text
                 ? `You told ${question.Name}: ${text}`
-                : `${question.Name} is carrying on without help.`,
+                : question.Done
+                  ? `${question.Name} is carrying on.`
+                  : `${question.Name} is carrying on without help.`,
             );
+          }}
+          agree={async () => {
+            await api.Agree(question.ID, question.Step);
+            setAsking((all) => all.filter((q) => q !== question));
+            setTold(`You agreed that ${question.Name} is done.`);
           }}
         />
       ) : (
