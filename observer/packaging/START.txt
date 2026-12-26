@@ -10,13 +10,15 @@ program or open Dark Pawns Observer.exe from the unpacked archive.
 On macOS, drag Dark Pawns Observer.app to Applications. Only run software
 you trust. Follow your organization's signing requirements.
 
-Open sample starts a synthetic party at event 16. Press Right to watch
+Watch a sample starts a synthetic party at event 16. Press Right to watch
 Wren's next input. Press Ctrl+F or Command+F to find flee. Press Escape
-to return to the transcript. Choose Sessions to see the other characters.
+to return to the transcript. Choose Rook or Hester on the timeline to see
+what they saw. The sample is gone once Observer closes.
 
 Live viewing requires the game's HTTP address and a separate observer
-token from its operator. Use HTTPS except on loopback. Recording starts
-only if you select it and the server grants both history and export.
+token from its operator. Use HTTPS except on loopback. Runs are kept
+unless you clear Keep runs, and only if the server grants both history
+and export.
 
 Sign out before deleting an active recording. Forget removes a saved
 server and its remembered token. Uninstalling leaves personal data in

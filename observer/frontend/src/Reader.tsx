@@ -34,17 +34,28 @@ import {
   type Filter,
 } from "./api";
 import Deciding from "./Deciding";
+import { Events } from "@wailsio/runtime";
 import type { NoteDrafts, Place } from "./App";
 import { emptyFilter as empty, highlight as mark } from "./Archive";
-import { clock, elapsed, parseRef, runs, stamp } from "./text";
+import {
+  called,
+  over,
+  came,
+  clock,
+  elapsed,
+  parseRef,
+  runs,
+  stamp,
+  when,
+} from "./text";
 
 type Props = {
   start: Place;
   go: (key: string, id?: number, follow?: boolean, mode?: string) => void;
   lib: Library;
+  nav: ReactNode;
   drafts: NoteDrafts;
   report: (e: unknown) => void;
-  refresh: () => Promise<Library>;
 };
 type Jump = (id: number, mode?: string, follow?: boolean) => void;
 const lineNames: Record<string, string> = {
@@ -666,7 +677,7 @@ function Source({ v, report }: { v: View; report: Props["report"] }) {
         <Link2 />
         Copy moment link
       </button>
-      {!v.Track.Key.startsWith("live:") ? (
+      {!/^(live|sample):/.test(v.Track.Key) ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -711,7 +722,7 @@ function Source({ v, report }: { v: View; report: Props["report"] }) {
           </button>
         </form>
       ) : (
-        <p>Export requires a permitted recording.</p>
+        <p>Only a run you keep can be exported.</p>
       )}
     </section>
   );
@@ -839,7 +850,9 @@ function Trace({
   );
 }
 
-export default function Reader({ start, go, lib, drafts, report }: Props) {
+export default function Reader({ start, go, lib, nav, drafts, report }: Props) {
+  // Watching needs none of the tools for reading back.
+  const [tools, setTools] = useState(!start.follow);
   const [view, setView] = useState<View>();
   const [overview, setOverview] = useState(false);
   const [follow, setFollow] = useState(start.follow);
@@ -870,6 +883,7 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
   const active =
     !!info &&
     !info.Track.Ended &&
+    !over(lib.Runs?.[start.key]) &&
     ![
       "Permission changed",
       "History denied",
@@ -970,6 +984,7 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
   );
   useEffect(() => {
     jump(start.id, start.mode, start.follow);
+    if (start.play) restart.current = true;
     return () => {
       const p = pending.current;
       pending.current = null;
@@ -1037,6 +1052,21 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
     setFollow(false);
     play(true);
   }
+  function playback() {
+    setTools(!tools);
+    if (tools)
+      setPanel((p) =>
+        ["Find", "Notes", "Source"].includes(p) ? "Character" : p,
+      );
+  }
+  useEffect(() =>
+    Events.On("command", (e) => {
+      if (document.querySelector(".workspace[hidden]")) return;
+      if (e.data.name === "playback") playback();
+      if (e.data.name === "details")
+        setPanel((p) => (p ? "" : harnessed ? "Choices" : "Character"));
+    }),
+  );
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!view || document.querySelector(".workspace[hidden]")) return;
@@ -1048,6 +1078,7 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
       if ((e.metaKey || e.ctrlKey) && ["f", "b"].includes(e.key)) {
         e.preventDefault();
         freeze();
+        setTools(true);
         setPanel(e.key === "f" ? "Find" : "Notes");
         window.requestAnimationFrame(() => {
           document
@@ -1112,10 +1143,48 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
   ].sort((a, b) => a.Name.localeCompare(b.Name));
   const lag = t.EndTick - v.Clock;
   const waiting =
-    info && info.Status !== "Following" && info.Status !== "Ended";
+    active && info.Status !== "Following" && info.Status !== "Ended";
   const latest = active && follow && !waiting;
   const timed = t.EndTick > t.StartTick;
   const overviewView = t === v.Track ? v : { ...v, Track: t };
+  const run = lib.Runs?.[t.Key];
+  const facts = active
+    ? [
+        info.Status === "Following" ? "" : info.Status,
+        info.Recording ? "Keeping this run" : "",
+      ]
+    : [
+        run?.Goal && t.Name,
+        came(run),
+        t.Format === "Synthetic" ? "Sample" : when(t.Updated),
+        t.Incomplete ? "Incomplete" : t.Partial ? "Partial" : "",
+      ];
+  const standing = (
+    <small role="status" className={latest ? "online" : undefined}>
+      {latest
+        ? "Live"
+        : waiting && follow
+          ? "Feed paused"
+          : playing
+            ? "Playing"
+            : lag > 0
+              ? elapsed(lag) + " behind"
+              : last > v.ID
+                ? last - v.ID + " events behind"
+                : active
+                  ? "Paused"
+                  : "Ended"}
+    </small>
+  );
+  const follower = (
+    <button
+      className="primary"
+      onClick={() => jump(0, "", active)}
+      disabled={latest || (!!waiting && follow)}
+    >
+      {active && !waiting ? "Follow live" : "Latest"} <ArrowRight />
+    </button>
+  );
   const mine = peers.find((p) => p.Key === t.Key)!;
   const party = overview ? [mine] : peers;
 
@@ -1164,61 +1233,58 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
   return (
     <main className="reader">
       <section className="focus">
-        <h1>{t.Name}</h1>
-        <div className="focusmeta">
-          <span>{t.Origin}</span>
-          <small>
-            {info?.Status || t.Format}
-            {t.Incomplete ? " · Incomplete" : t.Partial ? " · Partial" : ""}
-            {info?.Recording && !t.Ended ? " · Recording" : ""}
-          </small>
-        </div>
+        {nav}
+        <h1>{active ? t.Name : called(t, run)}</h1>
+        <small className="focusmeta">{facts.filter(Boolean).join(" · ")}</small>
         <span className="spacer" />
-        <button
-          className="flat"
-          aria-pressed={fold}
-          title="Show a harness's look, exits, inventory and score before each choice as one line"
-          onClick={() => {
-            folding.current = !fold;
-            setFold(!fold);
-            read(v.ID);
-          }}
-        >
-          Fold checks
-        </button>
-        <button
-          className="flat"
-          aria-pressed={plain}
-          onClick={() => setPlain(!plain)}
-        >
-          Plain text
-        </button>
-        <button
-          className="icon"
-          aria-label="Find events"
-          title="Find events (Ctrl+F)"
-          onClick={() => change("Find")}
-        >
-          <Search />
-        </button>
-        <button
-          className="icon"
-          aria-label="Bookmark event"
-          title="Bookmark event (Ctrl+B)"
-          onClick={() => change("Notes")}
-        >
-          <Bookmark fill={lastLine(v).Marked ? "currentColor" : "none"} />
-        </button>
+        {!tools && (
+          <>
+            {standing}
+            {active && !latest && !waiting && follower}
+          </>
+        )}
+        {tools && (
+          <>
+            <button
+              className="flat"
+              aria-pressed={fold}
+              title="Show a harness's look, exits, inventory and score before each choice as one line"
+              onClick={() => {
+                folding.current = !fold;
+                setFold(!fold);
+                read(v.ID);
+              }}
+            >
+              Fold checks
+            </button>
+            <button
+              className="flat"
+              aria-pressed={plain}
+              onClick={() => setPlain(!plain)}
+            >
+              Plain text
+            </button>
+          </>
+        )}
+        {start.follow && (
+          <button className="flat" aria-pressed={tools} onClick={playback}>
+            Playback
+          </button>
+        )}
         <button
           className="icon"
           aria-label="Toggle details"
           aria-pressed={!!panel}
-          onClick={() => setPanel(panel ? "" : "Character")}
+          onClick={() =>
+            setPanel(panel ? "" : harnessed ? "Choices" : "Character")
+          }
         >
           <PanelRight />
         </button>
       </section>
-      <div className={"split " + (!panel ? "wide" : "")}>
+      <div
+        className={"split" + (panel ? "" : " wide") + (tools ? "" : " watch")}
+      >
         <Transcript
           view={v}
           jump={jump}
@@ -1230,17 +1296,18 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
         {panel && (
           <aside className="margin">
             <nav aria-label="Details">
-              {(harnessed || harnessError ? ["Choices", ...tabs] : tabs).map(
-                (p) => (
-                  <button
-                    key={p}
-                    onClick={() => change(p)}
-                    aria-pressed={p === panel}
-                  >
-                    {p}
-                  </button>
-                ),
-              )}
+              {[
+                ...(harnessed || harnessError ? ["Choices"] : []),
+                ...(tools ? tabs : tabs.slice(0, 1)),
+              ].map((p) => (
+                <button
+                  key={p}
+                  onClick={() => change(p)}
+                  aria-pressed={p === panel}
+                >
+                  {p}
+                </button>
+              ))}
             </nav>
             <div className="dock" key={panel} tabIndex={0}>
               {panel === "Choices" ? (
@@ -1270,193 +1337,187 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
           </aside>
         )}
       </div>
-      <section className="transport" aria-label="Playback">
-        <div className="controls">
-          <button
-            className="time"
-            title="Jump to time, event or link"
-            aria-expanded={seeking}
-            onClick={() => {
-              freeze();
-              seekForm(!seeking);
-            }}
-          >
-            <code>
-              {e.At
-                ? clock(e.At) + " UTC"
-                : v.Clock
-                  ? elapsed(v.Clock)
-                  : "No time"}
-            </code>
-            <span>#{v.ID} · Jump</span>
-          </button>
-          <div className="stepset">
-            {control(
-              "round-",
-              "Previous round",
-              <ChevronsLeft />,
-              v.ID <= t.First,
-            )}
-            {control(
-              "command-",
-              "Previous command",
-              <SkipBack />,
-              v.ID <= t.First,
-            )}
-            {control(
-              "previous",
-              "Previous event",
-              <StepBack />,
-              v.ID <= t.First,
-            )}
+      {tools && (
+        <section className="transport" aria-label="Playback">
+          <div className="controls">
             <button
-              className="icon player"
-              title={playing || latest ? "Pause" : "Play"}
-              aria-label={playing || latest ? "Pause" : "Play"}
-              onClick={toggle}
-            >
-              {playing || latest ? <Pause /> : <Play />}
-            </button>
-            {control("next", "Next event", <StepForward />, v.ID >= last)}
-            {control("command+", "Next command", <SkipForward />, v.ID >= last)}
-            {control("round+", "Next round", <ChevronsRight />, v.ID >= last)}
-          </div>
-          <select
-            aria-label="Playback speed"
-            value={speed}
-            onChange={(e) => setSpeed(Number(e.target.value))}
-          >
-            {[0.25, 0.5, 1, 2, 4, 8, 16, 60].map((x) => (
-              <option key={x} value={x}>
-                {x}×
-              </option>
-            ))}
-          </select>
-          <span className="spacer" />
-          <small role="status">
-            {latest
-              ? "Live"
-              : waiting && follow
-                ? "Feed paused"
-                : playing
-                  ? "Playing"
-                  : lag > 0
-                    ? elapsed(lag) + " behind"
-                    : last > v.ID
-                      ? last - v.ID + " events behind"
-                      : "Paused"}
-          </small>
-          <button
-            className="primary"
-            onClick={() => jump(0, "", active)}
-            disabled={latest || (!!waiting && follow)}
-          >
-            {active && !waiting ? "Follow live" : "Latest"} <ArrowRight />
-          </button>
-        </div>
-        {seeking && (
-          <div className="jump">
-            <form
-              onSubmit={(ev) => {
-                ev.preventDefault();
-                try {
-                  const dest = parseRef(reference, t.Key);
-                  if (dest.key === t.Key) jump(dest.id);
-                  else go(dest.key, dest.id);
-                  seekForm(false);
-                } catch (e) {
-                  report(e);
-                }
+              className="time"
+              title="Jump to time, event or link"
+              aria-expanded={seeking}
+              onClick={() => {
+                freeze();
+                seekForm(!seeking);
               }}
             >
-              <input
-                autoFocus
-                aria-label="Event ID or moment link"
-                placeholder="Event ID or moment link"
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-              />
-              <button>Go</button>
-            </form>
-            {e.At > 0 && (
+              <code>
+                {e.At
+                  ? clock(e.At) + " UTC"
+                  : v.Clock
+                    ? elapsed(v.Clock)
+                    : "No time"}
+              </code>
+              <span>#{v.ID} · Jump</span>
+            </button>
+            <div className="stepset">
+              {control(
+                "round-",
+                "Previous round",
+                <ChevronsLeft />,
+                v.ID <= t.First,
+              )}
+              {control(
+                "command-",
+                "Previous command",
+                <SkipBack />,
+                v.ID <= t.First,
+              )}
+              {control(
+                "previous",
+                "Previous event",
+                <StepBack />,
+                v.ID <= t.First,
+              )}
+              <button
+                className="icon player"
+                title={playing || latest ? "Pause" : "Play"}
+                aria-label={playing || latest ? "Pause" : "Play"}
+                onClick={toggle}
+              >
+                {playing || latest ? <Pause /> : <Play />}
+              </button>
+              {control("next", "Next event", <StepForward />, v.ID >= last)}
+              {control(
+                "command+",
+                "Next command",
+                <SkipForward />,
+                v.ID >= last,
+              )}
+              {control("round+", "Next round", <ChevronsRight />, v.ID >= last)}
+            </div>
+            <select
+              aria-label="Playback speed"
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+            >
+              {[0.25, 0.5, 1, 2, 4, 8, 16, 60].map((x) => (
+                <option key={x} value={x}>
+                  {x}×
+                </option>
+              ))}
+            </select>
+            <span className="spacer" />
+            {standing}
+            {follower}
+          </div>
+          {seeking && (
+            <div className="jump">
               <form
                 onSubmit={(ev) => {
                   ev.preventDefault();
-                  jump(
-                    (
-                      ev.currentTarget.elements.namedItem(
-                        "at",
-                      ) as HTMLInputElement
-                    ).valueAsNumber,
-                    "time",
-                  );
-                  seekForm(false);
+                  try {
+                    const dest = parseRef(reference, t.Key);
+                    if (dest.key === t.Key) jump(dest.id);
+                    else go(dest.key, dest.id);
+                    seekForm(false);
+                  } catch (e) {
+                    report(e);
+                  }
                 }}
               >
                 <input
-                  type="datetime-local"
-                  required
-                  aria-label="UTC date and time"
-                  step="0.001"
-                  name="at"
-                  defaultValue={new Date(e.At).toISOString().slice(0, -1)}
+                  autoFocus
+                  aria-label="Event ID or moment link"
+                  placeholder="Event ID or moment link"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
                 />
-                <button>Go UTC</button>
+                <button>Go</button>
               </form>
-            )}
-            <button onClick={() => seekForm(false)}>Close</button>
-          </div>
-        )}
-        <div className="timeline">
-          {party.map((m) => (
-            <Trace
-              key={m.Key}
-              member={m}
-              active={m.Key === t.Key}
-              view={overviewView}
-              jump={jump}
-              go={go}
-            />
-          ))}
-          <div className="scrub">
-            {peers.length > 1 ? (
-              <button className="text" onClick={() => setOverview(!overview)}>
-                {overview ? "Show party" : "Solo"}
-              </button>
-            ) : (
-              <span>{timed ? "Time" : "Event"}</span>
-            )}
-            <code>
-              {timed ? elapsed(Math.max(0, v.Clock - t.StartTick)) : "#" + v.ID}
-            </code>
-            <input
-              type="range"
-              aria-label={timed ? "Seek time" : "Seek event"}
-              aria-valuetext={
-                "Event " + v.ID + (e.At ? " at " + clock(e.At) + " UTC" : "")
-              }
-              min={timed ? t.StartTick : t.First}
-              max={timed ? t.EndTick : last}
-              value={timed ? v.Clock : v.ID}
-              onKeyDown={(e) => {
-                if (
-                  ["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp"].includes(
-                    e.key,
-                  )
-                ) {
-                  e.preventDefault();
-                  const forward = ["ArrowRight", "ArrowUp"].includes(e.key);
-                  if (forward ? v.ID < last : v.ID > t.First)
-                    jump(v.ID, forward ? "next" : "previous");
+              {e.At > 0 && (
+                <form
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    jump(
+                      (
+                        ev.currentTarget.elements.namedItem(
+                          "at",
+                        ) as HTMLInputElement
+                      ).valueAsNumber,
+                      "time",
+                    );
+                    seekForm(false);
+                  }}
+                >
+                  <input
+                    type="datetime-local"
+                    required
+                    aria-label="UTC date and time"
+                    step="0.001"
+                    name="at"
+                    defaultValue={new Date(e.At).toISOString().slice(0, -1)}
+                  />
+                  <button>Go UTC</button>
+                </form>
+              )}
+              <button onClick={() => seekForm(false)}>Close</button>
+            </div>
+          )}
+          <div className="timeline">
+            {party.map((m) => (
+              <Trace
+                key={m.Key}
+                member={m}
+                active={m.Key === t.Key}
+                view={overviewView}
+                jump={jump}
+                go={go}
+              />
+            ))}
+            <div className="scrub">
+              {peers.length > 1 ? (
+                <button className="text" onClick={() => setOverview(!overview)}>
+                  {overview ? "Show party" : "Solo"}
+                </button>
+              ) : (
+                <span>{timed ? "Time" : "Event"}</span>
+              )}
+              <code>
+                {timed
+                  ? elapsed(Math.max(0, v.Clock - t.StartTick))
+                  : "#" + v.ID}
+              </code>
+              <input
+                type="range"
+                aria-label={timed ? "Seek time" : "Seek event"}
+                aria-valuetext={
+                  "Event " + v.ID + (e.At ? " at " + clock(e.At) + " UTC" : "")
                 }
-              }}
-              onChange={(e) =>
-                jump(Number(e.target.value), timed ? "tick" : "closest")
-              }
-            />
+                min={timed ? t.StartTick : t.First}
+                max={timed ? t.EndTick : last}
+                value={timed ? v.Clock : v.ID}
+                onKeyDown={(e) => {
+                  if (
+                    [
+                      "ArrowLeft",
+                      "ArrowDown",
+                      "ArrowRight",
+                      "ArrowUp",
+                    ].includes(e.key)
+                  ) {
+                    e.preventDefault();
+                    const forward = ["ArrowRight", "ArrowUp"].includes(e.key);
+                    if (forward ? v.ID < last : v.ID > t.First)
+                      jump(v.ID, forward ? "next" : "previous");
+                  }
+                }}
+                onChange={(e) =>
+                  jump(Number(e.target.value), timed ? "tick" : "closest")
+                }
+              />
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </main>
   );
 }

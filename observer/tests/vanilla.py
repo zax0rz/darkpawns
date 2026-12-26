@@ -79,7 +79,7 @@ def main():
                     os.fchmod(f.fileno(), 0o600)
                     f.write(token)
                 print("Local game", url.split("/observer")[0], "token file", d / "token", flush=True)
-            pause("Connect the desktop and tick Record permitted sessions")
+            pause("Connect the desktop and leave Keep runs ticked")
             with mortal(port) as read:
                 with sqlite3.connect(d / "game.sqlite") as db:
                     assert db.execute("SELECT id,level FROM players WHERE name='Wren'").fetchone() == (2, 1)

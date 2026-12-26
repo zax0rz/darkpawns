@@ -46,11 +46,11 @@ A missing, expired or withdrawn token stops access. A grant without roster permi
 1. Check the expiry and permissions on the spectator's grant file. If every token stops working at once, check the server log for a grants directory error.
 2. Check the whole grants directory for unreadable, malformed or duplicate JSON files. A failed reload denies access to everyone until a valid reload.
 3. If the token has expired, [issue a new token](/docs/host/observer/) with the player's permission.
-4. Have the spectator enter that token under **Observer token** before choosing **Sign in**.
+4. Have the spectator enter that token under **Observer token** before choosing **Connect**.
 
-   If the keyring is locked, leave **Remember token in system keyring** clear to sign in without storing it.
+   If the keyring is locked, clear **Stay signed in on this computer** to connect without storing it.
 
-## No sessions available
+## Nobody yet
 
 **Why it happens**
 
@@ -61,7 +61,7 @@ The token lists only granted characters with a matching name and player ID. Obse
 1. Check the exact character name and ID against the running game's database.
 2. Check that the player chose a mortal character. An [immortal](/docs/reference/glossary/) has no feed.
 3. If the player was already online when you first granted access, ask them to reconnect. Otherwise, have them enter the game.
-4. Clear the character search under **Sessions** and choose **All**.
+4. Under **All runs**, clear the search and choose **All**.
 
 ## The feed says Interrupted or misses part of a fight
 
@@ -86,10 +86,10 @@ Temporary viewing ends when Observer closes. Saving also requires permission and
 
 **Fix it**
 
-1. Check **Sessions → Saved** and clear any search text.
+1. Choose **All runs**, then **Saved**, and clear any search text.
 2. Check the retention period under **Settings → Days to keep**. The limit includes bookmarked recordings.
 3. For the next session, confirm that the grant includes history and export permissions.
-4. Have the spectator select **Record permitted sessions locally** before signing in.
+4. Have the spectator leave **Keep runs on this computer** ticked before connecting.
 
    A session marked **Recording** is being saved. A new token can't restore a deleted recording.
 

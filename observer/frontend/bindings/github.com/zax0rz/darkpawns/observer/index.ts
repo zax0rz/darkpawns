@@ -14,5 +14,6 @@ export type {
     Odds,
     Outing,
     Profile,
-    Question
+    Question,
+    Run
 } from "./models.js";

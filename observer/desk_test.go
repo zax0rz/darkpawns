@@ -115,6 +115,83 @@ func TestCredentialLifecycle(t *testing.T) {
 	}
 }
 
+func TestReconnect(t *testing.T) {
+	keyring.MockInit()
+	token := strings.Repeat("d", 64)
+	origin := profileServer(t, token)
+	root := t.TempDir()
+	ctx := t.Context()
+	// Each opening of the window tries once.
+	open := func(want bool) *Desk {
+		t.Helper()
+		d, err := openDesk(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tried, err := d.Reconnect(ctx); tried != want || err != nil || (d.link != nil) != want {
+			t.Fatal("tried", tried, "want", want, err)
+		}
+		return d
+	}
+	d := open(false)
+	if err := d.Connect(ctx, origin, token, true, true); err != nil {
+		t.Fatal(err)
+	}
+	d.close()
+	d = open(true)
+	if !d.link.Status().Recording {
+		t.Fatal("came back without keeping runs")
+	}
+	if err := d.Recording(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	d.close()
+	d = open(true)
+	if d.link.Status().Recording {
+		t.Fatal("kept runs the owner stopped keeping")
+	}
+	// Signing out is meant to last. Closing the window is not signing out.
+	if err := d.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	d.close()
+	d = open(false)
+	if err := d.Connect(ctx, origin, "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	d.close()
+	open(false).close()
+}
+
+func TestSampleLeavesNothing(t *testing.T) {
+	d, err := openDesk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.close()
+	ctx := t.Context()
+	if _, err = d.Read(ctx, replay.Cursor{Key: samplePrefix + "x"}); !errors.Is(err, replay.ErrPermission) {
+		t.Fatal("read a sample that is not open", err)
+	}
+	key, err := d.Demo(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := d.Demo(ctx); err != nil || again != key {
+		t.Fatal(again, err)
+	}
+	v, err := d.Read(ctx, replay.Cursor{Key: key, ID: 16})
+	if err != nil || v.Track.Key != key || len(v.Peers) != 2 || !strings.HasPrefix(v.Peers[0].Key, samplePrefix) {
+		t.Fatal(v.Track, v.Peers, err)
+	}
+	if _, err = d.Trace(ctx, v.Peers[0].Key); err != nil {
+		t.Fatal(err)
+	}
+	if lib, err := d.Library(ctx); err != nil || len(lib.Archives) != 0 {
+		t.Fatal("the sample joined the recordings", err)
+	}
+}
+
 func TestLockedKeyringCannotDowngradeToPlainText(t *testing.T) {
 	keyring.MockInitWithError(errors.New("locked"))
 	t.Cleanup(keyring.MockInit)

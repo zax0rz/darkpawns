@@ -36,9 +36,7 @@ func popup(ctx context.Context, window application.Window) func(Question) {
 			}
 			s.OnNotificationResponse(func(r notifications.NotificationResult) {
 				if r.Error == nil && r.Response.ActionIdentifier == notifications.DefaultActionIdentifier {
-					window.UnMinimise()
-					window.Show()
-					window.Focus()
+					front(window)
 				}
 			})
 			n = s

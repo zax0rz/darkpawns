@@ -13,12 +13,14 @@ const endings: Record<string, string> = {
 // One row for a character the owner can send out: before, during and after.
 export default function Errand({
   outing: o,
+  home,
   preparing,
   start,
   stop,
   watch,
 }: {
   outing: Outing;
+  home: boolean;
   preparing: boolean;
   start: (goal: string) => void;
   stop: () => Promise<void>;
@@ -32,7 +34,7 @@ export default function Errand({
   return (
     <section className="errand" aria-label={"Errand for " + o.Name}>
       <div role="status">
-        <h2>
+        <h2 className="voice">
           {preparing
             ? `Getting ${o.Name} ready`
             : out
@@ -97,13 +99,15 @@ export default function Errand({
               value={goal}
               maxLength={200}
               autoComplete="off"
+              autoFocus={home}
+              onFocus={(e) => e.target.select()}
               disabled={preparing}
               onChange={(e) => setGoal(e.target.value)}
               aria-invalid={!!error}
               aria-describedby={error ? "goalerror" + o.Name : undefined}
             />
             <button className="primary" disabled={preparing}>
-              {over ? "Start again" : "Start"}
+              {over && goal.trim() === said(o.Goal) ? "Start again" : "Start"}
             </button>
           </div>
           {error && (
@@ -111,7 +115,7 @@ export default function Errand({
               {error}
             </p>
           )}
-          <div className="ideas">
+          <div className="ideas" hidden={!!o.ID || preparing}>
             {Object.values(goals).map((v) => (
               <button
                 key={v}
