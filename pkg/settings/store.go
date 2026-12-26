@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -1114,7 +1115,13 @@ func (m *Manager) aeadKey(create bool) (cipher.AEAD, error) {
 		return nil, ErrStorage
 	}
 	info, err := os.Stat(m.keyPath) // #nosec G304 -- operator-configured key path
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || len(key) != 32 {
+	if err != nil || !info.Mode().IsRegular() || len(key) != 32 {
+		return nil, ErrStorage
+	}
+	// Windows has no mode bits: Go reports 0666 or 0444 for every file and the
+	// 0600 above sets no ACL. The key there has only the access rules it
+	// inherits from its folder, which this does not check.
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		return nil, ErrStorage
 	}
 	block, err := aes.NewCipher(key)

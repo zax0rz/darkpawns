@@ -41,7 +41,7 @@ func (c Config) validateHosting() error {
 			return fmt.Errorf("server_env %s must be nonempty and contain no control characters", key)
 		}
 		switch key {
-		case "DP_MUDLET_PACKAGE_URL", "DP_MUDLET_MAP_URL", "DP_DISCORD_INVITE_URL":
+		case "DP_MUDLET_PACKAGE_URL", "DP_MUDLET_MAP_URL", "DP_DISCORD_INVITE_URL", "DP_MSSP_WEBSITE", "DP_MSSP_DISCORD", "DP_MSSP_ICON":
 			u, err := url.Parse(value)
 			if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 				return fmt.Errorf("server_env %s requires an HTTPS URL without credentials", key)
@@ -52,7 +52,8 @@ func (c Config) validateHosting() error {
 					return fmt.Errorf("server_env %s must be a numeric Discord application ID", key)
 				}
 			}
-		case "DP_DISCORD_GAME_NAME", "DP_DISCORD_SMALL_IMAGE", "DP_DISCORD_SMALL_IMAGE_TEXT":
+		case "DP_DISCORD_GAME_NAME", "DP_DISCORD_SMALL_IMAGE", "DP_DISCORD_SMALL_IMAGE_TEXT",
+			"DP_MSSP_NAME", "DP_MSSP_DESCRIPTION", "DP_MSSP_CONTACT", "DP_MSSP_LOCATION":
 			// Non-empty without control characters (checked above).
 		case "TELNET_TLS_CERT_FILE", "TELNET_TLS_KEY_FILE":
 			if !filepath.IsAbs(value) {

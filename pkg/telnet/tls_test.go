@@ -15,6 +15,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +217,9 @@ func TestMSSPAdvertisesTLSPort(t *testing.T) {
 	}
 	if _, ok := fields["SSL"]; ok {
 		t.Fatalf("MSSP advertised SSL with no TLS listener: %v", fields)
+	}
+	if want := strconv.Itoa(plainPort); fields["PORT"] != want {
+		t.Fatalf("MSSP PORT = %q, want the bound telnet port %s", fields["PORT"], want)
 	}
 	if fields["GMCP"] != "1" || fields["NAME"] != "Dark Pawns" {
 		t.Fatalf("MSSP fields = %v", fields)

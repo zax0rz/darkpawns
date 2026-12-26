@@ -241,7 +241,7 @@ jobs:
             echo "::warning::Package channels failed (attempt $attempt of 4); retrying."
             sleep $((attempt * 20))
           done
-          echo "Channels published for $RELEASE_TAG: Homebrew, Scoop, winget." >> "$GITHUB_STEP_SUMMARY"
+          echo "Channels pushed for $RELEASE_TAG: Homebrew, Scoop and the winget branch." >> "$GITHUB_STEP_SUMMARY"
   announce:
     needs: publish
     # The release is what gets announced, so a failed package channel must not

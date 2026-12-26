@@ -67,12 +67,24 @@ errors or the log.
 ## Where the settings live
 
 `lib/data/notifications.json` holds the routing configuration and the credential
-ciphertexts, written atomically with mode `0600` (owner read/write only on
-Unix-like systems). Each credential is stored as
+ciphertexts, written atomically. Each credential is stored as
 AES-256-GCM ciphertext with a per-channel authenticated context and a fresh
 nonce. The master key is a random 32-byte file created on the first credential
-save, mode 0600, at `<config-path>.key` unless `DP_NOTIFICATION_KEY_PATH` names
+save, at `<config-path>.key` unless `DP_NOTIFICATION_KEY_PATH` names
 another location. A missing, replaced or unreadable key fails closed.
+
+What keeps other accounts on the machine out of these files depends on the
+system:
+
+- **Linux and macOS:** both files are created with mode `0600`, so only the
+  account that runs the server can read them. The server refuses a key file that
+  its group or other users can access.
+- **Windows:** the server sets no permissions of its own and doesn't check them.
+  Both files inherit the access rules of the folder they're in. The default world
+  folder is under `%LOCALAPPDATA%`, which Windows normally limits to your account,
+  administrators and the system. If you put the world anywhere else, check who
+  can read that folder: anyone who can read both files can decrypt the
+  credentials.
 
 ## Test sends
 
@@ -131,6 +143,7 @@ schedule reports outages that didn't happen.
 | Setup needed, switch disabled | No usable credentials. Paste them in that channel's Credentials group, then enable the channel. |
 | Save refused after another admin edited the page | The settings revision moved. Reload settings and reapply your change. |
 | Credential save fails with a storage message | The master key is missing, replaced or unreadable, or the settings directory isn't writable by the server account. Restore the matching key file from the same backup as the settings file, then check its access permissions. |
+| Every credential save fails on Windows with a message about the encryption key | v1.0.2 and earlier refuse every key file on Windows, including the one they create. Update to a later version. Don't delete the key file: the later version uses it. |
 | Test queued but nothing arrives | Check Delivery for the provider's answer. A rejected request records the failure and increments the skipped count. |
 | Healthchecks reports an outage while the game is running | On v1.0.2 and earlier, skipped check-ins cause this on a healthy game: use the longer schedule above. Otherwise the loop hasn't progressed for over 30 seconds, or the heartbeat is disabled. Run `darkpawns doctor` or open `/health` to see whether the loop stalled, then check the game's own logs before the ping URL. |
 | Gossip lines missing from Discord | The mirror is disabled, its credentials were removed, or Discord asked for a cooldown. Delivery shows the last failure and the skipped count. |
