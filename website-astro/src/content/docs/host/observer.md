@@ -105,7 +105,8 @@ With observation enabled, Wren appears under **Playing** after entering the game
 
 ## If it didn't work
 
-- If the server refuses the directory, check that the game process can read it. Use mode `0700` for the directory and `0600` for each grant file.
+- If the server refuses the directory, check that the game process can read it. On Linux and macOS, use mode `0700` for the directory and `0600` for each grant file.
+- On Windows, the server does not check who can open the directory. Keep it in a folder that only your account can use. Anyone who can write there can grant themselves access.
 - If the list is empty, check the name, numeric ID and expiry before the player reconnects.
 - If the app can't verify the game, follow [Observer can't connect](/docs/host/observer-troubleshooting/).
 
