@@ -672,8 +672,8 @@ mark {
 }
 .margin nav button {
   border: 0;
-  padding: 0.5rem 0.48rem;
-  flex: 1;
+  padding: 0.5rem 0.3rem;
+  flex: 1 1 auto;
   font-size: var(--sm);
 }
 .margin nav button[aria-pressed="true"] {
@@ -911,7 +911,7 @@ li {
   justify-content: flex-start;
   font-size: var(--xs);
   padding-inline: 0.25rem;
-  min-height: 1.4rem;
+  min-height: max(1.4rem, 24px);
 }
 .scrub input {
   width: 100%;
@@ -1335,5 +1335,209 @@ li {
   .sectionhead .actions button {
     font-size: var(--sm);
     padding-inline: 0.35rem;
+  }
+}
+.deciding h2 {
+  font-size: 1.9rem;
+}
+.deciding h3 {
+  margin: 1rem 0 0.4rem;
+}
+.deciding .came {
+  color: var(--ink);
+}
+.odds {
+  list-style: none;
+  padding: 0.65rem 0 0;
+  border-top: 1px solid var(--faint);
+}
+.odds li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.6rem;
+  align-items: baseline;
+  color: var(--dim);
+}
+.odds li[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.odds .bar {
+  grid-column: 1/-1;
+}
+.said {
+  margin: 0 0 0.6rem;
+  padding: 0.6rem 0.75rem;
+  max-height: 14rem;
+  overflow: auto;
+  background: var(--crt);
+  color: var(--text);
+  font: 400 var(--sm)/1.5 var(--mono);
+}
+.brief {
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.reader .trace button {
+  min-height: max(1.6rem, 24px);
+}
+.asking {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem clamp(1.25rem, 3vw, 2.5rem);
+  padding-block: 1rem;
+  border-bottom: 2px solid;
+  max-height: 50dvh;
+  overflow: auto;
+}
+.asking .plight > * + * {
+  margin-top: 0.4rem;
+}
+.asking small {
+  white-space: nowrap;
+}
+.asking header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.9rem;
+}
+.asking blockquote.said {
+  margin-block: 0.5rem;
+}
+.asking dl {
+  border: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.25rem;
+}
+.asking dl > div {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+.asking dt {
+  white-space: nowrap;
+  color: var(--dim);
+}
+.asking dd {
+  margin: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.asking .said {
+  max-height: 6rem;
+}
+.asking form,
+.asking label {
+  display: grid;
+  gap: 0.4rem;
+}
+.asking form {
+  align-content: start;
+}
+.asking label {
+  font-weight: 600;
+}
+.asking textarea {
+  width: 100%;
+}
+.asking [role="alert"] {
+  color: var(--red);
+}
+.errand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+  padding-block: 1rem;
+  border-bottom: 2px solid;
+}
+.errand p {
+  margin-top: 0.2rem;
+}
+.errand select {
+  max-width: 100%;
+}
+.reading .errand {
+  padding-block: 0.6rem;
+}
+.reading .errand h2 {
+  font-size: var(--lg);
+}
+.replies {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.told {
+  padding-block: 0.7rem;
+  border-bottom: 1px solid var(--faint);
+  max-width: none;
+}
+@container (max-width: 46rem) {
+  .asking {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .asking {
+    animation: unfold 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes unfold {
+    from {
+      clip-path: inset(0 0 100%);
+    }
+  }
+}
+
+.models {
+  margin-top: 1rem;
+  border-top: 2px solid;
+}
+.settings .model {
+  display: grid;
+  grid-template-columns: minmax(12rem, auto) 1fr auto;
+  align-items: center;
+  gap: 0.4rem 1.2rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--faint);
+}
+.settings .model label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: none;
+  min-height: 1.5rem;
+  margin: 0;
+}
+.settings .model input {
+  flex: none;
+  width: auto;
+  margin: 0;
+  accent-color: var(--red);
+}
+.model span {
+  color: var(--dim);
+  font-size: var(--sm);
+}
+.model .problem {
+  color: var(--red);
+}
+.settings .model button {
+  margin: 0;
+}
+@media (max-width: 40rem) {
+  .settings .model {
+    grid-template-columns: 1fr auto;
+  }
+  .model span {
+    grid-row: 2;
   }
 }
