@@ -15,11 +15,34 @@ tar -xzf "$name.tar.gz" -C "$temp"
 dpkg-deb --info "$name.deb"
 dpkg-deb --extract "$name.deb" "$temp/deb"
 cmp "$temp/deb/usr/bin/dark-pawns-observer" "$temp/$name/dark-pawns-observer"
+for rel in \
+  32x32/apps/org.darkpawns.Observer.png \
+  48x48/apps/org.darkpawns.Observer.png \
+  64x64/apps/org.darkpawns.Observer.png \
+  128x128/apps/org.darkpawns.Observer.png \
+  256x256/apps/org.darkpawns.Observer.png \
+  512x512/apps/org.darkpawns.Observer.png \
+  scalable/apps/org.darkpawns.Observer.svg; do
+  test -f "$temp/deb/usr/share/icons/hicolor/$rel"
+done
 desktop-file-validate "$temp/deb/usr/share/applications/org.darkpawns.Observer.desktop"
 "$temp/deb/usr/bin/dark-pawns-observer" --smoke
 cd "$temp/$name"
 ./install.sh
 ./install.sh
+for rel in \
+  32x32/apps/org.darkpawns.Observer.png \
+  48x48/apps/org.darkpawns.Observer.png \
+  64x64/apps/org.darkpawns.Observer.png \
+  128x128/apps/org.darkpawns.Observer.png \
+  256x256/apps/org.darkpawns.Observer.png \
+  512x512/apps/org.darkpawns.Observer.png \
+  scalable/apps/org.darkpawns.Observer.svg; do
+  test -f "$HOME/.local/share/icons/hicolor/$rel"
+done
+# A cache made here would hide icons that other apps add later.
+test ! -e "$HOME/.local/share/icons/hicolor/icon-theme.cache"
+grep -q '^Icon=org\.darkpawns\.Observer$' "$HOME/.local/share/applications/org.darkpawns.Observer.desktop"
 grep -q 'JetBrains\|jetbrains-mono' "$HOME/.local/opt/dark-pawns-observer/NOTICES.txt"
 desktop-file-validate "$HOME/.local/share/applications/org.darkpawns.Observer.desktop"
 "$HOME/.local/bin/dark-pawns-observer" --smoke
@@ -28,4 +51,14 @@ touch "$XDG_CONFIG_HOME/DarkPawnsObserver/library.sqlite"
 ./install.sh --remove
 test ! -L "$HOME/.local/bin/dark-pawns-observer"
 test ! -f "$HOME/.local/share/applications/org.darkpawns.Observer.desktop"
+for rel in \
+  32x32/apps/org.darkpawns.Observer.png \
+  48x48/apps/org.darkpawns.Observer.png \
+  64x64/apps/org.darkpawns.Observer.png \
+  128x128/apps/org.darkpawns.Observer.png \
+  256x256/apps/org.darkpawns.Observer.png \
+  512x512/apps/org.darkpawns.Observer.png \
+  scalable/apps/org.darkpawns.Observer.svg; do
+  test ! -f "$HOME/.local/share/icons/hicolor/$rel"
+done
 test -f "$XDG_CONFIG_HOME/DarkPawnsObserver/library.sqlite"

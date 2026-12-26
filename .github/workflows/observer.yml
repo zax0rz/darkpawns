@@ -10,7 +10,6 @@ on:
       - 'pkg/telnet/**'
       - 'cmd/server/**'
       - 'cmd/dp-observer-grant/**'
-      - 'website/static/icon-512.png'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/observer.yml'
