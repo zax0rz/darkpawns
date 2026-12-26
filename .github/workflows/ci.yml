@@ -47,6 +47,13 @@ jobs:
         python3 -m unittest discover -s scripts -p 'test_modernize.py'
         make modernize-check
 
+    - name: Release tooling tests
+      # These scripts otherwise run for the first time during a real release.
+      run: |
+        for name in check_package_token publish_package_channels release_check retry_unacquired_runner; do
+          python3 -m unittest discover -s scripts -p "test_$name.py"
+        done
+
     - name: Run Go tests with race detector
       # Nothing to configure. Every package under test opens its own SQLite file
       # in a temp directory, including the persistence e2e, so an empty

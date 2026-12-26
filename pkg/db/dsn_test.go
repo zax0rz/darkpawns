@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -29,7 +30,7 @@ func TestSQLitePathResolvesAPath(t *testing.T) {
 			t.Errorf("SQLitePath(%q): %v", setting, err)
 			continue
 		}
-		if got != want {
+		if want = filepath.FromSlash(want); got != want {
 			t.Errorf("SQLitePath(%q) = %q, want %q", setting, got, want)
 		}
 	}
@@ -109,6 +110,9 @@ func TestNewRefusesAnUnwritableDirectory(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: a directory mode cannot deny the write this checks")
 	}
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows directory mode cannot deny the write this checks")
+	}
 	dir := filepath.Join(t.TempDir(), "readonly")
 	if err := os.Mkdir(dir, 0o500); err != nil {
 		t.Fatal(err)
@@ -134,7 +138,7 @@ func TestNewReportsWhetherItCreatedTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the database file was not created: %v", err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
+	if mode := info.Mode().Perm(); runtime.GOOS != "windows" && mode != 0o600 {
 		t.Errorf("a new database file is mode %o, want 600", mode)
 	}
 	if err := fresh.Close(); err != nil {

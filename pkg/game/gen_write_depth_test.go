@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -94,8 +95,9 @@ func TestDoGenWriteEntryGates(t *testing.T) {
 		t.Errorf("unknown subcommand response = %q, want silent return", got)
 	}
 
-	if err := os.Mkdir("misc", 0o500); err != nil {
-		t.Fatalf("make unwritable report directory: %v", err)
+	// A directory in the report file's place fails to open on every platform.
+	if err := os.MkdirAll(filepath.Join("misc", "bugs"), 0o700); err != nil {
+		t.Fatalf("block the report file: %v", err)
 	}
 	w.doGenWrite(ch, nil, "bug", "report")
 	if got, want := lastMsg(), "Could not open the file.  Sorry.\r\n"; got != want {
