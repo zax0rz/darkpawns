@@ -1010,6 +1010,7 @@ func executeCommand(s *Session, cmdStr string, args []string, allowAlias bool) e
 // only for command handlers whose C implementation consumes the original
 // argument remainder instead of tokenized words.
 func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool, rawArgs string) error {
+	aliased := !allowAlias
 	// Split command from arguments if args were not provided separately.
 	if len(args) == 0 {
 		cmdStr, args = splitCommandInput(cmdStr)
@@ -1065,6 +1066,7 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 				}
 				return nil
 			}
+			aliased = true
 			cmdStr, args = splitCommandInput(expanded[0])
 			// The alias replay must see the replacement text as typed
 			// (PF-193), not the tokens it re-split into.
@@ -1073,6 +1075,13 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 		}
 	}
 
+	if s != nil && s.watch.Load() != nil {
+		source := "interpreter"
+		if aliased {
+			source = "alias"
+		}
+		s.observeAction("executed", source, commandInputLine(cmdStr, args))
+	}
 	// Resolve the command body once, after descriptor alias expansion. C's
 	// command_interpreter uses d->character for the command body and the
 	// descriptor itself for output, paging, aliases, and editor state.

@@ -2,12 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, cpSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { latestRelease } from './docs-navigation.mjs';
+import { latestRelease, observerVersion, observerApiDescription } from './docs-navigation.mjs';
 import { commandGroups } from './command-taxonomy.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const web = join(root, 'website-astro');
 mkdirSync(join(web,'.generated'),{recursive:true});
-writeFileSync(join(web,'.generated/release.json'), JSON.stringify({ version: latestRelease })+'\n');
+writeFileSync(join(web,'.generated/release.json'), JSON.stringify({ version: latestRelease, observerVersion, observerApiDescription })+'\n');
 const out = join(web, '.generated/docs');
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const write = (slug, title, description, body, source, type = 'reference', audience = 'developers') => {
@@ -45,6 +45,22 @@ const apiOut = join(web,'.generated/api'); mkdirSync(apiOut,{recursive:true});
 const spec = JSON.parse(execFileSync('go',['run','./cmd/admin-openapi'],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024}));
 writeFileSync(join(apiOut,'openapi.json'),JSON.stringify(spec,null,2)+'\n');
 const apiCatalogue = [];
+function catalogue(kind, part, description, verified, sourcePath) {
+  const add = (id, title) => apiCatalogue.push({
+    id, title, description, type: 'reference',
+    audience: kind === 'admin' ? 'operators' : 'developers', verified, sourcePath,
+  });
+  const base = 'reference/api/' + kind;
+  add(base, part.info.title);
+  for (const item of Object.values(part.paths)) {
+    for (const [method, op] of Object.entries(item)) {
+      if (['get','put','post','delete','options','head','patch','trace'].includes(method) && op.operationId) {
+        add(base + '/operations/' + op.operationId, op.summary ?? op.operationId);
+      }
+    }
+  }
+  writeFileSync(join(apiOut, kind+'.json'), JSON.stringify(part,null,2)+'\n');
+}
 for (const [kind, pred] of [['public',p => !p.startsWith('/admin')], ['admin',p => p.startsWith('/admin')]]) {
   const part = {...spec, info:{...spec.info,title:`Dark Pawns ${kind} API`,description:kind === 'admin' ? 'Sign in through POST /admin/login with a level 40 implementor character. The admin console and API share the authenticated session. Read each operation for its request and response contract.' : 'Unauthenticated HTTP endpoints for server health, first-character setup status, and observed game listeners. For a playable session, see the client connection guide.'},paths:Object.fromEntries(Object.entries(spec.paths).filter(([p]) => pred(p)))};
   // Keep display titles concise while preserving the full registered summary.
@@ -57,16 +73,13 @@ for (const [kind, pred] of [['public',p => !p.startsWith('/admin')], ['admin',p 
   const apiDescription = kind === 'admin'
     ? 'Look up the Dark Pawns admin API request and response contract. Sign in with a level 40 character and use the authenticated admin console session.'
     : 'Look up the Dark Pawns public HTTP API request and response contract for health checks, initial server setup, and currently active game listeners.';
-  const addApi = (slug, title) => apiCatalogue.push({ id: slug, title, description: apiDescription, type: 'reference', audience: kind === 'admin' ? 'operators' : 'developers', verified: latestRelease, sourcePath: 'cmd/admin-openapi/main.go' });
-  addApi('reference/api/'+kind, part.info.title);
-  for (const item of Object.values(part.paths)) for (const [method, operation] of Object.entries(item)) {
-    if (['get','put','post','delete','options','head','patch','trace'].includes(method) && operation.operationId) addApi('reference/api/'+kind+'/operations/'+operation.operationId, operation.summary ?? operation.operationId);
-  }
-  writeFileSync(join(apiOut,kind+'.json'),JSON.stringify(part,null,2)+'\n');
+  catalogue(kind, part, apiDescription, latestRelease, 'cmd/admin-openapi/main.go');
 }
+const observer = JSON.parse(execFileSync('go', ['run', './cmd/observer-openapi'], { cwd: root, encoding: 'utf8' }));
+catalogue('observer', observer, observerApiDescription, observerVersion, 'pkg/observer/http.go');
 // One canonical output tree serves the README and the site.
 const media = join(root,'docs/images/generated'); const publicMedia = join(root,'website/static/media/docs');
 if(existsSync(media)){ rmSync(publicMedia,{recursive:true,force:true}); mkdirSync(publicMedia,{recursive:true}); cpSync(media,publicMedia,{recursive:true}); }
-console.log(`docs: ${releases.length} release pages, ${helpGroups.reduce((count, group) => count + group.topics.length, 0)} verbatim help topics in ${helpGroups.length} command groups, offline public/admin OpenAPI export`);
+console.log(`docs: ${releases.length} release pages, ${helpGroups.reduce((count, group) => count + group.topics.length, 0)} verbatim help topics in ${helpGroups.length} command groups, offline public/admin/observer OpenAPI export`);
 
 writeFileSync(join(apiOut,'catalogue.json'),JSON.stringify(apiCatalogue,null,2)+'\n');

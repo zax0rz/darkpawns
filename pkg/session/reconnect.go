@@ -81,6 +81,7 @@ func (s *Session) performDupeCheck() bool {
 	// The old session's transport teardown must not treat the body as its own
 	// any more: it neither goes linkdead nor unregisters the new session.
 	old.superseded.Store(true)
+	old.endObservation("disconnected")
 	m.sessions[name] = s
 	m.mu.Unlock()
 
@@ -146,6 +147,7 @@ func (s *Session) finishDupeCheck(p *game.Player, name string, olcZone int, unsw
 	s.releaseEntryName()
 	s.lastActive.Store(time.Now().UnixNano())
 	p.SetLinkless(false)
+	s.beginObservation("reconnect")
 	p.SetIdleTimer(0)
 	p.SetPlrFlag(game.PlrMailing, false)
 	p.SetPlrFlag(game.PlrWriting, false)

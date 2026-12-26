@@ -111,6 +111,7 @@ func (s *Session) stageHeartbeatText(message []byte, text string, note, literal 
 		}
 	}
 	b.frames = append(b.frames, heartbeatFrame{session: s, message: append([]byte(nil), message...), text: text, note: note, literal: literal})
+	s.moveSheet(message, b.frames[len(b.frames)-1].message)
 	b.pending[s]++
 	return true
 }
@@ -370,6 +371,7 @@ func (s *Session) stagePendingAsync(message []byte) bool {
 	}
 	s.pendingAsyncMu.Lock()
 	s.pendingAsync = append(s.pendingAsync, append([]byte(nil), message...))
+	s.moveSheet(message, s.pendingAsync[len(s.pendingAsync)-1])
 	s.pendingAsyncMu.Unlock()
 	return true
 }

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -47,14 +48,51 @@ def wait_for(url: str, proc: subprocess.Popen[bytes], log, label: str) -> None:
     raise RuntimeError(f"timed out waiting for {label} at {url}")
 
 
+def capture_observer(manifest: dict, git_head: str) -> None:
+    """Use the temporary Go library and test-only browser bridge, never a player DB."""
+    app = ROOT / "observer"
+    version = "v" + json.loads((app / "frontend/package.json").read_text())["version"]
+    sources = [
+        "observer/browser_test.go", "observer/internal/demo/demo.go", "observer/desk.go",
+        "observer/frontend/tests/browser.mjs", "observer/frontend/tests/media.mjs",
+        "observer/frontend/tests/runtime.mjs", "observer/frontend/package-lock.json",
+        "scripts/bootstrap_media_deps.sh", "scripts/media_pipeline.py",
+    ]
+    sources.extend(str(p.relative_to(ROOT)) for p in sorted((app / "frontend/src").glob("*")) if p.is_file())
+    with tempfile.TemporaryDirectory(prefix="observer-docs-") as temp:
+        env = dict(os.environ, OBSERVER_MEDIA_OUT=temp, OBSERVER_UI="1")
+        subprocess.run(["npm", "run", "build:test", "--prefix", "frontend"], cwd=app, check=True)
+        subprocess.run(
+            ["go", "test", "-count=1", "-tags", "observerui", "-run", "^TestBrowser$", "."],
+            cwd=app, env=env, check=True,
+        )
+        manifest["media"] = [m for m in manifest["media"] if not Path(m["path"]).name.startswith("observer-")]
+        for view in ("first", "reading", "find"):
+            image = Path(temp) / f"observer-{view}.png"
+            output = Path("docs/images/generated") / image.name
+            meta = json.loads(image.with_suffix(".json").read_text())
+            shutil.copyfile(image, ROOT / output)
+            manifest["media"].append({
+                "path": str(output), "alt": meta["alt"], "sources": sources,
+                "release": version, "git_head": git_head,
+            })
+
+
 def main() -> int:
+    manifest_path = ROOT / "docs/images/generated/manifest.json"
+    git_head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    if os.environ.get("MEDIA_SCOPE") == "observer":
+        # Keep the provenance of the last full run. Only these entries are new.
+        manifest = json.loads(manifest_path.read_text())
+        capture_observer(manifest, git_head)
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        return 0
     preflight()
     release = subprocess.run(
         ["git", "describe", "--tags", "--abbrev=0"], cwd=ROOT,
         capture_output=True, text=True, check=False,
     )
     release_name = release.stdout.strip() if release.returncode == 0 else "unreleased"
-    git_head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     with tempfile.TemporaryDirectory(prefix="darkpawns-media-") as temp:
         tempdir = Path(temp)
         go_log_path, vite_log_path = tempdir / "preview.log", tempdir / "vite.log"
@@ -91,7 +129,6 @@ def main() -> int:
             cli = subprocess.run([sys.executable, "scripts/capture_media_cli.py"], cwd=ROOT, env=env, check=False)
             if cli.returncode:
                 return cli.returncode
-            manifest_path = ROOT / "docs/images/generated/manifest.json"
             manifest = json.loads(manifest_path.read_text())
             manifest["release"] = release_name
             manifest["git_head"] = git_head
@@ -116,6 +153,7 @@ def main() -> int:
                     "path": f"docs/images/generated/{name}", "alt": alt,
                     "sources": sources, "release": release_name,
                 })
+            capture_observer(manifest, git_head)
             for item in manifest["media"]:
                 if "scripts/media_pipeline.py" not in item["sources"]:
                     item["sources"].append("scripts/media_pipeline.py")

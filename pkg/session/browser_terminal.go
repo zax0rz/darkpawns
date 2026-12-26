@@ -69,6 +69,7 @@ func renderForBrowserTerminalTracked(s *Session, msg []byte) ([]byte, bool) {
 	}
 	if ok && s != nil {
 		f = s.TrackPrompt(f)
+		s.ObserveTerminal(msg, f)
 	}
 	if !ok {
 		var sm struct {

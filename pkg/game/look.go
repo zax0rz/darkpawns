@@ -20,9 +20,9 @@ type ObservationResult struct {
 	Messages     []ObservationMessage
 	Room         *RoomView
 	Events       []SemanticEvent
-	// viewer is the player a room render (Room != nil) was built for; the
-	// renderer reports that room to the out-of-band observer once the text
-	// has been delivered.
+	// viewer identifies the recipient of room and navigation text. Only
+	// an actual Room view reports a position to the out-of-band observer.
+	// A directional preview or exits list must never change that position.
 	viewer *Player
 	// door is the exit whose state the text stated (look <direction>); the
 	// renderer reports it to the out-of-band observer once the text has been
@@ -240,6 +240,9 @@ func (r *ObservationResult) act(ch combat.Combatant, target Actor, obj *ObjectIn
 // canonical act() delivery path.
 func (w *World) RenderObservationMessages(result ObservationResult) {
 	for _, message := range result.Messages {
+		if result.viewer != nil && w != nil && w.ObserverText != nil && (message.Literal || message.Verbatim || message.Bare) {
+			w.ObserverText(result.viewer, message.Format)
+		}
 		// bare and verbatim are C's send_to_char writes: the bare ones carry no
 		// line ending (the list brackets, src/act.informative.c:823-833), the
 		// verbatim ones a whole buffer a framed act() line could not reproduce.
@@ -925,6 +928,7 @@ func characterInventory(target Actor) []*ObjectInstance {
 // complete destination room without moving the character.
 func (w *World) DoLookDirection(ch combat.Combatant, direction int) ObservationResult {
 	var result ObservationResult
+	result.viewer, _ = ch.(*Player)
 	if ch.GetFightingBody() != nil {
 		result.literal(ch, "You're a little busy right now!")
 		return result
@@ -1049,6 +1053,7 @@ func (w *World) DoLookIn(ch combat.Combatant, arg string) ObservationResult {
 // exposes them.
 func (w *World) DoExits(ch combat.Combatant) ObservationResult {
 	var result ObservationResult
+	result.viewer, _ = ch.(*Player)
 	if observationBodyAffected(ch, affBlind) {
 		result.literal(ch, "You can't see a damned thing, you're blind!")
 		return result

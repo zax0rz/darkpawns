@@ -71,6 +71,7 @@ import (
 	"github.com/zax0rz/darkpawns/pkg/metrics"
 	"github.com/zax0rz/darkpawns/pkg/mudlog"
 	"github.com/zax0rz/darkpawns/pkg/notify"
+	"github.com/zax0rz/darkpawns/pkg/observer"
 	"github.com/zax0rz/darkpawns/pkg/parser"
 	"github.com/zax0rz/darkpawns/pkg/scripting"
 	"github.com/zax0rz/darkpawns/pkg/session"
@@ -298,6 +299,7 @@ func main() {
 	// reads wld/, mob/, obj/ and zon/ directly out of the directory it is
 	// handed, and handing it lib/ fails with "parse rooms: open lib/wld".
 	var (
+		observerDir     = flag.String("observer-grants", "", "Private directory of spectator grants (off when empty)")
 		greetingOverlay = flag.Bool("greeting-overlay", false, "Replace only the dated pwipe line with the build version; preserve the original credits")
 		worldDir        = flag.String("world", defaultWorldDir, "World data directory: the one holding wld/, mob/, obj/, zon/ and shp/")
 		scriptsDir      = flag.String("scripts", "", "Lua script directory (defaults to <world>/scripts)")
@@ -402,7 +404,7 @@ func main() {
 		slog.Error("resolving world path", "error", err)
 		os.Exit(1)
 	}
-	for _, d := range []*string{worldDir, scriptsDir, webDir, staticDir} {
+	for _, d := range []*string{worldDir, scriptsDir, webDir, staticDir, observerDir} {
 		if *d != "" {
 			if abs, aerr := filepath.Abs(*d); aerr == nil {
 				*d = abs
@@ -651,6 +653,17 @@ func main() {
 	}
 
 	manager := session.NewManager(gameWorld, gameStore)
+	var feed *observer.Hub
+	if *observerDir != "" {
+		feedCtx, stopFeed := context.WithCancel(context.Background())
+		defer stopFeed()
+		var openErr error
+		feed, openErr = observer.Open(feedCtx, *observerDir, commit)
+		if openErr != nil {
+			fatal("Observer setup: %v", openErr)
+		}
+		manager.SetObserver(feed)
+	}
 	// L1-005: guard the empty-world window before any listener uses these
 	// binds. The no-DB development/oracle configuration is exempt — no
 	// persistent store, no first-character race to lose.
@@ -766,6 +779,9 @@ func main() {
 			loopHealth.PulseCompleted()
 		},
 		OnDrainInput: func() {
+			if feed != nil {
+				feed.Pulse()
+			}
 			// DP-1201: per-pulse command drain (comm.c:603). Drains one queued
 			// command per session when its wait reaches 0. Runs every tick, at
 			// the top of heartbeat before OnPerformViolence.
@@ -843,6 +859,9 @@ func main() {
 
 	// Setup HTTP routes
 	rootMux := &trackedMux{inner: http.DefaultServeMux}
+	if feed != nil {
+		rootMux.Handle("/observer/", http.StripPrefix("/observer", feed.Handler()))
+	}
 	// apiDoc is the single OpenAPI document for the HTTP API. Huma generates
 	// it from the registered operations; the root API below serves it at
 	// /openapi.json, /api/openapi.json mirrors it, and the admin router adds

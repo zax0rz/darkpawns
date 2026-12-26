@@ -502,6 +502,7 @@ func cmdScore(s *Session) error {
 	// comm.c:1615-1640). Preserve that split: terminal text normalization
 	// would terminate an odd-length affect list here and prompt framing would
 	// add a second CRLF.
+	s.allowObservation(buf.String())
 	s.sendLiteralText(buf.String())
 	return nil
 }
