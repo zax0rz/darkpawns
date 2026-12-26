@@ -308,6 +308,7 @@ func TestSettingsAuditHistoryEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = logger.Close() })
 	handler, err := NewRouter(newOLCTestWorld(t), logger, NewLogBuffer(10), database, nil, WithSettings(manager))
 	if err != nil {
 		t.Fatal(err)

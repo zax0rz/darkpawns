@@ -251,14 +251,12 @@ func TestAgentStore_TriageSummaries(t *testing.T) {
 }
 
 func TestAgentStore_PersistenceFailureReturnsError(t *testing.T) {
-	// Create a read-only directory so the atomic save cannot complete.
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatalf("chmod failed: %v", err)
+	// A directory where the temporary file goes stops the atomic save on every
+	// platform, and as root.
+	path := filepath.Join(t.TempDir(), "admin_store.json")
+	if err := os.Mkdir(path+".tmp", 0o700); err != nil {
+		t.Fatal(err)
 	}
-	defer os.Chmod(dir, 0o755) // best-effort cleanup
-
-	path := filepath.Join(dir, "admin_store.json")
 	store, err := NewAgentStore(path)
 	if err != nil {
 		t.Fatalf("NewAgentStore failed: %v", err)

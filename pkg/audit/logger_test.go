@@ -53,8 +53,23 @@ func TestAuditLogger_CloseClosesAfterSyncFailure(t *testing.T) {
 	}
 }
 
+// closeGlobalLogger closes and clears the package logger when the test ends.
+// Windows can't delete the test's directory while the log is open.
+func closeGlobalLogger(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		loggerMu.Lock()
+		defer loggerMu.Unlock()
+		if globalLogger != nil {
+			_ = globalLogger.Close()
+			globalLogger = nil
+		}
+	})
+}
+
 func TestAuditInit_RepeatedCalls(t *testing.T) {
 	tmpDir := t.TempDir()
+	closeGlobalLogger(t)
 	first := filepath.Join(tmpDir, "audit1.log")
 	second := filepath.Join(tmpDir, "audit2.log")
 
@@ -111,6 +126,7 @@ func TestAuditInit_FailedReplacementKeepsCurrentLogger(t *testing.T) {
 
 func TestAuditInit_ConcurrentLogEvent(t *testing.T) {
 	tmpDir := t.TempDir()
+	closeGlobalLogger(t)
 	first := filepath.Join(tmpDir, "audit1.log")
 	second := filepath.Join(tmpDir, "audit2.log")
 
@@ -317,7 +333,7 @@ func TestInitRoutesGlobalSecurityEventsToFile(t *testing.T) {
 	if err := Init(path); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
-	t.Cleanup(func() { globalLogger = nil })
+	closeGlobalLogger(t)
 
 	LogSecurityEvent("login_failed", "no stored password hash", "Tester", "10.0.0.1")
 
