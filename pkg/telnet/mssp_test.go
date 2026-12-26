@@ -3,6 +3,7 @@ package telnet
 import (
 	"bufio"
 	"bytes"
+	"maps"
 	"net"
 	"strconv"
 	"strings"
@@ -134,12 +135,7 @@ func TestSendMSSP(t *testing.T) {
 		"NAME":          "Dark Pawns",
 		"PLAYERS":       "1", // only the visible mortal; wizinvis immortal hidden, no sessions exist
 		"CREATED":       "1994",
-		"WEBSITE":       "https://darkpawns.org",
-		"CONTACT":       "zdgreene@gmail.com",
-		"DISCORD":       "https://discord.gg/cGt8cjRQ3E",
-		"ICON":          "https://darkpawns.org/icon-512.png",
 		"DESCRIPTION":   "Dark Pawns is a dark-fantasy MUD first opened in September 1994, faithfully restored in Go from the surviving CircleMUD 3.0 C source and world files.",
-		"LOCATION":      "United States",
 		"GENRE":         "Fantasy",
 		"GAMEPLAY":      "Hack and Slash",
 		"STATUS":        "Live",
@@ -161,22 +157,85 @@ func TestSendMSSP(t *testing.T) {
 		"PAY FOR PERKS": "0",
 	}
 
+	t.Cleanup(func() { msspIdentity.Store(nil) })
+	check := func(t *testing.T, fields, want map[string]string) {
+		t.Helper()
+		for name, value := range want {
+			if got := fields[name]; got != value {
+				t.Errorf("MSSP %s = %q, want %q", name, got, value)
+			}
+		}
+	}
+	operatorFields := []string{"WEBSITE", "CONTACT", "DISCORD", "ICON", "LOCATION"}
+	checkAbsent := func(t *testing.T, fields map[string]string, names ...string) {
+		t.Helper()
+		for _, name := range names {
+			if got, ok := fields[name]; ok {
+				t.Errorf("MSSP %s = %q, want the field omitted", name, got)
+			}
+		}
+	}
+
+	// A self-hosted server that configured nothing must not describe itself
+	// with the official server's details. PORT is absent because no listener
+	// runs here; TestMSSPAdvertisesTLSPort covers the bound port.
+	t.Run("unconfigured", func(t *testing.T) {
+		msspIdentity.Store(nil)
+		fields := run(t)
+		check(t, fields, wantCommon)
+		checkAbsent(t, fields, append(operatorFields, "PORT")...)
+		for name, value := range fields {
+			if strings.Contains(value, "@") || strings.Contains(value, "darkpawns.org") {
+				t.Errorf("unconfigured MSSP %s = %q names the official server", name, value)
+			}
+		}
+	})
+
+	t.Run("configured", func(t *testing.T) {
+		SetMSSPIdentity(MSSPIdentity{
+			Name:        "Example Pawns",
+			Description: "An example world.",
+			Website:     "https://mud.example.invalid",
+			Contact:     "admin@example.invalid",
+			Discord:     "https://discord.example.invalid/invite",
+			Icon:        "https://mud.example.invalid/icon.png",
+			Location:    "Canada",
+		})
+		want := maps.Clone(wantCommon)
+		maps.Copy(want, map[string]string{
+			"NAME":        "Example Pawns",
+			"DESCRIPTION": "An example world.",
+			"WEBSITE":     "https://mud.example.invalid",
+			"CONTACT":     "admin@example.invalid",
+			"DISCORD":     "https://discord.example.invalid/invite",
+			"ICON":        "https://mud.example.invalid/icon.png",
+			"LOCATION":    "Canada",
+		})
+		check(t, run(t), want)
+	})
+
+	// The standalone server reads these from its environment unvalidated, so a
+	// value that would forge a field or end the frame is dropped here.
+	t.Run("frame-breaking values are dropped", func(t *testing.T) {
+		SetMSSPIdentity(MSSPIdentity{
+			Name:     "Forged\x01PLAYERS\x02999",
+			Contact:  "a\xff\xf0b",
+			Location: "Canada",
+		})
+		fields := run(t)
+		check(t, fields, wantCommon)
+		check(t, fields, map[string]string{"LOCATION": "Canada"})
+		checkAbsent(t, fields, "CONTACT")
+	})
+
 	t.Run("legacy relay environment does not change MSSP", func(t *testing.T) {
+		msspIdentity.Store(nil)
 		t.Setenv("GRAPEVINE_MODE", "full")
 		t.Setenv("GRAPEVINE_URL", "wss://legacy.invalid/socket")
 		t.Setenv("GRAPEVINE_CLIENT_ID", "legacy-client")
 		t.Setenv("GRAPEVINE_CLIENT_SECRET", "legacy-secret")
 		fields := run(t)
-		for name, want := range wantCommon {
-			if got := fields[name]; got != want {
-				t.Errorf("MSSP %s = %q, want %q", name, got, want)
-			}
-		}
-		if got, ok := fields["INTERMUD"]; ok {
-			t.Errorf("MSSP INTERMUD = %q, want the field omitted", got)
-		}
-		if got := fields["CREATED"]; got != "1994" {
-			t.Errorf("MSSP CREATED = %q, want 1994", got)
-		}
+		check(t, fields, wantCommon)
+		checkAbsent(t, fields, "INTERMUD")
 	})
 }

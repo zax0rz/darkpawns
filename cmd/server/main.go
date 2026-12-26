@@ -1068,6 +1068,8 @@ func main() {
 		slog.Info("Discord Rich Presence offered over GMCP", "application_id_set", appID != "", "invite_url", inviteURL)
 	}
 
+	telnet.SetMSSPIdentity(msspIdentityFromEnv())
+
 	exitOnStartupFailure := func() {
 		gameWorld.StopAITicker()
 		loopCancel()
