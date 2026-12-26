@@ -90,9 +90,10 @@ GoReleaser's built-in publishers against the signed archives:
 - **Scoop bucket** `darkpawns/scoop-packages` (Windows manifest),
 - **winget**: manifests committed to a versioned branch of
   `darkpawns/winget-pkgs` (a fork of `microsoft/winget-pkgs`); the job then
-  opens the pull request (`scripts/winget-pull-request.sh`). The first
-  submission of a new package identifier is reviewed by the winget team, so
-  expect a human delay there.
+  opens the pull request, unless one of ours is still open (see
+  [WinGet pull requests](#winget-pull-requests)). The first submission of a
+  new package identifier is reviewed by hand by the winget team, which can
+  take months.
 - **Docker** `ghcr.io/darkpawns/darkpawns`, a multi-arch image
   (linux/amd64, linux/arm64) built from the signed archives with this run's
   checksum verification, tagged `vX.Y.Z` and `latest`, running as a
@@ -142,6 +143,37 @@ repository the token's owner can push to, so the token lives only in the
 protected environment and expires after 90 days; a dedicated account that
 belongs only to the `darkpawns` organization would narrow it further. The
 organization must allow classic tokens (Settings → Personal access tokens).
+
+### WinGet pull requests
+
+`scripts/publish-package-channels.sh` keeps at most one DarkPawns.DarkPawns pull
+request open on `microsoft/winget-pkgs`. After it pushes Homebrew, Scoop and the
+versioned branch of `darkpawns/winget-pkgs`, it checks for pull requests from
+the `darkpawns` fork:
+
+| Open pull request | What the script does |
+|---|---|
+| None | Opens one |
+| One from this tag's branch | Reuses it |
+| One from another version's branch | Opens nothing, and prints a warning that names it |
+
+The third case is not a failure: the job stays green, and the warning also
+appears in the run's summary. The new version is not submitted, though. When the
+open pull request has merged or closed, submit the newest version by hand from
+the branch the job already pushed, using the title rule below:
+
+```sh
+gh pr create --repo microsoft/winget-pkgs --base master \
+  --head darkpawns:vX.Y.Z --title "Update: DarkPawns.DarkPawns version X.Y.Z"
+```
+
+If you skip that, the next release opens its own pull request as usual.
+
+The title starts with "New Package" until `manifests/d/DarkPawns/DarkPawns` exists
+on the `master` branch of `microsoft/winget-pkgs`, and with "Update" after that.
+The script checks each time, so there is no setting to change when the first
+submission is accepted. If GitHub can't answer either check, the script fails and
+the workflow retries it.
 
 ### Dry run (no publishing)
 
