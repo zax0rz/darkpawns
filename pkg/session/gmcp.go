@@ -50,6 +50,7 @@ var gmcpModules = map[string]int{
 	"World":            1,
 	"Help.Topic":       1,
 	"External.Discord": 1,
+	"MUDcast":          1,
 }
 
 // MsgGMCP carries one encoded GMCP message from the session to a telnet
@@ -249,6 +250,26 @@ func (s *Session) HandleGMCP(pkg, payload string) {
 		s.sendGMCPDiscordStatus()
 	case "external.discord.get":
 		s.sendGMCPDiscordStatus()
+	case "mudcast.pair", "mudcast.start":
+		if s.GMCPEnabled() {
+			s.handleMUDcastPair(payload)
+		}
+	case "mudcast.mask":
+		if s.GMCPEnabled() {
+			s.handleMUDcastMask(payload)
+		}
+	case "mudcast.panic":
+		if s.GMCPEnabled() {
+			s.handleMUDcastPanic(payload)
+		}
+	case "mudcast.clip":
+		if s.GMCPEnabled() {
+			s.handleMUDcastClip(payload)
+		}
+	case "mudcast.stop":
+		if s.GMCPEnabled() {
+			s.handleMUDcastStop()
+		}
 	}
 }
 
@@ -379,6 +400,7 @@ func (s *Session) sendGMCPChanged(pkg string, data any, last *string) {
 }
 
 func (s *Session) sendGMCPRaw(pkg, payload string) {
+	s.forwardMUDcastGMCP(pkg, payload)
 	msg, err := json.Marshal(ServerMessage{Type: MsgGMCP, Data: GMCPData{Package: pkg, JSON: payload}})
 	if err != nil {
 		slog.Error("GMCP envelope marshal failed", "package", pkg, "error", err)
@@ -458,6 +480,7 @@ func (s *Session) gmcpSync() {
 	}
 	s.gmcp.syncMu.Lock()
 	defer s.gmcp.syncMu.Unlock()
+	defer s.stampMUDcastSource()()
 	p := s.player
 	s.sendGMCPChanged("Char.Name", gmcpCharName{Name: p.GetName()}, &s.gmcp.lastName)
 	s.gmcpVitalsLocked()
@@ -479,6 +502,7 @@ func (s *Session) gmcpVitals() {
 	}
 	s.gmcp.syncMu.Lock()
 	defer s.gmcp.syncMu.Unlock()
+	defer s.stampMUDcastSource()()
 	s.gmcpVitalsLocked()
 	s.gmcpCombatLocked(s.player)
 }
