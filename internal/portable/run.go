@@ -95,7 +95,7 @@ func run(ctx context.Context, bundle, instance string, in io.Reader, out, errOut
 		return err
 	}
 	cmd.Dir = lib
-	cmd.Env = instanceEnv(os.Environ(), bundle, instance, cfg)
+	cmd.Env = launchEnv(os.Environ(), bundle, instance, cfg)
 	// The settings file and the scoped launcher capability are the console's
 	// two bridges: settings.json is the game-owned config this run reads, and
 	// the scoped token reaches only update/restart transactions — never a
