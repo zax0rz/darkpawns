@@ -2639,6 +2639,9 @@ type Session struct {
 	// gmcp.go. It is independent of wantsStructuredData, which also changes
 	// text delivery (the pager) and so must never follow from GMCP.
 	gmcp gmcpState
+	// mudcast holds optional server-initiated GMCP MUDcast 1 streaming state;
+	// see mudcast.go.
+	mudcast mudcastState
 
 	// Character creation state
 	creationReplacement *db.PlayerRecord // Deleted record retained until accepted stats.

@@ -4,6 +4,61 @@ Every change to `src/` bumps `VERSION` and adds an entry here. The server
 announces the version through GMCP `Client.GUI`, and Mudlet reinstalls the
 package when it changes, so an unbumped change never reaches players.
 
+## 1.5.0 (2026-12-27)
+
+- Corrected the MUDcast consent preview, help and README to the server's
+  strictly typed capture (superseding the 1.4.0 scope description, which
+  described the retired heuristic line tee):
+  - Streamed: only a typed room view (room name, description, exits and
+    visible occupants/items, without colour codes) plus the `Char.Vitals`,
+    `Char.Status` (no gold), `Char.Combat` and `Room.Info` projections.
+    There is no ordinary line channel: public speech, tells/whispers/asks,
+    party/group and clan chat, wiznet, mail, prompts, inventory/score/help
+    output, combat prose, anything typed, and every other GMCP package
+    (`Comm.Channel.Text`, `Group.Info`, `Char.Items`, `Room.Entities`, ...)
+    are never streamed. No party chat is ever requested.
+  - Clips are now an explicit opt-in at review time: `dp live [title]`
+    previews and arms clips off; `dp live clips [on|off] [title]` (bare
+    `clips` = on) previews and arms clips on/off. The preview always shows
+    the exact title and clips state.
+  - `dp live confirm` sends ONLY the previously reviewed options,
+    including an explicit `allow_clips` boolean (`false` by default, so
+    this package never relies on a server default). A confirm naming a
+    changed title is rejected and re-previewed, never sent; a confirm
+    with nothing pending is rejected. Pending/pairing/live state clears
+    on disconnect/reconnect, error and stop.
+  - `dp clip [title]` now only *requests* a clip and says so; "saved" is
+    shown only when the hub acknowledgement arrives. No credentials are
+    handled by the package at any step.
+
+## 1.4.0 (2026-12-27)
+
+- MUDcast going live now needs explicit consent and validates the pairing
+  link before showing it:
+  - `dp live [title]` only explains what the server streams and arms the
+    request (sends nothing); `dp live confirm [title]` sends the single
+    `MUDcast.Pair` GMCP request with the title only. No game commands are
+    sent and no pairing/device secrets are handled by the package.
+  - Pairing codes are format-checked and verification links must be plain
+    `https` URLs (http only for a local hub) with no userinfo disguise;
+    anything else is withheld with instructions to open the hub directly.
+    The `verify_url_complete` duplicate is never shown.
+  - The consent notice states the server's real scope: room text, public
+    combat/speech and non-private printed output, plus `Char.Vitals`,
+    `Char.Status`, `Room.Info` and public-channel GMCP. Tells, whispers,
+    clan and group/party chat, wiznet, mail and all other GMCP (party
+    info included) are never included by this package; no party-chat
+    option is ever requested.
+  - Local pairing/pending state is tracked so repeat `dp live` while a
+    pairing is in progress does not spam requests, and errors or a
+    stopped/live status clear it.
+
+## 1.3.0 (2026-12-26)
+
+- Added client-swallowed MUDcast out-of-band GMCP controls (`MUDcast 1`):
+  - `dp live [title]`, `dp mask`, `dp blackout`, `dp unmask`, `dp panic`, `dp clip [title]`, and `dp stop` (never send game commands or alter game text; title casing preserved).
+  - Event handlers for `gmcp.MUDcast.PairCode`, `gmcp.MUDcast.Status`, `gmcp.MUDcast.ClipCreated`, and `gmcp.MUDcast.Error`, maintaining `DarkPawns.mudcast` state.
+
 ## 1.2.0 (2026-12-13)
 
 - Expanded dock powered by the new GMCP packages:

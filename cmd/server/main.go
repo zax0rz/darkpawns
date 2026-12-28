@@ -44,6 +44,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -54,6 +55,7 @@ import (
 	"syscall"
 	"time"
 
+	mudcast "github.com/mudcast/mudcast/sdk/go"
 	"github.com/zax0rz/darkpawns/internal/bootmarker"
 	"github.com/zax0rz/darkpawns/internal/dpclock"
 	"github.com/zax0rz/darkpawns/internal/launchctl"
@@ -1079,6 +1081,31 @@ func main() {
 		})
 		slog.Info("Discord Rich Presence offered over GMCP", "application_id_set", appID != "", "invite_url", inviteURL)
 	}
+	// Offer server-initiated streaming over GMCP MUDcast 1 (MCSP; RFC 8628
+	// device pairing + structural privacy tee). Off unless DP_MUDCAST_HUB_URL
+	// is set to a validated hub URL: https is required outside loopback, and
+	// http is accepted only for loopback hosts. An invalid hub URL, min-delay,
+	// or signing-key option disables MUDcast for this boot without refusing
+	// the game itself, and never falls back to plaintext or unattested
+	// streaming. No go-live external announce is wired: announcing at connect
+	// time would leak stream metadata before the delayed publication horizon
+	// (t_pub), so OnGoLive stays nil.
+	if mudcastCfg, mudcastEnabled, mudcastErr := mudcastConfigFromEnv(os.LookupEnv); mudcastErr != nil {
+		slog.Error("MUDcast disabled: invalid configuration", "error", mudcastErr)
+	} else if mudcastEnabled {
+		session.SetMUDcastConfig(mudcastCfg)
+		hubHost := ""
+		if hubParsed, parseErr := url.Parse(mudcastCfg.HubURL); parseErr == nil {
+			hubHost = hubParsed.Host
+		}
+		slog.Info("MUDcast 1 offered over GMCP",
+			"hub_host", hubHost,
+			"min_delay_sec", mudcastCfg.MinDelaySec,
+			"domain", mudcastCfg.Domain,
+			"signing_kid", mudcastCfg.SigningKID,
+			"attestation_enabled", mudcastCfg.SigningKey != "",
+		)
+	}
 
 	telnet.SetMSSPIdentity(msspIdentityFromEnv())
 
@@ -1264,6 +1291,172 @@ func main() {
 	if serverErr {
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: graceful shutdown completed above
 	}
+}
+
+// MUDcast (MCSP) configuration defaults. The hub URL is the only opt-in:
+// DP_MUDCAST_HUB_URL enables streaming, and the remaining DP_MUDCAST_*
+// variables below refine it only when the hub URL is set. Play/live URLs are
+// fixed Dark Pawns values rather than operator input.
+const (
+	mudcastDefaultMinDelaySec = 90
+	mudcastMaxMinDelaySec     = 3600
+	mudcastDefaultSigningKID  = "dp-2026-01"
+	mudcastDefaultDomain      = "darkpawns.org"
+	mudcastPlayURL            = "https://darkpawns.org/play"
+	mudcastLiveURL            = "https://darkpawns.org/live"
+)
+
+// isLoopbackHostname reports whether a URL hostname names this host only:
+// the localhost name or a loopback IP literal.
+func isLoopbackHostname(host string) bool {
+	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if name == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(name)
+	return ip != nil && ip.IsLoopback()
+}
+
+// validateMUDcastHubURL checks a hub base URL for plaintext or credential
+// risk and returns its normalized form. Errors never echo the raw value,
+// which may carry credentials.
+func validateMUDcastHubURL(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	for _, r := range s {
+		if r <= ' ' || r == 0x7f {
+			return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: contains whitespace or control characters")
+		}
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "https" && scheme != "http" {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: scheme must be https (http is allowed only on loopback)")
+	}
+	host := u.Hostname()
+	if host == "" {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: missing host")
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: must not contain credentials")
+	}
+	if u.RawQuery != "" || u.ForceQuery {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: must not contain a query")
+	}
+	if u.Fragment != "" {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: must not contain a fragment")
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: host must name a hub address")
+	}
+	if scheme == "http" && !isLoopbackHostname(host) {
+		return "", fmt.Errorf("invalid DP_MUDCAST_HUB_URL: https is required outside loopback")
+	}
+	u.Scheme = scheme
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
+}
+
+func parseMUDcastMinDelay(raw string) (int, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return mudcastDefaultMinDelaySec, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 || n > mudcastMaxMinDelaySec {
+		return 0, fmt.Errorf("invalid DP_MUDCAST_MIN_DELAY %q: must be an integer in [0, %d]", raw, mudcastMaxMinDelaySec)
+	}
+	return n, nil
+}
+
+func validateMUDcastKID(kid string) error {
+	if len(kid) == 0 || len(kid) > 64 {
+		return fmt.Errorf("invalid DP_MUDCAST_SIGNING_KID")
+	}
+	for _, r := range kid {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_' && r != '.' {
+			return fmt.Errorf("invalid DP_MUDCAST_SIGNING_KID")
+		}
+	}
+	return nil
+}
+
+func validateMUDcastDomain(domain string) error {
+	d := strings.ToLower(strings.TrimSpace(domain))
+	if len(d) == 0 || len(d) > 253 || !strings.Contains(d, ".") {
+		return fmt.Errorf("invalid DP_MUDCAST_DOMAIN")
+	}
+	for _, label := range strings.Split(d, ".") {
+		if len(label) == 0 || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return fmt.Errorf("invalid DP_MUDCAST_DOMAIN")
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				return fmt.Errorf("invalid DP_MUDCAST_DOMAIN")
+			}
+		}
+	}
+	return nil
+}
+
+// mudcastConfigFromEnv resolves MCSP streaming from the environment. An
+// unset or blank DP_MUDCAST_HUB_URL leaves streaming disabled with no error;
+// any other variable alone never enables it. A set hub URL with an invalid
+// delay, signing key, key ID, or domain returns an error so the caller can
+// leave streaming disabled instead of connecting insecurely or unattested
+// when attestation was configured.
+func mudcastConfigFromEnv(lookup func(string) (string, bool)) (session.MUDcastConfig, bool, error) {
+	hubRaw, ok := lookup("DP_MUDCAST_HUB_URL")
+	if !ok || strings.TrimSpace(hubRaw) == "" {
+		return session.MUDcastConfig{}, false, nil
+	}
+	hubURL, err := validateMUDcastHubURL(hubRaw)
+	if err != nil {
+		return session.MUDcastConfig{}, false, err
+	}
+	delayRaw, _ := lookup("DP_MUDCAST_MIN_DELAY")
+	minDelay, err := parseMUDcastMinDelay(delayRaw)
+	if err != nil {
+		return session.MUDcastConfig{}, false, err
+	}
+	signingKey := ""
+	if v, present := lookup("DP_MUDCAST_SIGNING_KEY"); present {
+		signingKey = strings.TrimSpace(v)
+	}
+	if signingKey != "" {
+		if _, err := mudcast.ParseSigningKey(signingKey); err != nil {
+			return session.MUDcastConfig{}, false, fmt.Errorf("invalid DP_MUDCAST_SIGNING_KEY: %w", err)
+		}
+	}
+	signingKID := mudcastDefaultSigningKID
+	if v, present := lookup("DP_MUDCAST_SIGNING_KID"); present && strings.TrimSpace(v) != "" {
+		signingKID = strings.TrimSpace(v)
+		if err := validateMUDcastKID(signingKID); err != nil {
+			return session.MUDcastConfig{}, false, err
+		}
+	}
+	domain := mudcastDefaultDomain
+	if v, present := lookup("DP_MUDCAST_DOMAIN"); present && strings.TrimSpace(v) != "" {
+		domain = strings.ToLower(strings.TrimSpace(v))
+		if err := validateMUDcastDomain(domain); err != nil {
+			return session.MUDcastConfig{}, false, err
+		}
+	}
+	return session.MUDcastConfig{
+		HubURL:      hubURL,
+		MinDelaySec: minDelay,
+		PlayURL:     mudcastPlayURL,
+		LiveURL:     mudcastLiveURL,
+		MUD:         "darkpawns",
+		MUDName:     "Dark Pawns",
+		Domain:      domain,
+		SigningKey:  signingKey,
+		SigningKID:  signingKID,
+		// OnGoLive is deliberately nil: no external announce is wired, so
+		// nothing leaks stream metadata before t_pub.
+	}, true, nil
 }
 
 // generateEphemeralJWTSecret returns a random hex-encoded 32-byte secret for

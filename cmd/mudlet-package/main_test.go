@@ -74,6 +74,12 @@ func TestPackageXMLRoundTrips(t *testing.T) {
 	alias := regexp.MustCompile(pkg.Aliases[0].Regex)
 	for input, want := range map[string]string{
 		"dp": "", "dp map": "map", "dp clear chat": "clear chat", "dp  clear  ": "clear",
+		"dp live Boss Raid": "live Boss Raid", "dp live confirm": "live confirm",
+		"dp live confirm Boss Raid": "live confirm Boss Raid", "dp clip Big Kill": "clip Big Kill",
+		"dp live clips Dragon Run":    "live clips Dragon Run",
+		"dp live clips on Dragon Run": "live clips on Dragon Run",
+		"dp live clips off Solo Raid": "live clips off Solo Raid",
+		"dp panic":                    "panic", "dp stop": "stop",
 	} {
 		match := alias.FindStringSubmatch(input)
 		if match == nil || match[1] != want {
@@ -143,11 +149,39 @@ function handlerCount(event)
   return n
 end
 
-yajl = {to_string = function(list)
-  local parts = {}
-  for i, v in ipairs(list) do parts[i] = '"' .. v .. '"' end
-  return "[" .. table.concat(parts, ",") .. "]"
-end}
+local function jsonEscape(s)
+  return (tostring(s):gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n'):gsub('\r', '\\r'):gsub('\t', '\\t'))
+end
+local function jsonEncode(val)
+  local t = type(val)
+  if t == "string" then return '"' .. jsonEscape(val) .. '"' end
+  if t == "number" or t == "boolean" then return tostring(val) end
+  if t == "table" then
+    local isArray, count = true, 0
+    for k in pairs(val) do
+      if type(k) ~= "number" or k < 1 or math.floor(k) ~= k then
+        isArray = false
+        break
+      end
+      count = count + 1
+    end
+    if isArray and count == #val then
+      local parts = {}
+      for i = 1, #val do parts[i] = jsonEncode(val[i]) end
+      return "[" .. table.concat(parts, ",") .. "]"
+    end
+    local keys = {}
+    for k in pairs(val) do table.insert(keys, tostring(k)) end
+    table.sort(keys)
+    local parts = {}
+    for _, k in ipairs(keys) do
+      table.insert(parts, '"' .. jsonEscape(k) .. '":' .. jsonEncode(val[k]))
+    end
+    return "{" .. table.concat(parts, ",") .. "}"
+  end
+  return "null"
+end
+yajl = {to_string = jsonEncode}
 connected = true
 function getConnectionInfo() return "darkpawns.org", 7777, connected end
 function sendGMCP(msg) record("sendGMCP", msg) end
@@ -261,9 +295,9 @@ check(sent("uninstallPackage", "generic_mapper"), "generic mapper not removed")
 check(not mapperOpenedWithGenericMapper, "the map window opened while the generic mapper was still installed")
 
 -- Loading while connected with GMCP already up negotiates immediately.
-check(not sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1","Group 1","World 1"]'), "negotiated with an empty gmcp table")
+check(not sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1","Group 1","World 1","MUDcast 1"]'), "negotiated with an empty gmcp table")
 fire("sysProtocolEnabled", "GMCP")
-check(sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1","Group 1","World 1"]'), "no Core.Supports.Add on GMCP enable")
+check(sent("sendGMCP", 'Core.Supports.Add ["Char 1","Room 1","Comm.Channel 1","Group 1","World 1","MUDcast 1"]'), "no Core.Supports.Add on GMCP enable")
 check(DarkPawns.ui.dock and not DarkPawns.ui.dock.hidden, "dock not built")
 check(DarkPawns.ui.map.z > DarkPawns.ui.dock.z, "the dock covers the map")
 
@@ -389,11 +423,13 @@ check(sent("send", "n") and sent("send", "up"), "speedwalk did not send the path
 
 -- Reloading the package replaces its handlers instead of stacking them.
 local before = handlerCount("gmcp.Room.Info")
+local beforeMC = handlerCount("gmcp.MUDcast.Status")
 reload()
 check(handlerCount("gmcp.Room.Info") == before, "reload stacked a second Room.Info handler")
+check(handlerCount("gmcp.MUDcast.Status") == beforeMC and beforeMC == 1, "reload stacked a second MUDcast.Status handler")
 
 fire("sysUninstallPackage", "darkpawns")
-check(DarkPawns.ui.dock.hidden and handlerCount("gmcp.Room.Info") == 0, "uninstall left the dock or handlers behind")
+check(DarkPawns.ui.dock.hidden and handlerCount("gmcp.Room.Info") == 0 and handlerCount("gmcp.MUDcast.Status") == 0, "uninstall left the dock or handlers behind")
 
 -- An upgrade: the new version loads into the same Lua state, where the old
 -- version's hidden dock is still held. It builds its own dock rather than
@@ -593,5 +629,318 @@ end
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// TestMUDcastControls checks that DarkPawns negotiates "MUDcast 1", going
+// live needs the explicit reviewed two-step consent ("dp live" /
+// "dp live clips" send nothing and preview the typed scope plus exact
+// title/clips options; "dp live confirm" sends ONLY those reviewed options
+// including an explicit allow_clips boolean, rejects changed titles and
+// confirms without a pending review, and pending state clears on
+// disconnect/reconnect), every dp MUDcast subcommand emits the exact
+// out-of-band GMCP payload without sending any game command, dp clip
+// promises nothing before the hub ack, pair codes/links are validated
+// before display, and incoming MUDcast.* events update state and print
+// the expected notices.
+func TestMUDcastControls(t *testing.T) {
+	_, scripts, err := Scripts(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	L := lua.NewState()
+	defer L.Close()
+	L.SetGlobal("mudletHome", lua.LString(t.TempDir()))
+	if err := L.DoString(mudletStub); err != nil {
+		t.Fatalf("stub: %v", err)
+	}
+	for _, script := range scripts {
+		if err := L.DoString(script.Source); err != nil {
+			t.Fatalf("%s fails on load: %v", script.Name, err)
+		}
+	}
+	const mudcastScenario = `
+local function check(ok, msg) if not ok then error(msg, 2) end end
+local function sent(name, value)
+  for _, c in ipairs(calls) do
+    if c.name == name and c.args[1] == value then return true end
+  end
+  return false
+end
+local function echoed(needle)
+  for _, c in ipairs(calls) do
+    if c.name == "cecho" and c.args[1]:find(needle, 1, true) then return true end
+  end
+  return false
+end
+local function countCalls(name)
+  local n = 0
+  for _, c in ipairs(calls) do
+    if c.name == name then n = n + 1 end
+  end
+  return n
+end
+
+-- Module negotiation includes MUDcast 1.
+local foundModule = false
+for _, m in ipairs(DarkPawns.modules) do
+  if m == "MUDcast 1" then foundModule = true end
+end
+check(foundModule, "DarkPawns.modules missing MUDcast 1")
+check(DarkPawns.mudcast.state == "stopped" and DarkPawns.mudcast.mask == "none" and DarkPawns.mudcast.url == "" and DarkPawns.mudcast.effectiveDelay == 0, "unexpected initial mudcast state")
+check(not DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending and not DarkPawns.mudcast.pendingAllowClips and not DarkPawns.mudcast.allowClips, "unexpected initial pairing/pending state")
+
+-- Consent step: "dp live [title]" explains the strictly typed stream and
+-- sends nothing. The exact-payload checks below also prove no
+-- delay/party-chat override is ever requested: the Pair payload is exactly
+-- the reviewed title + explicit allow_clips boolean.
+calls = {}
+DarkPawns.command("live Boss Raid")
+check(countCalls("sendGMCP") == 0, "dp live sent GMCP before confirm")
+check(echoed("[ MUDcast ] Go live? Nothing has been sent yet."), "consent notice missing opening line")
+check(echoed("typed room view") and echoed("Char.Vitals") and echoed("Char.Status") and echoed("Char.Combat") and echoed("Room.Info"), "consent notice missing typed included scope")
+check(echoed("Never streamed: ordinary game text") and echoed("public speech") and echoed("party/group and clan chat"), "consent notice missing never-streamed scope")
+check(echoed("never handles passwords or hub credentials"), "consent notice missing no-credentials line")
+check(not echoed("public combat") and not echoed("any other non-private") and not echoed("public-channel GMCP"), "consent notice still claims retired line tee")
+check(echoed("dp live confirm"), "consent notice missing confirm instruction")
+check(echoed("Title (sent only if you confirm): Boss Raid"), "consent notice missing armed title")
+check(echoed("Clips: off"), "consent notice missing clips-off preview")
+check(DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "Boss Raid" and DarkPawns.mudcast.pendingAllowClips == false, "dp live did not arm reviewed title + clips off")
+
+-- Confirm sends the armed title, case preserved, clips explicit false,
+-- and nothing else.
+DarkPawns.command("live confirm")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Boss Raid"}'), "dp live confirm payload mismatch")
+check(echoed("[ MUDcast ] Requesting pairing code..."), "dp live confirm did not print pairing request notice")
+check(DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending, "confirm did not enter pairing state")
+
+-- While pairing, another dp live does not spam a second Pair request.
+calls = {}
+DarkPawns.command("live Other Title")
+check(countCalls("sendGMCP") == 0, "dp live while pairing sent GMCP")
+check(echoed("Pairing already in progress"), "dp live while pairing gave no notice")
+
+-- An error clears pairing/pending, so consent can be armed again.
+gmcp.MUDcast = { Error = { code = "pair_failed", message = "pairing cancelled" } }
+fire("gmcp.MUDcast.Error")
+calls = {}
+DarkPawns.command("live")
+check(countCalls("sendGMCP") == 0 and DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "", "dp live after error did not re-arm empty title")
+DarkPawns.command("live confirm")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":""}'), "dp live confirm empty title payload mismatch")
+
+-- A confirm naming a changed title is rejected and re-previewed (nothing
+-- sent); confirming the re-reviewed title then sends it. A confirm naming
+-- exactly the reviewed title sends the reviewed options.
+gmcp.MUDcast = { Error = { code = "expired_token", message = "code expired" } }
+fire("gmcp.MUDcast.Error")
+calls = {}
+DarkPawns.command("live Boss Raid")
+calls = {}
+DarkPawns.command("live confirm Other Title")
+check(countCalls("sendGMCP") == 0, "confirm with changed title sent GMCP")
+check(echoed("Title changed since review -- nothing was sent"), "changed-title confirm gave no rejection notice")
+check(DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "Other Title", "changed-title confirm did not re-preview new title")
+DarkPawns.command("live confirm")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Other Title"}'), "confirm after re-review payload mismatch")
+gmcp.MUDcast = { Error = { code = "expired_token", message = "code expired" } }
+fire("gmcp.MUDcast.Error")
+DarkPawns.command("live Exact Raid")
+calls = {}
+DarkPawns.command("live confirm Exact Raid")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Exact Raid"}'), "exact-match confirm-with-title did not send reviewed options")
+
+-- A bare confirm with nothing pending is rejected outright: nothing sent,
+-- nothing armed, and a second bare confirm still sends nothing.
+gmcp.MUDcast = { Error = { code = "expired_token", message = "code expired" } }
+fire("gmcp.MUDcast.Error")
+calls = {}
+DarkPawns.command("live confirm")
+check(countCalls("sendGMCP") == 0 and echoed("Nothing to confirm: no reviewed stream is pending"), "bare dp live confirm without pending sent GMCP or gave no rejection")
+check(not DarkPawns.mudcast.pending, "bare dp live confirm without pending armed a review")
+DarkPawns.command("live confirm")
+check(countCalls("sendGMCP") == 0 and not DarkPawns.mudcast.pending, "second bare confirm without pending sent or armed")
+
+-- Clips opt-in: bare "clips" previews and sends allow_clips:true; the
+-- explicit off spelling previews and sends false.
+calls = {}
+DarkPawns.command("live clips Dragon Run")
+check(countCalls("sendGMCP") == 0 and echoed("Clips: on") and echoed("Title (sent only if you confirm): Dragon Run"), "clips-on preview missing")
+check(DarkPawns.mudcast.pendingAllowClips == true, "clips-on preview did not arm allowClips")
+DarkPawns.command("live confirm")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":true,"title":"Dragon Run"}'), "clips-on confirm payload mismatch")
+gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
+fire("gmcp.MUDcast.Error")
+calls = {}
+DarkPawns.command("live clips off Solo Raid")
+check(echoed("Clips: off") and DarkPawns.mudcast.pendingAllowClips == false, "clips-off preview mismatch")
+DarkPawns.command("live confirm")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Solo Raid"}'), "clips-off confirm payload mismatch")
+gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
+fire("gmcp.MUDcast.Error")
+
+DarkPawns.command("mask")
+check(sent("sendGMCP", 'MUDcast.Mask {"mode":"map"}'), "dp mask payload mismatch")
+
+DarkPawns.command("blackout")
+check(sent("sendGMCP", 'MUDcast.Mask {"mode":"blackout"}'), "dp blackout payload mismatch")
+
+DarkPawns.command("unmask")
+check(sent("sendGMCP", 'MUDcast.Mask {"mode":"none"}'), "dp unmask payload mismatch")
+
+DarkPawns.command("panic")
+check(sent("sendGMCP", "MUDcast.Panic {}"), "dp panic payload mismatch")
+check(echoed("[ MUDcast ] PANIC sent -- purging unpublished delay buffer and blacking out stream."), "dp panic notice missing")
+
+-- dp clip only requests: no saved promise before the hub acknowledgement.
+calls = {}
+DarkPawns.command("clip Big Kill")
+check(sent("sendGMCP", 'MUDcast.Clip {"title":"Big Kill"}'), "dp clip Big Kill payload mismatch")
+check(echoed("Clip requested"), "dp clip gave no requested notice")
+check(not echoed("Clip saved"), "dp clip promised saved before hub ack")
+
+DarkPawns.command("clip")
+check(sent("sendGMCP", 'MUDcast.Clip {"title":""}'), "dp clip empty title payload mismatch")
+
+DarkPawns.command("stop")
+check(sent("sendGMCP", "MUDcast.Stop {}"), "dp stop payload mismatch")
+
+check(countCalls("send") == 0, "MUDcast dp commands must never send game commands")
+
+-- Incoming PairCode event, with the field names the server actually sends
+-- (code, verify_url, expires_in in pkg/session/mudcast.go).
+calls = {}
+gmcp.MUDcast = {
+  PairCode = {
+    code = "K7P-9X2",
+    verify_url = "https://mudcast.darkpawns.org/pair",
+    verify_url_complete = "https://mudcast.darkpawns.org/pair?code=K7P-9X2",
+    expires_in = 300,
+  },
+}
+fire("gmcp.MUDcast.PairCode")
+check(echoed("K7P-9X2") and echoed("Visit https://mudcast.darkpawns.org/pair and enter K7P-9X2 -- expires in 300s"), "PairCode notice missing expected text")
+check(not echoed("pair?code="), "PairCode showed verify_url_complete duplicate")
+check(DarkPawns.mudcast.pairing, "valid PairCode did not keep pairing state")
+
+-- The expires_in_sec spelling still displays (older hub fixture shape).
+calls = {}
+gmcp.MUDcast.PairCode = { code = "K7P-9X2", verify_url = "https://mudcast.darkpawns.org/pair", expires_in_sec = 120 }
+fire("gmcp.MUDcast.PairCode")
+check(echoed("expires in 120s"), "expires_in_sec spelling not displayed")
+
+-- A non-https (non-local) link is withheld: the code shows, the bad URL
+-- and the complete-URL duplicate never do.
+calls = {}
+gmcp.MUDcast.PairCode = {
+  code = "GOOD-123",
+  verify_url = "http://evil.example/pair",
+  verify_url_complete = "https://evil.example/complete?code=LEAKME",
+  expires_in = 60,
+}
+fire("gmcp.MUDcast.PairCode")
+check(echoed("GOOD-123") and echoed("Pairing link withheld"), "invalid pair link was not withheld")
+check(not echoed("evil.example") and not echoed("LEAKME"), "invalid pair link or complete URL was shown")
+
+-- A userinfo-disguised https link is likewise withheld.
+calls = {}
+gmcp.MUDcast.PairCode = { code = "GOOD-456", verify_url = "https://darkpawns.org@evil.example/pair" }
+fire("gmcp.MUDcast.PairCode")
+check(echoed("Pairing link withheld") and not echoed("evil.example"), "userinfo pair link was shown")
+
+-- A malformed code (cecho tags) is rejected whole: nothing echoed, and
+-- pairing state clears so the player can retry consent from scratch.
+calls = {}
+gmcp.MUDcast.PairCode = { code = "<yellow>EVIL</yellow>", verify_url = "https://mudcast.darkpawns.org/pair" }
+fire("gmcp.MUDcast.PairCode")
+check(echoed("Pairing code rejected") and not echoed("EVIL"), "malformed pair code was shown")
+check(not DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending, "rejected PairCode left pairing state set")
+
+-- Incoming Status: live -> mask change -> stopped.
+calls = {}
+gmcp.MUDcast.Status = {
+  state = "live",
+  mask = "none",
+  url = "https://mudcast.darkpawns.org/s/abc",
+  effective_delay_sec = 90,
+}
+fire("gmcp.MUDcast.Status")
+check(DarkPawns.mudcast.state == "live" and DarkPawns.mudcast.mask == "none" and DarkPawns.mudcast.url == "https://mudcast.darkpawns.org/s/abc" and DarkPawns.mudcast.effectiveDelay == 90, "Status live did not update state")
+check(not DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending, "Status live left pairing/pending set")
+check(echoed("[ MUDcast ] ● LIVE (90s delay) — https://mudcast.darkpawns.org/s/abc"), "Status live notice missing")
+
+calls = {}
+gmcp.MUDcast.Status = {
+  state = "live",
+  mask = "blackout",
+  url = "https://mudcast.darkpawns.org/s/abc",
+  effective_delay_sec = 90,
+}
+fire("gmcp.MUDcast.Status")
+check(DarkPawns.mudcast.mask == "blackout", "Status mask did not update state")
+check(echoed("[ MUDcast ] Mask: blackout"), "Status mask notice missing")
+
+-- Sending a mask command after Status updated mudcast.mask must still work.
+calls = {}
+DarkPawns.command("unmask")
+check(sent("sendGMCP", 'MUDcast.Mask {"mode":"none"}'), "dp unmask failed after Status updated mudcast.mask")
+
+calls = {}
+gmcp.MUDcast.Status = {
+  state = "stopped",
+  mask = "none",
+  url = "",
+  effective_delay_sec = 0,
+}
+fire("gmcp.MUDcast.Status")
+check(DarkPawns.mudcast.state == "stopped" and DarkPawns.mudcast.mask == "none" and DarkPawns.mudcast.url == "" and DarkPawns.mudcast.effectiveDelay == 0, "Status stopped did not reset state")
+check(not DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending, "Status stopped left pairing/pending set")
+check(echoed("[ MUDcast ] Stream stopped."), "Status stopped notice missing")
+
+-- Incoming ClipCreated event.
+calls = {}
+gmcp.MUDcast.ClipCreated = { url = "https://mudcast.darkpawns.org/clips/123" }
+fire("gmcp.MUDcast.ClipCreated")
+check(echoed("[ MUDcast ] Clip saved: https://mudcast.darkpawns.org/clips/123"), "ClipCreated notice missing")
+
+-- Incoming Error event.
+calls = {}
+gmcp.MUDcast.Error = { message = "stream limit reached" }
+fire("gmcp.MUDcast.Error")
+check(echoed("[ MUDcast ] Error: stream limit reached"), "Error notice missing")
+
+-- Disconnect/reconnect forgets a pending review, pairing and live state,
+-- so stale reviewed options can never be confirmed on a new connection.
+calls = {}
+DarkPawns.command("live clips Pending Raid")
+check(DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingAllowClips == true, "reconnect setup did not arm clips-on review")
+fire("sysDisconnectionEvent")
+check(not DarkPawns.mudcast.pending and not DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pendingAllowClips and DarkPawns.mudcast.pendingTitle == nil, "disconnect did not clear pending review")
+gmcp.MUDcast.Status = { state = "live", mask = "none", url = "https://mudcast.darkpawns.org/s/abc", effective_delay_sec = 90 }
+fire("gmcp.MUDcast.Status")
+check(DarkPawns.mudcast.state == "live", "reconnect setup did not go live")
+fire("sysDisconnectionEvent")
+check(DarkPawns.mudcast.state == "stopped" and DarkPawns.mudcast.url == "" and DarkPawns.mudcast.effectiveDelay == 0, "disconnect did not reset stream state")
+DarkPawns.command("live Another Raid")
+check(DarkPawns.mudcast.pending, "reconnect setup did not arm review")
+fire("sysConnectionEvent")
+check(not DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == nil, "reconnect did not clear pending review")
+
+-- Help output documents all MUDcast commands.
+calls = {}
+DarkPawns.command("")
+for _, cmd in ipairs({"dp live [title]", "dp live clips [on|off] [title]", "dp live confirm", "dp mask", "dp blackout", "dp unmask", "dp panic", "dp clip [title]", "dp stop"}) do
+  check(echoed(cmd), "help output missing " .. cmd)
+end
+
+-- Unhandled nil payloads do not error.
+gmcp.MUDcast = {}
+fire("gmcp.MUDcast.PairCode")
+fire("gmcp.MUDcast.Status")
+fire("gmcp.MUDcast.ClipCreated")
+fire("gmcp.MUDcast.Error")
+`
+	if err := L.DoString(mudcastScenario); err != nil {
+		t.Fatal(err)
 	}
 }
