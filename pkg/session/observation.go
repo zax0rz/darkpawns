@@ -94,6 +94,10 @@ func (s *Session) sendObservationForPlayer(result game.ObservationResult, token 
 	if result.Room == nil {
 		return nil
 	}
+	// Structural MUDcast capture: restate the typed room view for the
+	// stream. Player-facing bytes above are unchanged; captureMUDcastRoomView
+	// itself enforces the live/playing/non-switched/mask gates.
+	s.captureMUDcastRoomView(player, result.Room)
 
 	state := StateData{
 		Player: observationPlayerState(player),

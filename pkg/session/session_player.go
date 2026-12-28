@@ -100,6 +100,7 @@ func (s *Session) PlayerName() string {
 
 // CloseSend closes the session's outgoing message channel.
 func (s *Session) CloseSend() {
+	s.closeMUDcast()
 	s.releaseEntryName()
 	if s.queueHeartbeatClose() {
 		return
@@ -132,6 +133,7 @@ func (s *Session) drainAndCloseTransport() {
 }
 
 func (s *Session) closeSendNow() {
+	s.closeMUDcast()
 	s.releaseEntryName()
 	if s.manager != nil {
 		s.manager.untrackDescriptor(s)
@@ -166,6 +168,7 @@ func (s *Session) SendChannel() <-chan []byte {
 
 // Close closes the session
 func (s *Session) Close() {
+	s.closeMUDcast()
 	if s.orderlyTransportDrain() {
 		return
 	}
@@ -197,6 +200,7 @@ func (s *Session) SetDrainBeforeCloseFunc(fn func()) {
 // not an orderly quit: close_socket() keeps the playing character in the
 // world with a NULL descriptor so tell can report the linkless state.
 func (s *Session) DetachTransport() {
+	s.closeMUDcast()
 	if s.manager != nil {
 		s.manager.untrackDescriptor(s)
 	}
