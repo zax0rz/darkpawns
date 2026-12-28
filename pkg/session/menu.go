@@ -78,6 +78,7 @@ func (s *Session) startReturningMenu(passwordHash string, failedPasswords ...int
 }
 
 func (s *Session) showMainMenu() {
+	s.closeMUDcast()
 	s.manager.mu.Lock()
 	s.menuActive = true
 	s.manager.mu.Unlock()

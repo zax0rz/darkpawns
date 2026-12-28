@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -387,7 +389,66 @@ func (s *Service) runWorker(ctx context.Context, id string, w *worker) {
 	}
 }
 
-func format(e Event) string {
+// PublishStreamLive announces a live MUDcast stream to the Discord #mudlog
+// destination when enabled and ready. It performs no disk or network I/O and
+// never blocks the caller. This is an explicit announce primitive only: the
+// server wiring does not call it, because announcing at connect time would
+// reveal stream metadata before the delayed publication horizon (t_pub).
+// Callers must ensure that horizon has passed before calling. The URL must
+// use https outside loopback and must not carry credentials, a query, or a
+// fragment.
+func (s *Service) PublishStreamLive(player, liveURL string) {
+	if s == nil {
+		return
+	}
+	name := sanitizePlayerName(player)
+	if name == "" {
+		return
+	}
+	target, ok := validStreamLiveURL(liveURL)
+	if !ok {
+		return
+	}
+	message := fmt.Sprintf("%s is now live on Dark Pawns: %s", name, target)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg.Discord.Enabled && s.ready(Discord) {
+		_ = s.enqueue(Discord, job{message: message, revision: s.cfg.Revision})
+	}
+}
+
+func validStreamLiveURL(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" || len(s) > 512 {
+		return "", false
+	}
+	for _, r := range s {
+		if r <= ' ' || r == 0x7f {
+			return "", false
+		}
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" {
+		return "", false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "https" && (scheme != "http" || !isLoopbackStreamHost(u.Hostname())) {
+		return "", false
+	}
+	u.Scheme = scheme
+	return u.String(), true
+}
+
+func isLoopbackStreamHost(host string) bool {
+	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if name == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(name)
+	return ip != nil && ip.IsLoopback()
+}
+
+func sanitizePlayerName(player string) string {
 	// Names are usually alphabetic. Sanitize imported names too: no mentions,
 	// markdown, links, control bytes or invisible formatting in public messages.
 	name := strings.Map(func(r rune) rune {
@@ -395,10 +456,15 @@ func format(e Event) string {
 			return r
 		}
 		return -1
-	}, e.Player)
+	}, player)
 	if len([]rune(name)) > 32 {
 		name = string([]rune(name)[:32])
 	}
+	return name
+}
+
+func format(e Event) string {
+	name := sanitizePlayerName(e.Player)
 	if name == "" {
 		return ""
 	}
