@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -432,7 +433,7 @@ func lifecycleRoomView() *game.RoomView {
 	}
 }
 
-const lifecycleRoomText = "Lifecycle Hall\r\nA lifecycle room.\r\nExits: north\r\nAlice\r\na rat\r\na sword\r\n"
+const lifecycleRoomText = "Lifecycle Hall\r\nA lifecycle room.\r\nAlice\r\na rat\r\na sword\r\n"
 
 func captureTypedRoom(s *Session) {
 	s.captureMUDcastRoomView(s.player, lifecycleRoomView())
@@ -1476,6 +1477,71 @@ func TestMUDcastClipDoesNotBlockPanicAndStopCancelsIt(t *testing.T) {
 	if n := hub.countCode(mudcast.CodeMarker); n != 0 {
 		t.Fatalf("clip marker frames = %d, want 0", n)
 	}
+}
+
+// A panic accepted before stop must still reach the hub, ahead of the exit
+// frame. The emit loop is held inside an unmask item (on Manager.mu) so panic and
+// stop are both pending when it resumes; no timing decides the outcome.
+func TestMUDcastStopDoesNotDropAcceptedPanic(t *testing.T) {
+	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
+	hub := newMockMUDcastHub(t, 1)
+	s := startLiveMUDcast(t, hub, 0)
+
+	s.manager.mu.Lock()
+	unlock := sync.OnceFunc(s.manager.mu.Unlock)
+	defer unlock()
+
+	s.mudcast.mu.Lock()
+	queue, panicCh := s.mudcast.emitQueue, s.mudcast.panicCh
+	s.mudcast.mu.Unlock()
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out: %s", what)
+			}
+		}
+	}
+	// An unmask item always reads Manager.mu, even once panic sets suppress.
+	queue <- mudcastEmitItem{kind: mudcastEmitMask, mode: mudcast.MaskNone}
+	waitFor("emit loop takes the held item", func() bool { return len(queue) == 0 })
+
+	// The handler's own status send also needs Manager.mu, so it returns
+	// only after unlock.
+	panicked := make(chan struct{})
+	go func() {
+		defer close(panicked)
+		s.handleMUDcastPanic(`{"reason":"then-stop"}`)
+	}()
+	waitFor("panic accepted", func() bool { return len(panicCh) == 1 })
+	s.stopMUDcastInternal("stopped")
+	unlock()
+	<-panicked
+
+	hub.waitFrameCode(t, mudcast.CodeExit)
+	var codes []string
+	for _, f := range hub.framesSnapshot() {
+		codes = append(codes, f.Code)
+	}
+	// The held unmask is written first ("s"), then the accepted panic.
+	if want := []string{mudcast.CodeStatus, mudcast.CodePanic, mudcast.CodeExit}; !slices.Equal(codes, want) {
+		t.Fatalf("frame codes = %v, want %v", codes, want)
+	}
+}
+
+// A hub that never acks the purge must not keep stop from sending the exit.
+func TestMUDcastStopBoundedWhilePanicUnacked(t *testing.T) {
+	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
+	hub := newMockMUDcastHub(t, 1)
+	hub.mu.Lock()
+	hub.noAckPanic = true
+	hub.mu.Unlock()
+	s := startLiveMUDcast(t, hub, 0)
+
+	s.HandleGMCP("MUDcast.Panic", `{"reason":"never-acked"}`)
+	hub.waitFrameCode(t, mudcast.CodePanic)
+	s.HandleGMCP("MUDcast.Stop", ``)
+	hub.waitFrameCode(t, mudcast.CodeExit) // fails after 5s, under mudcastAckTimeout
 }
 
 func TestMUDcastSigningFailureFailsClosed(t *testing.T) {

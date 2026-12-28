@@ -9,6 +9,7 @@ import (
 
 	mudcast "github.com/mudcast/mudcast/sdk/go"
 	"github.com/zax0rz/darkpawns/pkg/game"
+	"github.com/zax0rz/darkpawns/pkg/parser"
 )
 
 // Privacy tests for structural MUDcast capture (mudcast_capture.go). These
@@ -51,7 +52,7 @@ func syntheticRoomView() *game.RoomView {
 	}
 }
 
-const syntheticRoomText = "Synthetic Hall\r\nA synthetic room.\r\nSecond line.\r\nExits: north\r\nAlice\r\na rat\r\na sword\r\n"
+const syntheticRoomText = "Synthetic Hall\r\nA synthetic room.\r\nSecond line.\r\nAlice\r\na rat\r\na sword\r\n"
 
 func TestMUDcastGenericTextNeverForwarded(t *testing.T) {
 	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
@@ -108,6 +109,56 @@ func TestMUDcastRoomCaptureStructural(t *testing.T) {
 	}
 	if text != syntheticRoomText {
 		t.Fatalf("room text = %q, want %q", text, syntheticRoomText)
+	}
+}
+
+// A closed concealed door must reach the stream through neither path. The open
+// north exit is the control showing Room.Info still carries exits.
+func TestMUDcastClosedConcealedExitNotStreamed(t *testing.T) {
+	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
+	hub := newMockMUDcastHub(t, 1)
+	SetMUDcastConfig(MUDcastConfig{HubURL: hub.server.URL, MinDelaySec: 0})
+	s := startLiveMUDcastPrivacySession(t, hub)
+
+	room := s.manager.world.GetRoomInWorld(1001)
+	room.Sector = game.SECT_INSIDE // Keep this fixture lit even at game night.
+	room.Exits["east"] = parser.Exit{
+		Direction: "east", ToRoom: 1002, Keywords: "secret hatch",
+		ExitInfo: parser.ExitIsDoor | parser.ExitClosed,
+	}
+
+	result := s.manager.world.DoLookRoomAt(s.player, 1001, true)
+	if result.Room == nil || !strings.Contains(strings.Join(result.Room.Exits, " "), "east") {
+		t.Fatalf("setup: view must carry the closed exit: %+v", result.Room)
+	}
+	if err := s.sendObservation(result, ""); err != nil {
+		t.Fatalf("sendObservation: %v", err)
+	}
+
+	// Room.Info is sent while the render is delivered, before the room text.
+	var gp mudcast.GMCPPayload
+	if err := json.Unmarshal(hub.waitFrameCode(t, mudcast.CodeGMCP).Data, &gp); err != nil || gp.Pkg != "Room.Info" {
+		t.Fatalf("gmcp frame = %+v err=%v", gp, err)
+	}
+	var info mudcastRoomProjection
+	if err := json.Unmarshal(gp.Data, &info); err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Exits) != 1 || info.Exits["n"] != 1002 {
+		t.Fatalf("Room.Info exits = %v, want only open north", info.Exits)
+	}
+
+	var text string
+	if err := json.Unmarshal(hub.waitFrameCode(t, mudcast.CodeOutput).Data, &text); err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"Exits", "east", "hatch"} {
+		if strings.Contains(text, leak) {
+			t.Fatalf("room text leaked %q: %q", leak, text)
+		}
+	}
+	if !strings.Contains(text, "Room A") {
+		t.Fatalf("room text missing: %q", text)
 	}
 }
 

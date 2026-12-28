@@ -772,16 +772,34 @@ func (s *Session) runMUDcastEmitLoop(
 			s.sendMUDcastError("disconnected", "MUDcast connection lost")
 		}
 	}
+	// Stop must not cancel a panic: an accepted purge still has to reach the
+	// hub, and cancelling an in-flight write closes the connection before
+	// Close can send the exit frame. Stop stays bounded because it closes the
+	// producer after mudcastCloseTimeout, which also ends the ack wait.
+	emitPanic := func(reason string) error {
+		panicCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mudcastAckTimeout)
+		defer cancel()
+		err := prod.EmitPanic(panicCtx, reason)
+		if err != nil {
+			slog.Warn("MUDcast panic unconfirmed", "player", s.playerName, "error", err)
+		}
+		return err
+	}
+	// Runs before done closes, so every exit path sends a panic accepted
+	// before stop ahead of the exit frame.
+	defer func() {
+		select {
+		case req := <-panicCh:
+			_ = emitPanic(req.reason) // logged above; the stream is ending
+		default:
+		}
+	}()
 	handlePanic := func(reason string) (exit bool) {
 		clearPending()
-		panicCtx, cancel := context.WithTimeout(ctx, mudcastAckTimeout)
-		err := prod.EmitPanic(panicCtx, reason)
-		cancel()
-		if err != nil {
+		if err := emitPanic(reason); err != nil {
 			if stale() {
 				return true
 			}
-			slog.Warn("MUDcast panic unconfirmed", "player", s.playerName, "error", err)
 			failClosed("panic_failed", "MUDcast panic was not confirmed by the hub; the stream has been blacked out and stopped")
 			return true
 		}

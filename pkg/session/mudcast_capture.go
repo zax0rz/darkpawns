@@ -82,7 +82,9 @@ func (s *Session) captureMUDcastRoomView(player *game.Player, view *game.RoomVie
 }
 
 // mudcastRoomText renders a RoomView as plain stream-pane text: name,
-// description, exits, then one line per visible occupant or item. Every
+// description, then one line per visible occupant or item. Exits are omitted:
+// RoomView.Exits lists closed and concealed exits too, and ignores autoexit.
+// The stream gets exits only from the filtered Room.Info projection. Every
 // string comes from the view's typed fields; ANSI is stripped so stored
 // world text cannot inject terminal escapes into the stream pane.
 func mudcastRoomText(view *game.RoomView) string {
@@ -96,11 +98,6 @@ func mudcastRoomText(view *game.RoomView) string {
 	}
 	if desc := strings.TrimRight(mudcastStripANSI(view.Description), "\r\n"); desc != "" {
 		b.WriteString(strings.ReplaceAll(strings.ReplaceAll(desc, "\r\n", "\n"), "\n", "\r\n"))
-		b.WriteString("\r\n")
-	}
-	if len(view.Exits) > 0 {
-		b.WriteString("Exits: ")
-		b.WriteString(strings.Join(view.Exits, " "))
 		b.WriteString("\r\n")
 	}
 	for _, line := range view.Players {
