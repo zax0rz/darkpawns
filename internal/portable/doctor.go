@@ -79,6 +79,15 @@ func Doctor(ctx context.Context, bundle, instance string) []Check {
 	if err != nil {
 		return checks
 	}
+	hubURL, hubErr := mudcastHubURL(instance)
+	switch {
+	case hubErr != nil:
+		add("MUDcast hub", hubErr, "", "Fix or remove "+filepath.Join(instance, mudcastHubURLFile)+" and restart; broadcasting stays disabled until it holds one valid HTTPS hub URL.")
+	case hubURL == "":
+		add("MUDcast hub", nil, "Disabled (no "+mudcastHubURLFile+")", "")
+	default:
+		add("MUDcast hub", nil, "Enabled ("+hubURL+")", "")
+	}
 	if runtime.GOOS != "windows" {
 		for _, name := range []string{".", "instance.json"} {
 			info, err := os.Stat(filepath.Join(instance, name))

@@ -15,7 +15,7 @@
 	<ActionPackage />
 	<ScriptPackage>
 		<ScriptGroup isActive="yes" isFolder="yes">
-			<name>Dark Pawns 1.2.0</name>
+			<name>Dark Pawns 1.5.0</name>
 			<packageName></packageName>
 			<script></script>
 			<eventHandlerList />
@@ -30,7 +30,7 @@
 -- chat window are drawn from data the server already sent alongside the text.
 
 DarkPawns = DarkPawns or {}
-DarkPawns.version = &#34;1.2.0&#34;
+DarkPawns.version = &#34;1.5.0&#34;
 DarkPawns.packageName = &#34;darkpawns&#34;
 
 -- Mudlet preinstalls its generic text mapper in every profile for a game it
@@ -51,8 +51,8 @@ end
 DarkPawns.removeGenericMapper()
 
 -- The GMCP modules this package reads. Mudlet enables Char and Room on its
--- own; Comm.Channel, Group and World have to be asked for.
-DarkPawns.modules = { &#34;Char 1&#34;, &#34;Room 1&#34;, &#34;Comm.Channel 1&#34;, &#34;Group 1&#34;, &#34;World 1&#34; }
+-- own; Comm.Channel, Group, World and MUDcast have to be asked for.
+DarkPawns.modules = { &#34;Char 1&#34;, &#34;Room 1&#34;, &#34;Comm.Channel 1&#34;, &#34;Group 1&#34;, &#34;World 1&#34;, &#34;MUDcast 1&#34; }
 
 -- Named anonymous event handlers, so reinstalling or reloading the package
 -- replaces its handlers instead of stacking a second copy of each.
@@ -1310,6 +1310,331 @@ DarkPawns.on(&#34;chat.text&#34;, &#34;gmcp.Comm.Channel.Text&#34;, chat.onText)
 				<eventHandlerList />
 			</Script>
 			<Script isActive="yes" isFolder="no">
+				<name>Dark Pawns mudcast</name>
+				<packageName></packageName>
+				<script>-- Dark Pawns for Mudlet: MUDcast controls.
+--
+-- Everything here is strictly out-of-band GMCP: the &#34;dp&#34; client aliases send
+-- MUDcast.* requests and never send game commands or alter game text.
+--
+-- Going live is a reviewed two-step flow. &#34;dp live [title]&#34; and
+-- &#34;dp live clips [on|off] [title]&#34; only explain the stream and arm the
+-- exact options (title, clips on/off); nothing reaches the server.
+-- &#34;dp live confirm&#34; then sends the one MUDcast.Pair GMCP request carrying
+-- ONLY those reviewed options, including an explicit allow_clips boolean
+-- (false unless clips were opted into at review time, so this package
+-- never relies on any server default). A confirm naming different options
+-- than the ones reviewed is rejected and re-previewed, never sent; a
+-- confirm with nothing pending is rejected outright. The server completes
+-- RFC 8628 device pairing with the hub and sends this client only the
+-- public user code and verification URI -- never a device code, access
+-- token, password or any other credential. The code and link are validated
+-- before display, and the player still visits the hub and enters the code
+-- there. Verified against pkg/session/mudcast.go (message shapes),
+-- pkg/session/gmcp.go (HandleGMCP dispatch) and the strictly typed capture
+-- in pkg/session/mudcast_capture.go + forwardMUDcastGMCP.
+--
+-- What viewers receive is typed data only (see askLive for the exact
+-- preview this package shows). There is NO ordinary line channel: no
+-- printed game text of any kind -- public speech included -- no party
+-- chat, no player commands and no other unclassified text is forwarded.
+-- This package never sends include_party_chat or a delay override.
+
+DarkPawns.mudcast = DarkPawns.mudcast or {
+  state = &#34;stopped&#34;,
+  mask = &#34;none&#34;,
+  url = &#34;&#34;,
+  effectiveDelay = 0,
+  pairing = false,
+  pending = false,
+  pendingTitle = nil,
+  pendingAllowClips = false,
+  allowClips = false,
+}
+local mudcast = DarkPawns.mudcast
+
+-- Hub/server strings are untrusted display text. cecho acts on &lt;...&gt; tags,
+-- and newlines or control characters would forge extra notices, so strip
+-- them before anything server-supplied is echoed.
+local function escCecho(s)
+  return tostring(s or &#34;&#34;):gsub(&#34;[&lt;&gt;%c]&#34;, &#34;&#34;)
+end
+
+-- Forget any reviewed-but-unsent go-live options.
+function mudcast.clearPending()
+  mudcast.pending = false
+  mudcast.pendingTitle = nil
+  mudcast.pendingAllowClips = false
+end
+
+-- Step 1 of going live: explain the typed stream honestly and arm the
+-- exact options. Sends nothing to the server.
+function mudcast.askLive(title, allowClips)
+  if mudcast.state == &#34;live&#34; then
+    cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Already live. Type &lt;yellow&gt;dp stop&lt;ansi_white&gt; before starting a new stream.&lt;reset&gt;\n&#34;)
+    return
+  end
+  if mudcast.pairing then
+    cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Pairing already in progress: enter the code at the hub, or type &lt;yellow&gt;dp stop&lt;ansi_white&gt; to cancel.&lt;reset&gt;\n&#34;)
+    return
+  end
+  local clips = allowClips == true
+  mudcast.pendingTitle = title or &#34;&#34;
+  mudcast.pendingAllowClips = clips
+  mudcast.pending = true
+  cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Go live? Nothing has been sent yet.&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] If you confirm, the server streams only typed data to the MUDcast hub after its enforced delay (the effective delay is shown once live):&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  Included: a typed room view (room name, description, exits and visible occupants/items as shown to you, without colour codes), Char.Vitals, Char.Status (name, level, race and class only -- no gold), Char.Combat, and Room.Info. The map mask suppresses the room view and Room.Info; blackout suppresses everything.&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  Never streamed: ordinary game text of any kind -- public speech (say, gossip, shout, holler, auction, grats, newbie), tells, whispers, asks, party/group and clan chat, wiznet, mail and notes, prompts, inventory/score/help output, combat prose, and anything you type -- plus every other GMCP package (Comm.Channel.Text, Group.Info, Char.Items, Room.Entities and the rest).&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  This package never asks for party chat and never handles passwords or hub credentials: you approve on the hub site itself.&lt;reset&gt;\n&#34;)
+  if mudcast.pendingTitle ~= &#34;&#34; then
+    cecho(string.format(&#34;&lt;ansi_white&gt;[ MUDcast ] Title (sent only if you confirm): %s&lt;reset&gt;\n&#34;, escCecho(mudcast.pendingTitle)))
+  else
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Title (sent only if you confirm): (empty -- the server uses a default from your character name)&lt;reset&gt;\n&#34;)
+  end
+  if clips then
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Clips: on -- confirm sends allow_clips:true, so viewers may save clips from the delayed stream.&lt;reset&gt;\n&#34;)
+  else
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Clips: off -- confirm sends allow_clips:false, so viewers cannot save clips from this stream.&lt;reset&gt;\n&#34;)
+  end
+  cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Type &lt;yellow&gt;dp live confirm&lt;reset&gt;&lt;ansi_white&gt; to request a pairing code with exactly these options. Changing the title or clips needs a fresh &lt;yellow&gt;dp live&lt;reset&gt;&lt;ansi_white&gt; review first.&lt;reset&gt;\n&#34;)
+end
+
+-- Step 2 of going live: send the single pairing request carrying ONLY the
+-- reviewed options -- the title exactly as typed (case preserved by the
+-- caller) and the explicit clips boolean. No delay override, no party-chat
+-- flag and never a game command.
+function mudcast.live(title, allowClips)
+  local clips = allowClips == true
+  mudcast.clearPending()
+  mudcast.pairing = true
+  mudcast.allowClips = clips
+  cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Requesting pairing code... (clips: %s)&lt;reset&gt;\n&#34;, clips and &#34;on&#34; or &#34;off&#34;))
+  sendGMCP(&#34;MUDcast.Pair &#34; .. yajl.to_string({ title = title or &#34;&#34;, allow_clips = clips }))
+end
+
+-- Named setMask so it does not collide with the mudcast.mask state string.
+function mudcast.setMask(mode)
+  sendGMCP(&#34;MUDcast.Mask &#34; .. yajl.to_string({ mode = mode }))
+end
+
+function mudcast.panic()
+  sendGMCP(&#34;MUDcast.Panic {}&#34;)
+  cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] PANIC sent -- purging unpublished delay buffer and blacking out stream.&lt;reset&gt;\n&#34;)
+end
+
+-- Requesting a clip promises nothing: the server emits a marker and the
+-- hub acknowledges with MUDcast.ClipCreated, and only that acknowledgement
+-- (see onClipCreated) may be shown as saved.
+function mudcast.clip(title)
+  sendGMCP(&#34;MUDcast.Clip &#34; .. yajl.to_string({ title = title or &#34;&#34; }))
+  if mudcast.allowClips == true then
+    cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Clip requested -- it is saved only if the hub acknowledges it (watch for an acknowledgement line with its link).&lt;reset&gt;\n&#34;)
+  else
+    cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Clip requested -- clips are off for this stream, so the hub may not retain it; it counts as saved only if an acknowledgement with its link arrives.&lt;reset&gt;\n&#34;)
+  end
+end
+
+function mudcast.stop()
+  mudcast.pairing = false
+  mudcast.allowClips = false
+  mudcast.clearPending()
+  sendGMCP(&#34;MUDcast.Stop {}&#34;)
+end
+
+-- A user code is short public text (the server&#39;s test hub uses e.g.
+-- &#34;DARK-1234&#34;). Anything with whitespace, controls, brackets or a slash
+-- is not a code this package will display or act on.
+local function validPairCode(code)
+  return type(code) == &#34;string&#34; and #code &gt;= 1 and #code &lt;= 64
+    and code:match(&#34;^[%w%-%.]+$&#34;) ~= nil
+end
+
+-- The verification link must be a plain https URL (http only for a local
+-- development hub). Userinfo is rejected because &#34;https://trusted@host&#34;
+-- disguises the real host. The host is not pinned to one domain: hub URLs
+-- are server-configured and servers may self-host, so the player must
+-- still read the domain before entering anything -- the shape check here
+-- only stops non-https links, disguised hosts and display injection.
+local function validVerifyURL(url)
+  if type(url) ~= &#34;string&#34; or #url == 0 or #url &gt; 512 then
+    return false
+  end
+  if url:find(&#34;[%s&lt;&gt;\&#34;&#39;\\]&#34;) or url:find(&#34;%c&#34;) then
+    return false
+  end
+  local scheme, authority = url:match(&#34;^([%a][%w+.-]*)://([^/%?]+)&#34;)
+  if not scheme or not authority or authority:find(&#34;@&#34;, 1, true) then
+    return false
+  end
+  local host = authority
+  local colon = authority:find(&#34;:&#34;, 1, true)
+  if colon then
+    host = authority:sub(1, colon - 1)
+    if not authority:sub(colon + 1):match(&#34;^%d+$&#34;) then
+      return false
+    end
+  end
+  if host == &#34;&#34; or host:sub(1, 1) == &#34;.&#34; or host:sub(-1) == &#34;.&#34; or host:find(&#34;..&#34;, 1, true) then
+    return false
+  end
+  scheme = scheme:lower()
+  if scheme == &#34;https&#34; then
+    return host == &#34;localhost&#34; or host:find(&#34;.&#34;, 1, true) ~= nil
+  elseif scheme == &#34;http&#34; then
+    return host == &#34;localhost&#34; or host == &#34;127.0.0.1&#34;
+  end
+  return false
+end
+
+function mudcast.onPairCode()
+  local msg = gmcp.MUDcast and gmcp.MUDcast.PairCode
+  if type(msg) ~= &#34;table&#34; then
+    return
+  end
+  -- msg.verify_url_complete is deliberately never read or shown: it
+  -- repeats the code in the query string. The base URL and the code are
+  -- shown separately, as the server sends them (code, verify_url,
+  -- expires_in in pkg/session/mudcast.go).
+  local code = msg.code
+  if not validPairCode(code) then
+    mudcast.pairing = false
+    mudcast.clearPending()
+    cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Pairing code rejected (unexpected format); nothing was shown. Type &lt;yellow&gt;dp stop&lt;ansi_white&gt; and &lt;yellow&gt;dp live&lt;reset&gt;&lt;ansi_white&gt; to try again.&lt;reset&gt;\n&#34;)
+    return
+  end
+  mudcast.pairing = true
+  -- The server sends expires_in; expires_in_sec is also accepted so an
+  -- older hub fixture shape still displays.
+  local expires = tonumber(msg.expires_in_sec or msg.expires_in) or 0
+  local shownCode = escCecho(code)
+  if not validVerifyURL(msg.verify_url) then
+    cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Pairing code: &lt;yellow&gt;%s&lt;ansi_white&gt;\n&#34;, shownCode))
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Pairing link withheld (unexpected address). Open the MUDcast hub site directly, check the domain, and enter the code there.&lt;reset&gt;\n&#34;)
+    if expires &gt; 0 then
+      cecho(string.format(&#34;&lt;ansi_white&gt;[ MUDcast ] Code expires in %ds.&lt;reset&gt;\n&#34;, math.floor(expires)))
+    end
+    return
+  end
+  local url = escCecho(msg.verify_url)
+  if expires &gt; 0 then
+    cecho(string.format(
+      &#34;\n&lt;ansi_white&gt;[ MUDcast ] Pairing code: &lt;yellow&gt;%s&lt;ansi_white&gt;\n&#34; ..
+      &#34;[ MUDcast ] Visit %s and enter %s -- expires in %ds&lt;reset&gt;\n&#34;,
+      shownCode, url, shownCode, math.floor(expires)))
+  else
+    cecho(string.format(
+      &#34;\n&lt;ansi_white&gt;[ MUDcast ] Pairing code: &lt;yellow&gt;%s&lt;ansi_white&gt;\n&#34; ..
+      &#34;[ MUDcast ] Visit %s and enter %s&lt;reset&gt;\n&#34;,
+      shownCode, url, shownCode))
+  end
+end
+
+function mudcast.onStatus()
+  local msg = gmcp.MUDcast and gmcp.MUDcast.Status
+  if type(msg) ~= &#34;table&#34; then
+    return
+  end
+  local prevState = mudcast.state
+  local prevMask = mudcast.mask
+  local prevURL = mudcast.url
+  local prevDelay = mudcast.effectiveDelay
+
+  if msg.state ~= nil then
+    mudcast.state = tostring(msg.state)
+  end
+  if msg.mask ~= nil then
+    mudcast.mask = tostring(msg.mask)
+  end
+  if msg.url ~= nil then
+    mudcast.url = tostring(msg.url)
+  end
+  if msg.effective_delay_sec ~= nil then
+    mudcast.effectiveDelay = tonumber(msg.effective_delay_sec) or 0
+  end
+
+  if mudcast.state == &#34;stopped&#34; or mudcast.state == &#34;ended&#34; then
+    mudcast.url = &#34;&#34;
+    mudcast.mask = &#34;none&#34;
+    mudcast.effectiveDelay = 0
+    mudcast.allowClips = false
+  end
+
+  if mudcast.state == &#34;live&#34; or mudcast.state == &#34;stopped&#34; or mudcast.state == &#34;ended&#34; then
+    mudcast.pairing = false
+    mudcast.clearPending()
+  end
+
+  if mudcast.mask ~= prevMask and mudcast.state == prevState and mudcast.url == prevURL and mudcast.effectiveDelay == prevDelay then
+    cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Mask: %s&lt;reset&gt;\n&#34;, escCecho(mudcast.mask)))
+  elseif mudcast.state == &#34;stopped&#34; or mudcast.state == &#34;ended&#34; then
+    cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Stream stopped.&lt;reset&gt;\n&#34;)
+  elseif mudcast.state == &#34;live&#34; then
+    local delay = math.floor(tonumber(mudcast.effectiveDelay) or 0)
+    local suffix = (mudcast.url ~= &#34;&#34;) and (&#34; — &#34; .. escCecho(mudcast.url)) or &#34;&#34;
+    cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] ● LIVE (%ds delay)%s&lt;reset&gt;\n&#34;, delay, suffix))
+    if mudcast.mask ~= &#34;none&#34; and mudcast.mask ~= &#34;&#34; and mudcast.mask ~= prevMask then
+      cecho(string.format(&#34;&lt;ansi_white&gt;[ MUDcast ] Mask: %s&lt;reset&gt;\n&#34;, escCecho(mudcast.mask)))
+    end
+  elseif mudcast.state ~= &#34;&#34; then
+    local suffix = (mudcast.url ~= &#34;&#34;) and (&#34; — &#34; .. escCecho(mudcast.url)) or &#34;&#34;
+    cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] %s%s&lt;reset&gt;\n&#34;, escCecho(mudcast.state), suffix))
+  end
+end
+
+function mudcast.onClipCreated()
+  local msg = gmcp.MUDcast and gmcp.MUDcast.ClipCreated
+  if type(msg) ~= &#34;table&#34; then
+    return
+  end
+  local url = escCecho(msg.url)
+  if url == &#34;&#34; then
+    return
+  end
+  cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Clip saved: %s&lt;reset&gt;\n&#34;, url))
+end
+
+function mudcast.onError()
+  -- Any error ends a pending confirmation/pairing locally. It does not by
+  -- itself stop a live stream: mask/panic/clip failures are reported by
+  -- the server while the stream stays live, and only Status changes state.
+  mudcast.pairing = false
+  mudcast.clearPending()
+  local msg = gmcp.MUDcast and gmcp.MUDcast.Error
+  if type(msg) ~= &#34;table&#34; then
+    return
+  end
+  local text = escCecho(msg.message or msg.code or &#34;unknown error&#34;)
+  cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Error: %s&lt;reset&gt;\n&#34;, text))
+end
+
+-- A disconnect ends any server-side stream and a reconnect starts a fresh
+-- session, so reviewed-but-unsent options, pairing and live state from the
+-- previous connection must never carry over to be confirmed against a new
+-- one. Reset silently; the next Status resyncs display state.
+function mudcast.onConnection()
+  mudcast.clearPending()
+  mudcast.pairing = false
+  mudcast.allowClips = false
+  mudcast.state = &#34;stopped&#34;
+  mudcast.mask = &#34;none&#34;
+  mudcast.url = &#34;&#34;
+  mudcast.effectiveDelay = 0
+end
+
+DarkPawns.on(&#34;mudcast.paircode&#34;, &#34;gmcp.MUDcast.PairCode&#34;, mudcast.onPairCode)
+DarkPawns.on(&#34;mudcast.status&#34;, &#34;gmcp.MUDcast.Status&#34;, mudcast.onStatus)
+DarkPawns.on(&#34;mudcast.clipcreated&#34;, &#34;gmcp.MUDcast.ClipCreated&#34;, mudcast.onClipCreated)
+DarkPawns.on(&#34;mudcast.error&#34;, &#34;gmcp.MUDcast.Error&#34;, mudcast.onError)
+DarkPawns.on(&#34;mudcast.connected&#34;, &#34;sysConnectionEvent&#34;, mudcast.onConnection)
+DarkPawns.on(&#34;mudcast.disconnected&#34;, &#34;sysDisconnectionEvent&#34;, mudcast.onConnection)
+-- Alias spelling used by some Mudlet versions; registering a name that
+-- never fires is harmless, missing the reset on a real disconnect is not.
+DarkPawns.on(&#34;mudcast.disconnect&#34;, &#34;sysDisconnectEvent&#34;, mudcast.onConnection)
+</script>
+				<eventHandlerList />
+			</Script>
+			<Script isActive="yes" isFolder="no">
 				<name>Dark Pawns commands</name>
 				<packageName></packageName>
 				<script>-- Dark Pawns for Mudlet: the &#34;dp&#34; command.
@@ -1317,29 +1642,97 @@ DarkPawns.on(&#34;chat.text&#34;, &#34;gmcp.Comm.Channel.Text&#34;, chat.onText)
 -- The package adds no game commands and no gameplay triggers: Dark Pawns
 -- already accepts n/e/s/w/u/d and command abbreviations, and a client alias
 -- that shadowed one would change what the game hears. &#34;dp&#34; only manages the
--- package itself.
+-- package itself and out-of-band GMCP controls (such as MUDcast).
 
 function DarkPawns.command(argument)
-  argument = (argument or &#34;&#34;):lower():gsub(&#34;%s+&#34;, &#34; &#34;)
-  if argument == &#34;hide&#34; then
+  local raw = (argument or &#34;&#34;):gsub(&#34;^%s+&#34;, &#34;&#34;):gsub(&#34;%s+$&#34;, &#34;&#34;):gsub(&#34;%s+&#34;, &#34; &#34;)
+  local lower = raw:lower()
+  if lower == &#34;hide&#34; then
     DarkPawns.ui.hide()
-  elseif argument == &#34;show&#34; then
+  elseif lower == &#34;show&#34; then
     DarkPawns.ui.build()
-  elseif argument == &#34;map&#34; then
+  elseif lower == &#34;map&#34; then
     DarkPawns.map.download()
-  elseif argument == &#34;clear&#34; then
+  elseif lower == &#34;clear&#34; then
     -- The game&#39;s own clear command sends the terminal&#39;s clear-screen codes,
     -- which Mudlet&#39;s scrollback window does not act on.
     clearWindow()
-  elseif argument == &#34;clear chat&#34; then
+  elseif lower == &#34;clear chat&#34; then
     if DarkPawns.ui.chat then
       DarkPawns.ui.chat:clear()
     end
-  elseif argument == &#34;tab chat&#34; or argument == &#34;tab room&#34; or argument == &#34;tab gear&#34; then
-    local tab = argument:sub(5)
+  elseif lower == &#34;tab chat&#34; or lower == &#34;tab room&#34; or lower == &#34;tab gear&#34; then
+    local tab = lower:sub(5)
     if DarkPawns.ui and DarkPawns.ui.selectTab then
       DarkPawns.ui.selectTab(tab)
     end
+  elseif lower == &#34;live&#34; then
+    -- Consent step: explain the typed stream and arm title + clips (off
+    -- by default); sends nothing.
+    DarkPawns.mudcast.askLive(&#34;&#34;, false)
+  elseif lower == &#34;live clips&#34; then
+    DarkPawns.mudcast.askLive(&#34;&#34;, true)
+  elseif lower:sub(1, 11) == &#34;live clips &#34; then
+    -- &#34;live clips &#34; is 11 chars. Bare &#34;clips&#34; opts in; &#34;clips on/off&#34;
+    -- spells the same choice explicitly. Title keeps its case from raw.
+    local rest = raw:sub(12)
+    local restLower = lower:sub(12)
+    if restLower == &#34;on&#34; then
+      DarkPawns.mudcast.askLive(&#34;&#34;, true)
+    elseif restLower == &#34;off&#34; then
+      DarkPawns.mudcast.askLive(&#34;&#34;, false)
+    elseif restLower:sub(1, 3) == &#34;on &#34; then
+      DarkPawns.mudcast.askLive(raw:sub(15), true)
+    elseif restLower:sub(1, 4) == &#34;off &#34; then
+      DarkPawns.mudcast.askLive(raw:sub(16), false)
+    else
+      DarkPawns.mudcast.askLive(rest, true)
+    end
+  elseif lower == &#34;live confirm&#34; then
+    if DarkPawns.mudcast.pending then
+      -- Send ONLY the previously reviewed title + clips choice.
+      DarkPawns.mudcast.live(DarkPawns.mudcast.pendingTitle or &#34;&#34;, DarkPawns.mudcast.pendingAllowClips == true)
+    else
+      cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Nothing to confirm: no reviewed stream is pending, so nothing was sent. Type &lt;yellow&gt;dp live [title]&lt;reset&gt;&lt;ansi_white&gt; (or &lt;yellow&gt;dp live clips [title]&lt;reset&gt;&lt;ansi_white&gt; for clips) to review it first.&lt;reset&gt;\n&#34;)
+    end
+  elseif lower:sub(1, 13) == &#34;live confirm &#34; then
+    -- Confirm-with-title sends only when it exactly matches the reviewed
+    -- pending title (case preserved from raw). Any change is rejected --
+    -- nothing is sent -- and re-previewed for a fresh review.
+    local wanted = raw:sub(14)
+    if DarkPawns.mudcast.pending and wanted == (DarkPawns.mudcast.pendingTitle or &#34;&#34;) then
+      DarkPawns.mudcast.live(wanted, DarkPawns.mudcast.pendingAllowClips == true)
+    elseif DarkPawns.mudcast.pending then
+      cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Title changed since review -- nothing was sent. Review the new options, then confirm:&lt;reset&gt;\n&#34;)
+      DarkPawns.mudcast.askLive(wanted, DarkPawns.mudcast.pendingAllowClips == true)
+    else
+      cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Nothing reviewed yet -- nothing was sent. Review these options first, then confirm:&lt;reset&gt;\n&#34;)
+      DarkPawns.mudcast.askLive(wanted, false)
+    end
+  elseif lower:sub(1, 5) == &#34;live &#34; then
+    DarkPawns.mudcast.askLive(raw:sub(6), false)
+  elseif lower == &#34;mask&#34; then
+    if DarkPawns.mudcast.mask == &#34;map&#34; then
+      DarkPawns.mudcast.setMask(&#34;none&#34;)
+    else
+      DarkPawns.mudcast.setMask(&#34;map&#34;)
+    end
+  elseif lower == &#34;blackout&#34; then
+    if DarkPawns.mudcast.mask == &#34;blackout&#34; then
+      DarkPawns.mudcast.setMask(&#34;none&#34;)
+    else
+      DarkPawns.mudcast.setMask(&#34;blackout&#34;)
+    end
+  elseif lower == &#34;unmask&#34; then
+    DarkPawns.mudcast.setMask(&#34;none&#34;)
+  elseif lower == &#34;panic&#34; then
+    DarkPawns.mudcast.panic()
+  elseif lower == &#34;clip&#34; then
+    DarkPawns.mudcast.clip(&#34;&#34;)
+  elseif lower:sub(1, 5) == &#34;clip &#34; then
+    DarkPawns.mudcast.clip(raw:sub(6))
+  elseif lower == &#34;stop&#34; then
+    DarkPawns.mudcast.stop()
   else
     cecho(string.format(&#34;\n&lt;ansi_white&gt;[ Dark Pawns %s ]&lt;reset&gt;\n&#34;, DarkPawns.version))
     cecho(&#34;  &lt;yellow&gt;dp hide&lt;reset&gt;   - hide the dock\n&#34;)
@@ -1348,6 +1741,15 @@ function DarkPawns.command(argument)
     cecho(&#34;  &lt;yellow&gt;dp clear chat&lt;reset&gt; - clear the chat window\n&#34;)
     cecho(&#34;  &lt;yellow&gt;dp tab &lt;chat|room|gear&gt;&lt;reset&gt; - switch the lower dock tab\n&#34;)
     cecho(&#34;  &lt;yellow&gt;dp map&lt;reset&gt;    - load the world map (replaces this profile&#39;s map)\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp live [title]&lt;reset&gt; - review typed MUDcast streaming, title and clips (sends nothing; clips off)\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp live clips [on|off] [title]&lt;reset&gt; - review with clips on/off (bare clips = on; sends nothing)\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp live confirm&lt;reset&gt; - send only the reviewed title + clips choice, request a pairing code (GMCP only)\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp mask&lt;reset&gt;   - suppress room view and map data in the MUDcast stream\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp blackout&lt;reset&gt; - black out everything in the MUDcast stream\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp unmask&lt;reset&gt; - clear the MUDcast mask\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp panic&lt;reset&gt;  - purge MUDcast delay buffer and black out\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp clip [title]&lt;reset&gt; - request a MUDcast clip (saved only if the hub acks)\n&#34;)
+    cecho(&#34;  &lt;yellow&gt;dp stop&lt;reset&gt;   - stop the MUDcast stream\n&#34;)
     cecho(&#34;  Double-click a room on the map to walk there.\n&#34;)
   end
 end
