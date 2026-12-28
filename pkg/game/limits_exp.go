@@ -265,9 +265,13 @@ func (w *World) GainExpRegardless(p *Player, gain int) int {
 		// and both strings already end in CRLF; sendToChar would add a second
 		// one.
 		if numLevels == 1 {
-			p.SendMessage("You rise a level!\r\n")
+			line := "You rise a level!\r\n"
+			p.SendMessage(line)
+			w.narrateCombat(p, CombatNarrationLevel, line)
 		} else {
-			p.SendMessage(fmt.Sprintf("You rise %d levels!\r\n", numLevels))
+			line := fmt.Sprintf("You rise %d levels!\r\n", numLevels)
+			p.SendMessage(line)
+			w.narrateCombat(p, CombatNarrationLevel, line)
 		}
 		// src/limits.c:357-360: check_autowiz runs inside gain_exp_regardless
 		// whenever a level was gained, immediately after the rise message. Both

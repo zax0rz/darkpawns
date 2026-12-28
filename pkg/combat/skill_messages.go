@@ -107,6 +107,8 @@ func InitFightMessages(cb *GameCallbacks, messages FightMessages) {
 		// ch == vict C falls through with no message at all — after the dice
 		// draw above has already consumed its RNG value.
 		var action FightMessageAction
+		// The narration kind of the arm chosen: hit_msg and god_msg are damage.
+		kind := CombatLineDamage
 		colored := false
 		victimToSleep := false
 		switch {
@@ -116,6 +118,7 @@ func InitFightMessages(cb *GameCallbacks, messages FightMessages) {
 			// update_pos sets POS_DEAD at GET_HIT <= -11 (fight.c:193).
 			if cbGetHP(victim) <= -11 {
 				action = variant.Die
+				kind = CombatLineDeath
 			} else {
 				action = variant.Hit
 			}
@@ -123,6 +126,7 @@ func InitFightMessages(cb *GameCallbacks, messages FightMessages) {
 			victimToSleep = true
 		case ch != victim:
 			action = variant.Miss
+			kind = CombatLineMiss
 			colored = true
 			victimToSleep = true
 		default:
@@ -147,12 +151,16 @@ func InitFightMessages(cb *GameCallbacks, messages FightMessages) {
 		}
 
 		if action.Room != "" {
-			cbBroadcastPerReceiver(roomVNum, func(to Combatant) string {
+			cbBroadcastPerReceiver(roomVNum, narratedRoomRender(ch, victim, kind, func(to Combatant) string {
 				return render(action.Room, to)
-			}, []Combatant{ch, victim})
+			}), []Combatant{ch, victim})
 		}
-		sendColored(ch, skillColorYellow, render(action.Attacker, ch), false)
-		sendColored(victim, skillColorRed, render(action.Victim, victim), victimToSleep)
+		attackerLine := render(action.Attacker, ch)
+		victimLine := render(action.Victim, victim)
+		sendColored(ch, skillColorYellow, attackerLine, false)
+		sendColored(victim, skillColorRed, victimLine, victimToSleep)
+		narratedSelfLine(ch, ch, victim, kind, attackerLine, false)
+		narratedSelfLine(victim, ch, victim, kind, victimLine, victimToSleep)
 		return true
 	}
 }

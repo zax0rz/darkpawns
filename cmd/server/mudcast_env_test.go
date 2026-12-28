@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/base64"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	mudcast "github.com/mudcast/mudcast/sdk/go"
+	"github.com/zax0rz/darkpawns/pkg/session"
 )
 
 func mudcastLookup(values map[string]string) func(string) (string, bool) {
@@ -99,10 +101,13 @@ func TestValidateMUDcastHubURL(t *testing.T) {
 }
 
 func TestParseMUDcastMinDelay(t *testing.T) {
+	// A blank DP_MUDCAST_MIN_DELAY is unset: it adds no floor, and the admin
+	// policy's delay_sec (30 by default, session.DefaultMUDcastPolicy) is
+	// the least delay instead.
 	valid := []struct {
 		raw  string
 		want int
-	}{{"", 90}, {"0", 0}, {"90", 90}, {"3600", 3600}}
+	}{{"", 0}, {"0", 0}, {"30", 30}, {"90", 90}, {"3600", 3600}}
 	for _, tc := range valid {
 		if got, err := parseMUDcastMinDelay(tc.raw); err != nil || got != tc.want {
 			t.Errorf("parseMUDcastMinDelay(%q) = (%d, %v), want (%d, nil)", tc.raw, got, err, tc.want)
@@ -127,6 +132,76 @@ func TestParseMUDcastMinDelay(t *testing.T) {
 	}
 }
 
+// The unset minimum is no longer the 30 second default in disguise: the
+// admin policy owns that (session.DefaultMUDcastPolicy), and a floor the
+// administrator could not lower would make delay_sec a lie.
+func TestMUDcastDefaultDelayComesFromPolicy(t *testing.T) {
+	cfg, enabled, err := mudcastConfigFromEnv(mudcastLookup(map[string]string{
+		"DP_MUDCAST_HUB_URL": "https://hub.example.com",
+	}))
+	if err != nil || !enabled {
+		t.Fatalf("mudcastConfigFromEnv = (enabled=%v, err=%v), want enabled", enabled, err)
+	}
+	if cfg.MinDelaySec != 0 {
+		t.Errorf("unset DP_MUDCAST_MIN_DELAY: MinDelaySec = %d, want 0 (no operator floor)", cfg.MinDelaySec)
+	}
+	if want := 30; session.DefaultMUDcastPolicy().DelaySec != want {
+		t.Errorf("session.DefaultMUDcastPolicy().DelaySec = %d, want %d", session.DefaultMUDcastPolicy().DelaySec, want)
+	}
+	explicit, _, err := mudcastConfigFromEnv(mudcastLookup(map[string]string{
+		"DP_MUDCAST_HUB_URL":   "https://hub.example.com",
+		"DP_MUDCAST_MIN_DELAY": "120",
+	}))
+	if err != nil || explicit.MinDelaySec != 120 {
+		t.Errorf("explicit DP_MUDCAST_MIN_DELAY = (%d, %v), want (120, nil)", explicit.MinDelaySec, err)
+	}
+}
+
+func TestMUDcastPolicyPath(t *testing.T) {
+	tests := []struct {
+		name        string
+		settings    string
+		env         map[string]string
+		want        string
+		wantAbsRoot string
+	}{
+		{
+			name:     "beside the launcher's settings file",
+			settings: "/srv/instances/main/lib/data/settings.json",
+			want:     "/srv/instances/main/lib/data/mudcast-policy.json",
+		}, {
+			name:     "explicit override wins",
+			settings: "/srv/instances/main/lib/data/settings.json",
+			env:      map[string]string{"DP_MUDCAST_POLICY_PATH": " /etc/dp/broadcast.json "},
+			want:     "/etc/dp/broadcast.json",
+		}, {
+			name:     "blank override is no override",
+			settings: "/srv/instances/main/lib/data/settings.json",
+			env:      map[string]string{"DP_MUDCAST_POLICY_PATH": "  "},
+			want:     "/srv/instances/main/lib/data/mudcast-policy.json",
+		}, {
+			name:        "checkout default is relative to the game root",
+			settings:    "",
+			wantAbsRoot: "data",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := mudcastPolicyPath(tc.settings, mudcastLookup(tc.env))
+			if tc.wantAbsRoot != "" {
+				abs, err := filepath.Abs(got)
+				if err != nil || !strings.HasSuffix(filepath.ToSlash(abs), "/"+tc.wantAbsRoot+"/mudcast-policy.json") {
+					t.Errorf("mudcastPolicyPath(%q) = %q (abs %q, %v), want under %q", tc.settings, got, abs, err, tc.wantAbsRoot)
+				}
+				return
+			}
+			if got != tc.want {
+				t.Errorf("mudcastPolicyPath(%q) = %q, want %q", tc.settings, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestMUDcastConfigSigningKeyValidation(t *testing.T) {
 	key := validMUDcastSigningKey(t)
 	cfg, enabled, err := mudcastConfigFromEnv(mudcastLookup(map[string]string{
@@ -139,7 +214,7 @@ func TestMUDcastConfigSigningKeyValidation(t *testing.T) {
 	if cfg.SigningKey != key || cfg.SigningKID != "dp-2026-01" || cfg.Domain != "darkpawns.org" {
 		t.Fatalf("unexpected signing defaults: %+v", cfg)
 	}
-	if cfg.MinDelaySec != 90 || cfg.MUD != "darkpawns" || cfg.MUDName != "Dark Pawns" ||
+	if cfg.MinDelaySec != 0 || cfg.MUD != "darkpawns" || cfg.MUDName != "Dark Pawns" ||
 		cfg.PlayURL != "https://darkpawns.org/play" || cfg.LiveURL != "https://darkpawns.org/live" {
 		t.Fatalf("unexpected fixed defaults: %+v", cfg)
 	}

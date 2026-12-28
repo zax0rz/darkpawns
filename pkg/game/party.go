@@ -280,11 +280,12 @@ func (w *World) awardGroupMobKillXP(inRoom []combat.Combatant, victimLevel, base
 	// each and calc_level_diff applies its group slack.
 	for _, m := range inRoom {
 		share := combat.CalcXPShare(m.GetLevel(), victimLevel, base, true, maxExpGain)
+		shareLine := "You receive your share of experience -- one measly little point!\r\n"
 		if share > 1 {
-			combatSendMessage(m, fmt.Sprintf("You receive your share of experience -- %d points.\r\n", share))
-		} else {
-			combatSendMessage(m, "You receive your share of experience -- one measly little point!\r\n")
+			shareLine = fmt.Sprintf("You receive your share of experience -- %d points.\r\n", share)
 		}
+		combatSendMessage(m, shareLine)
+		w.narrateCombat(m, CombatNarrationXP, shareLine)
 		if p, ok := m.(*Player); ok {
 			// C perform_group_gain emits the share before gain_exp can announce a
 			// level transition (src/fight.c:688-705).
@@ -298,11 +299,12 @@ func (w *World) awardSoloMobKillXP(killer combat.Combatant, victimExp, victimGol
 	// Level-difference XP penalty — fight.c calc_level_diff(), solo path
 	// gets the C two-level slack before higher-level penalties apply.
 	xp := combat.CalcXPShare(killer.GetLevel(), victimLevel, victimExp, false, maxExpGain)
+	xpLine := "You receive one lousy experience point.\r\n"
 	if xp > 1 {
-		combatSendMessage(killer, fmt.Sprintf("You receive %d experience points.\r\n", xp))
-	} else {
-		combatSendMessage(killer, "You receive one lousy experience point.\r\n")
+		xpLine = fmt.Sprintf("You receive %d experience points.\r\n", xp)
 	}
+	combatSendMessage(killer, xpLine)
+	w.narrateCombat(killer, CombatNarrationXP, xpLine)
 	p, ok := combatPlayer(killer)
 	if !ok {
 		return
@@ -310,7 +312,7 @@ func (w *World) awardSoloMobKillXP(killer combat.Combatant, victimExp, victimGol
 	w.GainExp(p, xp)
 	// Solo damage(): XP, then PRF_AUTOGOLD (src/fight.c:1644-1667).
 	if victimGold != 0 && p.AutoGold {
-		p.SendMessage(fmt.Sprintf("You loot %d gold from the corpse.\r\n", victimGold))
+		w.sendNarrated(p, CombatNarrationLoot, fmt.Sprintf("You loot %d gold from the corpse.\r\n", victimGold))
 		p.mu.Lock()
 		p.Gold += victimGold
 		p.mu.Unlock()
@@ -342,11 +344,11 @@ func (w *World) awardGroupKillGold(
 	if kp.AutoSplit {
 		// Autosplit path — fight.c lines 756-830
 		// Announce the loot to killer
-		kp.SendMessage(fmt.Sprintf("You loot %d coins from the corpse of %s.\r\n",
+		w.sendNarrated(kp, CombatNarrationLoot, fmt.Sprintf("You loot %d coins from the corpse of %s.\r\n",
 			goldLooted, victimName))
 		if victim != nil {
-			Act(w, false, kp, nil, nil, nil,
-				fmt.Sprintf("$n loots some gold from the corpse of %s.", victimName), "", ToRoom)
+			w.narrateCombatAct(false, kp, nil,
+				fmt.Sprintf("$n loots some gold from the corpse of %s.", victimName), ToRoom, CombatNarrationLoot)
 		}
 
 		// If we have group members, distribute
@@ -360,9 +362,9 @@ func (w *World) awardGroupKillGold(
 			// `group <follower>` leaves the leader ungrouped
 			// (src/act.other.c:726-727), so this is the ordinary case.
 			if leader != killer && goldPerMember > 0 && leader.GetRoom() == killerRoom {
-				combatSendMessage(leader, fmt.Sprintf("%s splits some gold with you, you get %d.\r\n",
+				w.sendNarrated(leader, CombatNarrationLoot, fmt.Sprintf("%s splits some gold with you, you get %d.\r\n",
 					kp.Name, goldPerMember))
-				kp.SendMessage(fmt.Sprintf("You share %d gold with %s.\r\n",
+				w.sendNarrated(kp, CombatNarrationLoot, fmt.Sprintf("You share %d gold with %s.\r\n",
 					goldPerMember, leader.GetName()))
 				combatAddGold(leader, goldPerMember)
 				goldLooted -= goldPerMember
@@ -373,41 +375,41 @@ func (w *World) awardGroupKillGold(
 					continue // killer's share below (fight.c:814-823); the leader was paid above
 				}
 				if goldPerMember > 0 {
-					combatSendMessage(m, fmt.Sprintf("%s splits some gold with you, you get %d.\r\n",
+					w.sendNarrated(m, CombatNarrationLoot, fmt.Sprintf("%s splits some gold with you, you get %d.\r\n",
 						kp.Name, goldPerMember))
-					kp.SendMessage(fmt.Sprintf("You share %d gold with %s.\r\n",
+					w.sendNarrated(kp, CombatNarrationLoot, fmt.Sprintf("You share %d gold with %s.\r\n",
 						goldPerMember, m.GetName()))
 					combatAddGold(m, goldPerMember)
 					goldLooted -= goldPerMember
 				} else {
 					// The none-to-split notice is a follower-loop arm
 					// (fight.c:801-811); the leader block has no else.
-					kp.SendMessage(fmt.Sprintf("You would share gold with %s, but there was none to split!\r\n",
+					w.sendNarrated(kp, CombatNarrationLoot, fmt.Sprintf("You would share gold with %s, but there was none to split!\r\n",
 						m.GetName()))
-					combatSendMessage(m, fmt.Sprintf("%s would have shared some gold with you but there was none to split!\r\n",
+					w.sendNarrated(m, CombatNarrationLoot, fmt.Sprintf("%s would have shared some gold with you but there was none to split!\r\n",
 						kp.Name))
 				}
 			}
 
 			if goldPerMember > 0 {
-				kp.SendMessage(fmt.Sprintf("You split the gold and keep %d for yourself.\r\n", goldPerMember))
+				w.sendNarrated(kp, CombatNarrationLoot, fmt.Sprintf("You split the gold and keep %d for yourself.\r\n", goldPerMember))
 				combatAddGold(kp, goldPerMember)
 				goldLooted -= goldPerMember
 			} else {
-				kp.SendMessage("When you split no gold, you got none.\r\n")
+				w.sendNarrated(kp, CombatNarrationLoot, "When you split no gold, you got none.\r\n")
 			}
 			if goldLooted > 0 {
-				kp.SendMessage(fmt.Sprintf("You keep %d gold leftover.\r\n", goldLooted))
+				w.sendNarrated(kp, CombatNarrationLoot, fmt.Sprintf("You keep %d gold leftover.\r\n", goldLooted))
 				combatAddGold(kp, goldLooted)
 			}
 		}
 	} else {
 		// AutoGold without AutoSplit — fight.c:836-845 also notifies the room.
-		kp.SendMessage(fmt.Sprintf("You loot %d coins from the corpse of %s.\r\n",
+		w.sendNarrated(kp, CombatNarrationLoot, fmt.Sprintf("You loot %d coins from the corpse of %s.\r\n",
 			goldLooted, victimName))
 		if victim != nil {
-			Act(w, false, kp, nil, nil, nil,
-				fmt.Sprintf("$n loots some gold from the corpse of %s.", victimName), "", ToRoom)
+			w.narrateCombatAct(false, kp, nil,
+				fmt.Sprintf("$n loots some gold from the corpse of %s.", victimName), ToRoom, CombatNarrationLoot)
 		}
 		combatAddGold(kp, goldLooted)
 	}

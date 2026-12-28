@@ -1029,6 +1029,10 @@ func executeCommandRaw(s *Session, cmdStr string, args []string, allowAlias bool
 			fullInput = cmd + " " + strings.Join(args, " ")
 		}
 		if expanded, ok := game.ExpandAlias(s.player.Aliases, fullInput); ok {
+			// An order or force can define an alias, and the alias table keeps
+			// no author, so nothing it expands to is streamed as the player's
+			// own speech. The mark follows deferred lines onto the queue.
+			defer markMUDcastCommanded(s.player)()
 			if len(expanded) == 0 {
 				return nil
 			}

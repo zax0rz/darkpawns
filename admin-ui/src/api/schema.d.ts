@@ -451,6 +451,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/mudcast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the MUDcast broadcast policy and stream counts (HIGOD) */
+        get: operations["get-mudcast-policy"];
+        /** Set what a player's broadcast may include (HIGOD) */
+        put: operations["save-mudcast-policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mudlog": {
         parameters: {
             query?: never;
@@ -2096,6 +2114,28 @@ export interface components {
         LoginResponse: {
             player_name: string;
             role: string;
+        };
+        MUDcastPolicy: {
+            channels: boolean;
+            combat: boolean;
+            /** Format: int64 */
+            delay_sec: number;
+            enabled: boolean;
+            equipment: boolean;
+            prompt: boolean;
+            /** @enum {string} */
+            say: "off" | "mine" | "everyone";
+            /** @enum {string} */
+            score: "off" | "standard" | "full";
+            socials: boolean;
+        };
+        MUDcastView: {
+            configured: boolean;
+            /** Format: int64 */
+            live: number;
+            /** Format: int64 */
+            pairing: number;
+            policy: components["schemas"]["MUDcastPolicy"];
         };
         MetricsResponse: {
             /** Format: int32 */
@@ -4058,6 +4098,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MobResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-mudcast-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MUDcastView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "save-mudcast-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MUDcastPolicy"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MUDcastView"];
                 };
             };
             /** @description Error */
