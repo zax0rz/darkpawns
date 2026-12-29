@@ -2,6 +2,20 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "${MEDIA_SCOPE:-all}" in
+  observer|all) ;;
+  *) echo 'MEDIA_SCOPE must be observer or all' >&2; exit 2 ;;
+esac
+frontend="$root/observer/frontend"
+if [[ ! -d "$frontend/node_modules/playwright" ]]; then
+  npm ci --prefix "$frontend"
+fi
+if ! node -e 'const fs=require("fs"); const {chromium}=require(process.argv[1]); process.exit(fs.existsSync(chromium.executablePath()) ? 0 : 1)' "$frontend/node_modules/playwright"; then
+  npm exec --prefix "$frontend" -- playwright install chromium
+fi
+if [[ "${MEDIA_SCOPE:-all}" == observer ]]; then
+  exit 0
+fi
 deps="$root/.local/capture-tools"
 mudlet="$root/.local/mudlet"
 mkdir -p "$deps/debs" "$deps/root" "$mudlet"

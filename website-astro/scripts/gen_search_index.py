@@ -647,6 +647,7 @@ def index_static_pages():
             ("Releases", "docs", "Docs · Releases", "/docs/releases/", "releases versions changelog", "Release notes for every version, newest first."),
             ("Public API", "docs", "Docs · Reference", "/docs/reference/api/public/", "api public http json openapi", "The public HTTP API: what each address returns."),
             ("Admin API", "docs", "Docs · Reference", "/docs/reference/api/admin/", "api admin http json openapi operator", "The admin HTTP API, for people who run a server."),
+            ("Observer API", "docs", "Docs · Reference", "/docs/reference/api/observer/", "api observer http json openapi spectator live feed", "The read-only HTTP API that Observer watches a game through."),
         ))
     ]
 

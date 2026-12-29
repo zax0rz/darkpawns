@@ -27,6 +27,7 @@ import (
 	"github.com/zax0rz/darkpawns/pkg/game"
 	"github.com/zax0rz/darkpawns/pkg/mudletmap"
 	"github.com/zax0rz/darkpawns/pkg/notify"
+	"github.com/zax0rz/darkpawns/pkg/observer"
 	"github.com/zax0rz/darkpawns/pkg/olc"
 	"golang.org/x/time/rate"
 )
@@ -105,6 +106,8 @@ var allowedWebSocketOrigins = []string{
 
 // Manager handles all active sessions.
 type Manager struct {
+	observer        *observer.Hub
+	observers       sync.Map // *game.Player -> *observation, independent of the lifecycle lock
 	outputBatch     heartbeatOutput
 	deferAsyncMu    sync.Mutex
 	deferAsyncDepth int
@@ -620,6 +623,7 @@ func (m *Manager) SetCombatBroadcastFunc() {
 			return
 		}
 		for _, s := range m.combatAudience(roomVNum, exclude) {
+			s.allowObservation(message)
 			s.sendGuarded(msg)
 		}
 	})
@@ -668,6 +672,9 @@ func (m *Manager) SetCombatMessageFunc() error {
 		if msg == nil {
 			return
 		}
+		// Preserve the combat renderer's recipient-specific text. An
+		// untagged emote can imitate a combat sentence (act.wizard.c:144).
+		s.allowObservation(message)
 		if s.stageHeartbeat(msg, "", true) {
 			return
 		}
@@ -695,6 +702,7 @@ func (m *Manager) SetCombatMessageFunc() error {
 	}
 	sendRaw := func(body combat.Combatant, message string) {
 		if s := m.combatSession(body); s != nil {
+			s.allowObservation(message)
 			s.sendRawEvent(message)
 		} else if p, ok := body.(*game.Player); ok {
 			p.DeliverEntryRaw(message)
@@ -719,6 +727,7 @@ func (m *Manager) SetCombatMessageFunc() error {
 	cb.SendToChar = sendToChar
 	cb.SendText = func(body combat.Combatant, message string) {
 		if s := m.combatSession(body); s != nil {
+			s.allowObservation(message)
 			if err := s.SendMessage(message); err != nil {
 				slog.Error("combat text delivery failed", "error", err)
 			}
@@ -885,6 +894,7 @@ func (m *Manager) drainPendingExtractionsLocked() {
 		// (src/handler.c:1163; Crash_delete_crashfile, src/objsave.c:177-201).
 		m.deleteCrashFile(player)
 		if player.IdleDisconnect {
+			victim.endObservation("forced rent")
 			// limits.c:438-451: close_socket(ch->desc) ran and ch->desc is
 			// NULL before extract_char (handler.c:1172-1175), so an
 			// idle-disconnected player is force-rented and dropped — never
@@ -916,6 +926,7 @@ func (m *Manager) drainPendingExtractionsLocked() {
 			m.unregisterSession(victim, victim.playerName)
 			continue
 		}
+		victim.endObservation("logout")
 		victim.showMainMenu()
 	}
 }
@@ -1025,6 +1036,9 @@ func (m *Manager) GetBanManager() *game.BanManager {
 // SetDeathFunc wires the game-layer death handler into the combat engine.
 func (m *Manager) SetDeathFunc() {
 	m.combatEngine.DeathFunc = func(victim, killer combat.Combatant, attackType int) {
+		if m.observer != nil && !victim.IsNPC() {
+			m.combatSession(victim).endObservation("death")
+		}
 		m.world.HandleDeath(victim, killer, attackType)
 
 		// A dead player gets no look: C's raw_kill ends in extract_char
@@ -1056,6 +1070,7 @@ func (m *Manager) SetDamageFunc() {
 			s.markDirty(VarHealth, VarMaxHealth)
 			s.flushDirtyVars()
 			s.gmcpVitals()
+			s.observeVitals("damage")
 		}
 
 		// Proactively find any player session fighting this victim to update their target display in real-time
@@ -1120,7 +1135,7 @@ func (m *Manager) SetScriptDeathFunc() {
 // future round-granular work. The mob wait-state decrement
 // (combat/engine.go:429-433) is separate and still runs.
 func (m *Manager) SetOnRoundEnd() {
-	m.combatEngine.OnRoundEnd = func() {}
+	m.combatEngine.OnRoundEnd = m.observeRound
 }
 
 // SetCommandExecFunc wires the session layer's command dispatch into the game
@@ -1731,6 +1746,7 @@ func (m *Manager) SetFleeHooks() {
 		if s == nil {
 			return
 		}
+		s.observeAction("automatic", "server", "flee")
 		if err := cmdFlee(s); err != nil {
 			slog.Error("DoFlee failed", "player", body.GetName(), "error", err)
 		}
@@ -1924,6 +1940,7 @@ func (m *Manager) enterWorld(name string, s *Session) error {
 		m.unregister(name)
 		return err
 	}
+	s.beginObservation("login")
 	if s.authenticated && !s.notificationInWorld.Swap(true) && notificationVisible(s) {
 		m.notifications.Publish(notify.Event{ID: notify.Login, Player: name})
 	}
@@ -1945,6 +1962,7 @@ func (m *Manager) cleanupSession(s *Session, playerName string, retainWorldBody 
 // record to write, or nil when this session has nothing to save. Like the rest
 // of the teardown it requires playerLifecycleMu.
 func (m *Manager) beginCleanup(s *Session, playerName string) *db.PlayerRecord {
+	s.endObservation("logout")
 	m.untrackDescriptor(s)
 	if s.activePCSwitch() {
 		m.detachPCSwitch(s, false)
@@ -2100,6 +2118,7 @@ func (m *Manager) handleTransportDisconnect(s *Session) bool {
 
 	p := s.player
 	p.SetLinkless(true)
+	s.detachObservation()
 	// C's close_socket writes "$n has lost $s link." to observers' output
 	// buffers and lets the game-loop pass or observer's next command flush it.
 	deferAsync := !m.heartbeatOutputActive()
@@ -2586,6 +2605,8 @@ func (m *Manager) BroadcastToRoom(roomVNum int, message []byte, excludePlayer st
 
 // Session represents a single WebSocket connection.
 type Session struct {
+	watch               atomic.Pointer[observation]
+	detachedWatch       atomic.Pointer[observer.Source]
 	notificationInWorld atomic.Bool
 
 	conn                 *websocket.Conn

@@ -16,6 +16,7 @@
   ],
   "modules": [
     ".",
+    "observer",
     "tools/db-migrate",
     "scripts/testdata/unit-proofs",
     "docs/research/idiom-experiment/metrics"

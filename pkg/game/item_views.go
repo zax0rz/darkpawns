@@ -103,6 +103,9 @@ func (w *World) DoEquipment(ch combat.Combatant) {
 	if !found {
 		b.WriteString(" Nothing.\r\n")
 	}
+	if p, ok := ch.(*Player); ok && w != nil && w.ObserverText != nil {
+		w.ObserverText(p, b.String())
+	}
 	ch.SendMessage(b.String())
 }
 
@@ -159,6 +162,9 @@ func (w *World) DoInventory(ch combat.Combatant) {
 	b.WriteString("You are carrying:\r\n")
 	items := observationBodyInventory(ch)
 	b.WriteString(w.renderObjectListMode15(ch, items))
+	if p, ok := ch.(*Player); ok && w != nil && w.ObserverText != nil {
+		w.ObserverText(p, b.String())
+	}
 	ch.SendMessage(b.String())
 }
 

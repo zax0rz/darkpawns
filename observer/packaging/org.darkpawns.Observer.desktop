@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dark Pawns Observer
+Comment=Watch permitted Dark Pawns sessions and replay local recordings
+Exec=dark-pawns-observer
+Icon=org.darkpawns.Observer
+Terminal=false
+Categories=Game;RolePlaying;
+StartupWMClass=org.darkpawns.Observer

@@ -236,24 +236,27 @@ def _generated_doc_pair(
 
 def api_entries() -> list[Entry]:
     """Inventory OpenAPI pages from the Go exporter, without generated files."""
-    result = subprocess.run(
-        ["go", "run", "./cmd/admin-openapi"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    spec = json.loads(result.stdout)
+    def paths_for(exporter: str) -> dict:
+        result = subprocess.run(
+            ["go", "run", f"./cmd/{exporter}"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        return json.loads(result.stdout)["paths"]
+
+    game = paths_for("admin-openapi")
     entries: list[Entry] = []
     methods = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
-    for kind, paths in (
-        ("public", {path: item for path, item in spec.get("paths", {}).items() if not path.startswith("/admin")}),
-        ("admin", {path: item for path, item in spec.get("paths", {}).items() if path.startswith("/admin")}),
+    for kind, paths, source_file in (
+        ("public", {path: item for path, item in game.items() if not path.startswith("/admin")}, "cmd/admin-openapi/main.go"),
+        ("admin", {path: item for path, item in game.items() if path.startswith("/admin")}, "cmd/admin-openapi/main.go"),
+        ("observer", paths_for("observer-openapi"), "pkg/observer/http.go"),
     ):
         base = f"/docs/reference/api/{kind}"
-        source_file = "cmd/admin-openapi/main.go"
-        pointer = "cmd/admin-openapi/main.go#/OpenAPI"
+        pointer = f"{source_file}#/OpenAPI"
         entries.extend(_generated_doc_pair(
             base + "/",
             source_file,
@@ -269,7 +272,7 @@ def api_entries() -> list[Entry]:
                 operation_id = operation.get("operationId")
                 if not operation_id:
                     continue
-                pointer = f"cmd/admin-openapi/main.go#/paths/{path}/{method}"
+                pointer = f"{source_file}#/paths/{path}/{method}"
                 entries.extend(_generated_doc_pair(
                     f"{base}/operations/{operation_id}/",
                     source_file,

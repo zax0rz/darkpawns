@@ -1,0 +1,194 @@
+# Dark Pawns Observer
+
+Dark Pawns Observer is a read-only desktop app for watching and replaying Dark Pawns character sessions. This guide is for maintainers reviewing the code and packages. Run the examples from `observer/` unless the section specifies the repository root.
+
+## Source documents
+
+- [Watch a game](../website-astro/src/content/docs/play/observer.md) walks through the sample and live controls.
+- [Connection help](../website-astro/src/content/docs/host/observer-troubleshooting.md) covers missing sessions and recordings.
+- [Spectator start notes](packaging/START.txt) ship inside every package.
+- [CI workflow](../.github/workflows/observer.yml) defines the gates.
+- [Observer events and replay](../website-astro/src/content/docs/reference/observer.md) lists permissions, events and limits.
+- [Enable Observer](../website-astro/src/content/docs/host/observer.md) covers grants and revocation for operators.
+
+## Toolchain
+
+| Tool | Version |
+| --- | --- |
+| Go | 1.27.5, from `go.mod`, with `GOEXPERIMENT=nojsonv2` |
+| Node | 22.24.0, from `.node-version` |
+| Python | 3.12 |
+| Wails CLI | v3.1.0 |
+| Linux | GTK 3 and WebKitGTK 4.1 |
+| Windows | NSIS 3 to build (CI fallback 3.11). WebView2 runtime to run. |
+| macOS | Xcode command line tools, deployment target macOS 12.0 |
+
+The primary references for Wails setup are [Wails installation](https://v3.wails.io/getting-started/installation/) and [Wails releases](https://github.com/wailsapp/wails/releases).
+
+On Debian or Ubuntu, install the build libraries.
+
+```sh
+sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+```
+
+## Set up
+
+```sh
+export GOEXPERIMENT=nojsonv2
+go install -tags desktop,gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0   # use -tags desktop on macOS and Windows
+npm ci --prefix frontend
+python3 scripts/build.py bindings
+```
+
+The build script stops if the Go or Node version differs from the pinned version, if `frontend/node_modules` is missing, or if `frontend/bindings` is missing.
+
+## Build and package
+
+| Goal | Command |
+| --- | --- |
+| Development build with dev tools | `python3 scripts/build.py build --dev` |
+| Release build | `python3 scripts/build.py build` |
+| Packages for this computer | `python3 scripts/build.py package` |
+| Windows packages from any host | `python3 scripts/build.py package --target windows` |
+| Other architecture | add `--arch arm64` or `--arch amd64` |
+
+The Linux binary lands at `bin/linux/amd64/dark-pawns-observer`. The Windows binary lands at `bin/windows/amd64/Dark Pawns Observer.exe`. Packages and a `.sha256` file land in `out/`.
+
+| Target | Packages |
+| --- | --- |
+| Linux | `.deb` and portable `.tar.gz` with `install.sh` |
+| Windows | `.zip` and NSIS `-setup.exe` |
+| macOS | `.dmg` holding `Dark Pawns Observer.app` |
+
+Package names follow `dark-pawns-observer-<version>+<commit>-<target>-<arch>`. The version comes from `frontend/package.json`. Uncommitted changes add `.dirty`. File times come from the last commit through `SOURCE_DATE_EPOCH`. The build uses `-trimpath`, `-mod=readonly` and locked npm packages. `NOTICES.txt` collects licenses for every linked module.
+
+Build Linux and macOS packages on those systems. The script refuses to run if a leftover `observer_windows_<arch>.syso` exists. Inspect that file before you remove it.
+
+Run `bin/linux/amd64/dark-pawns-observer` after a native Linux build. Select **Open sample** for the offline party. For the live fixture, run `python3 tests/party.py "$dir" --interactive` after building the two test binaries below. Copy the loopback address and the contents of the private token file into Observer. Type `Wren inventory` in the fixture terminal. Finish with `/end`.
+
+## Release status
+
+- **No publishing.** The build script never signs, installs or uploads. CI has read-only repository access.
+- **Unsigned review builds.** CI keeps packages as artifacts for 7 days for manual review. Follow your organization's signing rules before any wider release.
+- **Native testing is separate.** Each operating system tests its own packages on its own runner.
+- **CI.** The workflow runs on pull requests that touch Observer, server or packaging paths, and on manual dispatch. Ubuntu 24.04, macOS 15 and Windows 2025 run independently with a 45 minute limit.
+
+## Design choices
+
+**Wails v3.** Electron was the realistic alternative. Wails runs the Go replay engine and the server's `pkg/observer/wire` types in the same process and uses the system web view. This keeps packages small and avoids shipping a browser engine. The cost is three native web views to test, which is why each platform has native checks.
+
+**Resumable server-sent events.** WebSocket was the alternative. The feed only flows from server to viewer, so a one-way stream fits. Server-sent events use plain HTTP, pass through an ordinary HTTPS proxy and carry the bearer token in a normal header. Streams renew after 18 seconds. With history permission, the viewer resumes from the last durable `Last-Event-ID`. The game WebSocket accepts commands. A separate GET-only endpoint keeps this path independent of play.
+
+## Trust and visibility
+
+- The operator issues one 64-character token per spectator with `dp-observer-grant`. The server stores only a hash.
+- A token names exact characters and grants Roster, Live, History or Export. Recording requires History and Export. Active sessions require Live as well. The desktop needs Roster.
+- HTTPS is required off loopback.
+- The server rechecks grants every second. A bad token gets 401 and missing scope gets 403.
+- Login secrets, editor input and private channels never appear as text. Only a granted, unswitched mortal can start a feed at entry or reconnect.
+- Visible room, exits, target, equipment, abilities and effects come from that character's perspective. Prompt copies travel with the queued message. Server producers never wait for spectators. They report gaps on overflow. No hidden commands or wizard snoop are involved.
+- The importer reads only selected local files. It treats unclassified text conservatively and omits unsupported lines. Keep raw recordings private. A redacted interval is a separate evidence file and cannot reconstruct a session.
+- The app never asks for a player password. A remembered token goes only to the system keyring. `preferences.json` holds addresses, remember flags and the retention period.
+- A copied moment link grants no access.
+- The only command line flag is `--smoke`, which opens a throwaway library, checks startup and quits.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Server retention | 64 sessions, each up to 8,192 events or 4 MiB |
+| Temporary viewing | 4,096 events or 1 MiB per perspective, cleared at sign out |
+| Saved recordings | 2,000,000 events or 2 GiB per perspective |
+| Import | 128 files, each up to 2 GiB |
+| View, timeline, search | 140 events, 180 points, 50 matches per page |
+
+## Security limitations
+
+- Packages are unsigned, so operating systems may warn on first launch.
+- Anyone holding a token keeps its rights until expiry or revocation. Revocation cannot recall copied data.
+- Client input cannot tell a person from a script.
+- The local library is unencrypted. Protect the user account.
+- Uninstalling leaves personal data in place.
+
+## Library data
+
+The library sits in the user configuration folder.
+
+| System | Folder |
+| --- | --- |
+| Linux | `$XDG_CONFIG_HOME/DarkPawnsObserver/`, normally `~/.config/DarkPawnsObserver/` |
+| macOS | `~/Library/Application Support/DarkPawnsObserver/` |
+| Windows | `%AppData%\DarkPawnsObserver\` |
+
+It holds `library.sqlite` (SQLite schema 3) and `preferences.json`. Version 2 adds event size accounting and secure FTS deletion. Version 3 repairs orphan events and notes from earlier review builds. Migration runs on open. A newer schema is refused.
+
+**Retention.** The default keeps recordings for 30 days from their last local append, including favorites. The app prunes at startup and whenever the setting changes.
+
+**Notes.** Bookmark notes stay in the local library, separate from events. Interval exports drop notes, names, arguments and transcript text. Notes on a temporary live view are discarded at sign out.
+
+**Back up.** Quit the app. Copy the whole folder, including every file whose name starts with `library.sqlite`.
+
+**Upgrade.** Back up first, install the new build, then open the library.
+
+**Roll back the app.** Quit, install the older build, and restore the backup taken before the upgrade. Keep the newer folder aside, because recordings made after the upgrade exist only there.
+
+**Roll back the server.** Observer only reads from the game. Test against a copy of the game database. Grant files live apart from player saves. To disable Observer, restart the game without `-observer-grants`. Player logins and saves stay unchanged.
+
+## Tests
+
+Run these from `observer/` with `GOEXPERIMENT=nojsonv2` exported. Use tags `desktop,gtk3` on Linux and `desktop` elsewhere.
+
+```sh
+npm test --prefix frontend
+python3 scripts/build.py bindings
+git diff --exit-code -- frontend/bindings
+go vet -tags desktop,gtk3 ./...
+go test -count=1 -race -tags desktop,gtk3 ./...        # Windows omits -race
+golangci-lint run --build-tags desktop,gtk3 ./...      # golangci-lint v2.15.0
+```
+
+Browser checks for keyboard use, layout, accessibility and replay run in Chromium.
+
+```sh
+(cd frontend && npx --no-install playwright install --with-deps chromium)
+npm run build:test --prefix frontend
+OBSERVER_UI=1 go test -tags observerui -count=1 -v -run '^TestBrowser$' .
+```
+
+Server contract tests run from the repository root. `tests/vanilla.py` needs `inetutils-telnet`.
+
+```sh
+dir=$(mktemp -d)
+go test -race -count=1 ./pkg/observer/...
+go test -race -count=1 -run '^(TestObserver|TestPracticeCache)' ./pkg/session
+go build -trimpath -ldflags "-X main.commit=$(git rev-parse --short=12 HEAD)" -o "$dir/server" ./cmd/server
+go build -trimpath -o "$dir/grant" ./cmd/dp-observer-grant
+python3 observer/tests/local.py "$dir"
+python3 observer/tests/vanilla.py "$dir"
+python3 observer/tests/party.py "$dir"
+```
+
+Return to `observer/` with `cd observer`. The native Linux GUI test uses the same folder and must run with the system Python at `/usr/bin/python3`. It needs Xvfb, xauth, dbus-run-session, gdbus, `xdotool`, `at-spi2-core`, `python3-gi` and `gir1.2-atspi-2.0`.
+
+```sh
+/usr/bin/python3 -B tests/desktop_linux.py "$dir"
+```
+
+Package checks per platform.
+
+| System | Check |
+| --- | --- |
+| Linux | `xvfb-run -a dbus-run-session --config-file="$PWD/tests/session-bus.conf" -- ./tests/package-linux.sh <name>` |
+| macOS | Verify the `.sha256`, mount the DMG, copy the app, run `dark-pawns-observer --smoke` |
+| Windows | `./tests/package-windows.ps1` |
+
+## Performance tests
+
+Both are opt-in. Run one at a time. The live test also checks ordering, party membership and sample completeness.
+
+```sh
+OBSERVER_BENCH=1 go test -count=1 -v -run '^TestDay$' ./internal/replay
+OBSERVER_LIVE_BENCH=1 go test -count=1 -v -run '^TestSustained$' ./internal/replay
+```
+
+`TestDay` writes 432,000 events across 5 sessions and measures seek, search and timeline speed. `TestSustained` streams 8 sessions at 80 events per second and needs POSIX folder permissions, so it skips on Windows.

@@ -560,6 +560,7 @@ func writeLoop(tc *telnetConn, s *session.Session) {
 			continue
 		}
 		f = s.TrackPrompt(f)
+		s.ObserveTerminal(msg, f)
 		switch f.Kind {
 		case session.FrameText, session.FrameOutOfBand:
 			tc.write(escapeIAC([]byte(f.Text)))

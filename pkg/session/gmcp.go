@@ -581,6 +581,9 @@ func (o gmcpObserver) RoomShown(p *game.Player, roomVNum int) {
 		matches := s.player == p
 		o.m.mu.RUnlock()
 		if matches {
+			if watch := s.watch.Load(); watch != nil && watch.player == p {
+				watch.shown.Store(int64(roomVNum))
+			}
 			s.gmcpRoomInfoForPlayer(roomVNum, p)
 		}
 	}
@@ -618,6 +621,7 @@ func (o gmcpObserver) PointUpdated() {
 	}
 	o.m.mu.RUnlock()
 	for _, s := range sessions {
+		s.observeVitals("tick")
 		s.gmcpSync()
 	}
 }

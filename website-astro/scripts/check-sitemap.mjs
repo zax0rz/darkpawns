@@ -12,7 +12,7 @@ const locs = (file) => [...readFileSync(join(dist, file), 'utf8').matchAll(/<loc
 // Everything public should be findable in the site's own search. Mob and item
 // results open the database, and API operations are reached from their overview.
 const searchable = new Set(JSON.parse(readFileSync(join(dist, 'data/search-index.json'), 'utf8')).map((e) => e.u.split('#')[0]));
-const searchExempt = /^\/$|^\/(mobs|items)\/\d+\/$|^\/docs\/reference\/api\/(admin|public)\/operations\//;
+const searchExempt = /^\/$|^\/(mobs|items)\/\d+\/$|^\/docs\/reference\/api\/(admin|public|observer)\/operations\//;
 
 const problems = [];
 let count = 0;

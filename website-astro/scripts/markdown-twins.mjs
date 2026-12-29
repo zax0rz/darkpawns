@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseHTML } from 'linkedom';
 import TurndownService from 'turndown';
-import { latestRelease } from './docs-navigation.mjs';
+import { latestRelease, observerVersion } from './docs-navigation.mjs';
 // All Starlight content, including plugin-generated API pages, gets a text twin.
 export function markdownTwins() {
   return { name: 'darkpawns:markdown-twins', hooks: { 'astro:build:done': ({ dir }) => {
@@ -41,7 +41,7 @@ export function markdownTwins() {
         writeFileSync(file.replace(/\/index\.html$/, '.md'), `---\n${mdxFields}\ncanonical: https://darkpawns.org${path}\n---\n\n${body}\n`);
         continue;
       }
-      writeFileSync(file.replace(/\/index\.html$/,'.md'),`---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(description)}\ntype: reference\naudience: ${path.includes("/api/admin/") ? "operators" : "developers"}\nverified: ${latestRelease}\ncanonical: https://darkpawns.org${path}\n---\n\n${markdown.turndown(main.innerHTML)}\n`);
+      writeFileSync(file.replace(/\/index\.html$/,'.md'),`---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(description)}\ntype: reference\naudience: ${path.includes("/api/admin/") ? "operators" : "developers"}\nverified: ${path.includes('/api/observer/') ? observerVersion : latestRelease}\ncanonical: https://darkpawns.org${path}\n---\n\n${markdown.turndown(main.innerHTML)}\n`);
     }
     // llms.txt is rendered from Astro collections and the resolved sidebar.
     // Build the full bundle only after every authored/generated/API twin exists.

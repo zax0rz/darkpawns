@@ -536,6 +536,7 @@ func (s *Session) queuePromptText(text string, raw bool) {
 		slog.Error("json.Marshal error", "error", err)
 		return
 	}
+	s.rememberSheet(msg, text)
 	if s.stageHeartbeat(msg, "", false) {
 		return
 	}

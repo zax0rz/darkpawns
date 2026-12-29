@@ -56,6 +56,9 @@ type CharacterCommandDirectExecFunc func(ch combat.Combatant, command, argument 
 // certain they don't acquire m.mu. See Manager.Register() comment for
 // details.
 type World struct {
+	// ObserverText registers already visibility-filtered output for matching at
+	// the terminal boundary. Set once at startup, nil outside observer mode.
+	ObserverText func(*Player, string)
 	// mobKillCount mirrors C's shared dummy_mob.player_specials killcount:
 	// every NPC reads and increments the same counter (src/db.c:104,1281).
 	mobKillCount atomic.Int64

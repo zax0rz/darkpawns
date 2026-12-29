@@ -2,6 +2,7 @@
 import { latestRelease } from '../../lib/docs-release.mjs';
 const entry = Astro.locals.starlightRoute.entry;
 const data = entry.data;
+const observer = /^\/docs\/(?:host|play|reference(?:\/api)?)\/observer(?:-troubleshooting)?(?:\/|$)/.test(Astro.url.pathname);
 const verified = data.verified ?? latestRelease;
 ---
-<p class="last-verified">Last verified <a href={`/docs/releases/${verified.replaceAll('.', '-')}/`}>{verified}</a></p>
+<p class="last-verified">Last verified {observer ? <>with Observer {verified} (review build)</> : <a href={`/docs/releases/${verified.replaceAll('.', '-')}/`}>{verified}</a>}</p>
