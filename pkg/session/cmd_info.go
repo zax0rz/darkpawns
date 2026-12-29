@@ -504,6 +504,9 @@ func cmdScore(s *Session) error {
 	// add a second CRLF.
 	s.allowObservation(buf.String())
 	s.sendLiteralText(buf.String())
+	// Structural MUDcast capture: restate the same typed fields for the
+	// stream (mudcast_stats.go). The player's bytes above are unchanged.
+	s.captureMUDcastStatsScore(p)
 	return nil
 }
 

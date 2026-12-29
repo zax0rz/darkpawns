@@ -351,6 +351,7 @@ func forceSessionCommand(caster, target *Session, command string, notifyVictim b
 		return
 	}
 	_, rawArgs := wiznetHalfChop(command)
+	defer markMUDcastCommanded(target.player)()
 	if err := executeCommandRaw(target, cmd, args, false, rawArgs); err != nil {
 		// command_interpreter is void in C; errors are diagnostic only and must
 		// not create a second player-facing error response.

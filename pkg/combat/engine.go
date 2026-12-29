@@ -1268,22 +1268,22 @@ func (ce *CombatEngine) handleSurvivingVictimState(attacker, defender Combatant,
 	}
 
 	if damage > defender.GetMaxHP()/4 {
-		sendCombatMessage(defender, "That really did HURT!\r\n")
+		sendNarrated(defender, CombatLineCondition, "That really did HURT!\r\n")
 		if GetRoller().Number(0, 2) == 0 {
 			ce.sendDefenseObserverMessage(
 				defender,
 				attacker,
-				func(to Combatant) string {
+				narratedRoomRender(attacker, defender, CombatLineCondition, func(to Combatant) string {
 					// C act(..., FALSE, ch, 0, victim, TO_NOTVICT): $N renders
 					// per receiver, uncapitalised (src/fight.c:1591).
 					return fmt.Sprintf("%s screams in pain!\r\n", persName(defender, to))
-				},
+				}),
 			)
 		}
 	}
 
 	if defender.GetHP() < defender.GetMaxHP()/4 {
-		sendCombatMessage(defender, BleedLine(defender))
+		sendNarrated(defender, CombatLineCondition, BleedLine(defender))
 		if cbHasMobFlag(defender, "MOB_WIMPY") && attacker != defender {
 			cbDoFlee(defender)
 		}
@@ -1293,7 +1293,7 @@ func (ce *CombatEngine) handleSurvivingVictimState(attacker, defender Combatant,
 	if !defender.IsNPC() && wimpLevel > 0 &&
 		attacker != defender &&
 		newPos >= PosFighting && defender.GetHP() < wimpLevel {
-		sendCombatMessage(defender, "You wimp out, and attempt to flee!\r\n")
+		sendNarrated(defender, CombatLineCondition, "You wimp out, and attempt to flee!\r\n")
 		if cbGetSkill(defender, SKILL_RETREAT) > 0 ||
 			cbGetSkill(defender, SKILL_ESCAPE) > 0 {
 			cbDoRetreat(defender)

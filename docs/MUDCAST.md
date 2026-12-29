@@ -59,7 +59,7 @@ It needs no site account, public DNS, or signing key.
    Stop any separate client-side broadcast first. The generic `mc` aliases
    operate a different broadcaster.
 
-The default game minimum is 90 seconds. Override with
+The default game minimum is 30 seconds. Existing installations that relied on the previous 90-second default should set the admin minimum to 90 before admitting players if they want to retain it. Direct-service operators can set a deployment floor with
 `DP_MUDCAST_MIN_DELAY` (0–3600 seconds). A larger hub policy still wins.
 Clips are off unless reviewed and enabled. Test panic with a harmless unique
 room change before its deadline. Wait for confirmation and check a late-joining
@@ -67,12 +67,46 @@ viewer. A normal stop does not undo already published material.
 
 ## What is shared
 
-The adapter projects a viewer-visible room observation and a small set of
-GMCP fields. It leaves ordinary socket output alone. This means combat state
-rather than blow-by-blow narration. Chat, mail, player commands and arbitrary
-text have no route into the stream. Room content can still identify occupants
-and places. Obtain consent and use a test character. Map masking suppresses
-new room observations and room metadata. It cannot recall a prior disclosure.
+In the admin Configuration page, a HIGOD can set a minimum delay and
+choose what players may share. Stop live streams and cancel pending
+pairings before saving. The hub URL still needs to be configured separately.
+Turning on the admin switch alone cannot connect a game to a hub.
+
+On Mudlet 1.6.0, type `dp share` to review the options before pairing.
+For example, `dp share say off` keeps even your own speech out. Use
+`dp share reset` to restore the player defaults. Re-pair to apply a change.
+A server limit wins over a more permissive player choice.
+
+| Category | Fresh settings |
+| --- | --- |
+| Combat | Share attacks, death, wounds, XP and automatic gold awards |
+| Prompt | Show a prompt from character state without command input |
+| Equipment | Show the caster's equipment when they check it |
+| Score | Standard. Full can also show money, bank balance and clan details |
+| Say | The broadcaster’s own room speech |
+| Socials | Share supported built-in social actions |
+
+The adapter uses specific game events and retains the room and GMCP
+projections for older clients. Clients that omit sharing choices get
+no additional event text. Turning off a text category still leaves
+the base vitals, combat status and room data. Room descriptions can
+identify places, occupants and objects. Use a quiet room and consenting
+players. Map masking suppresses new room views, room metadata and the
+additional event text. It cannot recall a prior disclosure.
+
+Direct room speech and built-in socials exclude forced commands, orders
+and server alias expansions. The server cannot distinguish a client-side
+macro from typed input. Check client triggers before enabling speech.
+Automatic gold awards can appear during combat even if balances stay hidden.
+
+In private rooms and player houses the adapter withholds room views,
+room metadata and additional gameplay text. Base status and vitals can
+still update. Use blackout for full suppression.
+
+Tells, replies, private groups, mail, passwords, raw commands and
+editor input have no broadcast category. Other players' speech and
+public channels stay out until the game can verify speaker permission.
+Never put private information into a shared `say` message.
 
 ## Optional domain verification
 

@@ -45,6 +45,7 @@ type routerConfig struct {
 	buildCommit          string
 	accountBudget        *auth.AccountBudgetTracker
 	playerRenameObserver PlayerRenameObserver
+	mudcast              MUDcastPolicyStore
 }
 
 // WithSharedSpec registers the router's Huma operations into doc, the
@@ -280,6 +281,8 @@ func newRouter(world *game.World, auditLogger *audit.AuditLogger, logBuffer *Log
 	registerFileEdit(ri.api, world, database, auditLogger)
 	registerNotifications(ri.api, database, auditLogger, cfg.notifications)
 	registerSettings(ri.api, auditLogger, cfg.settings, cfg.launchctl, cfg.buildVersion)
+	registerMUDcast(ri.api, database, auditLogger, cfg.mudcast)
+	track("/admin/mudcast", wrap(corsMiddleware(withClientIP(humaMux.ServeHTTP))))
 	registerNetwork(ri.api, auditLogger, cfg.launchctl, cfg.networkObserved, world)
 	registerUpdates(ri.api, auditLogger, cfg.launchctl, world, cfg.buildVersion, cfg.buildCommit)
 	for _, path := range []string{"/admin/notifications", "/admin/notifications/{provider}/test", "/admin/notifications/{provider}/credentials"} {

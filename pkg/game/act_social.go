@@ -61,7 +61,7 @@ func DoAction(w *World, ch combat.Combatant, cmd string, argument string) bool {
 	// arguments are ignored and the no-argument pair is emitted.
 	if _, ok := socialMessage(social, socCharFound); !ok {
 		if message, ok := socialMessage(social, socCharNoArg); ok {
-			Act(nil, false, ch, nil, nil, nil, message, "", ToChar)
+			w.socialSelfLine(ch, nil, message, ToChar)
 		}
 		if message, ok := socialMessage(social, socOthersNoArg); ok {
 			Act(w, social.hidesInvisibleActor(), ch, nil, nil, nil, message, "", ToRoom)
@@ -75,7 +75,7 @@ func DoAction(w *World, ch combat.Combatant, cmd string, argument string) bool {
 	// No argument supplied — use no_arg messages
 	if targetName == "" {
 		if message, ok := socialMessage(social, socCharNoArg); ok {
-			Act(nil, false, ch, nil, nil, nil, message, "", ToChar)
+			w.socialSelfLine(ch, nil, message, ToChar)
 		}
 		if message, ok := socialMessage(social, socOthersNoArg); ok {
 			Act(w, social.hidesInvisibleActor(), ch, nil, nil, nil, message, "", ToRoom)
@@ -103,6 +103,7 @@ func DoAction(w *World, ch combat.Combatant, cmd string, argument string) bool {
 			// C sends char_auto with send_to_char(), not act(). Preserve the
 			// authored bytes and any literal $-codes in this actor-only path.
 			ch.SendMessage(message + "\r\n")
+			w.authoredLine(ch, "social", message+"\r\n")
 		}
 		if message, ok := socialMessage(social, socOthersAuto); ok {
 			Act(w, social.hidesInvisibleActor(), ch, nil, nil, nil, message, "", ToRoom)
@@ -119,7 +120,7 @@ func DoAction(w *World, ch combat.Combatant, cmd string, argument string) bool {
 	// Target is another character — send messages to actor, room, and target
 	// using the new Act() engine which handles $-codes, capitalization, \r\n
 	if message, ok := socialMessage(social, socCharFound); ok {
-		Act(nil, false, ch, targetActor, nil, nil, message, "", ToChar|ToSleep)
+		w.socialSelfLine(ch, targetActor, message, ToChar|ToSleep)
 	}
 
 	if message, ok := socialMessage(social, socOthersFound); ok {
@@ -131,6 +132,73 @@ func DoAction(w *World, ch combat.Combatant, cmd string, argument string) bool {
 	}
 
 	return true
+}
+
+// AuthoredLineObserver is an OutOfBandObserver that also receives the lines
+// a player's own character just authored: the player's own say, and the stock
+// socials the player performs. A transport can thereby mirror exactly what
+// the game rendered for that player without reading anyone's output stream.
+// As with OutOfBandObserver, implementations must not write player text or
+// draw from the game RNG.
+//
+// Only the author's own lines are reported. Another character's say or
+// social reaches this observer's player as a room line and is not reported:
+// whether a speaker's words may be shared is that speaker's decision, not
+// the listener's transport's. The author's own line is the one reported, as
+// the author was sent it (a targeted social names its target there, as the
+// room view names the room's occupants); the transport's policy decides
+// what may leave.
+type AuthoredLineObserver interface {
+	// AuthoredLine fires for a line the player's character just authored,
+	// whether or not the player's own screen repeated it. kind is "say" or
+	// "social"; line is the line as the player was sent it, ending included.
+	AuthoredLine(p *Player, kind, line string)
+}
+
+// authoredLineObserver is the world's out-of-band observer when it also
+// mirrors authored lines, and nil otherwise.
+func (w *World) authoredLineObserver() AuthoredLineObserver {
+	if observer, ok := w.outOfBand().(AuthoredLineObserver); ok {
+		return observer
+	}
+	return nil
+}
+
+// actLineFor is the line act() delivers to ch for format (TO_CHAR): the
+// $-codes resolved for ch, capitalized, with the line ending act() adds.
+func actLineFor(format string, ch, vict Actor, arg2 string) string {
+	return cap(performAct(format, ch, vict, nil, nil, "", arg2, ch)) + "\r\n"
+}
+
+// authoredLine reports to the observer a line the player's character just
+// authored and the player was sent, or is rendered for them, by SendMessage
+// or a direct render rather than act(). It sends nothing itself.
+func (w *World) authoredLine(ch combat.Combatant, kind, line string) {
+	observer := w.authoredLineObserver()
+	if observer == nil {
+		return
+	}
+	if p, ok := ch.(*Player); ok && p != nil {
+		observer.AuthoredLine(p, kind, line)
+	}
+}
+
+// socialSelfLine is the Act call for a stock social's message to the actor
+// (do_action's TO_CHAR lines). Delivery is Act's own; once the line has
+// reached the player it is reported to the observer. Without an observer it
+// is that Act call.
+func (w *World) socialSelfLine(ch combat.Combatant, vict Actor, format string, actType int) {
+	observer := w.authoredLineObserver()
+	if observer == nil {
+		Act(nil, false, ch, vict, nil, nil, format, "", actType)
+		return
+	}
+	actDeliver(nil, false, ch, vict, nil, nil, format, "", actType, func(to Actor, line string) {
+		sendActLineWithWorld(nil, to, line)
+		if p, ok := to.(*Player); ok && p != nil {
+			observer.AuthoredLine(p, "social", line)
+		}
+	})
 }
 
 func socialMessage(social *Social, index int) (string, bool) {
