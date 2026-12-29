@@ -1146,6 +1146,7 @@ func (m *Manager) SetCommandExecFunc() {
 		if !ok || sess == nil {
 			return false
 		}
+		defer markMUDcastCommanded(sess.player)()
 		if err := ExecuteCommand(sess, command, nil); err != nil {
 			slog.Error("order command failed", "player", ch.GetName(), "command", command, "error", err)
 			return false
@@ -1207,6 +1208,9 @@ type queuedInput struct {
 	// held marks a line taken at the password prompt while the name step's
 	// wait held it: rawArgs is the whole line, not yet split or routed.
 	held bool
+	// commanded marks the rest of an alias that a forced or ordered command
+	// expanded, so it stays unauthored when the drain runs it (MUDcast).
+	commanded bool
 }
 
 // maxQueuedInput is Zach's DP-1400 security divergence. C's complete-line
@@ -1519,10 +1523,11 @@ func (s *Session) prependAliasedInputs(commands []string) {
 		return
 	}
 	inputs := make([]queuedInput, 0, len(commands)+len(s.inputQueue))
+	commanded := isMUDcastCommanded(s.player)
 	for _, command := range commands {
 		cmd, args := splitCommandInput(command)
 		// The queued line keeps its typed spacing (PF-193).
-		inputs = append(inputs, queuedInput{cmd: cmd, args: args, rawArgs: CommandArgumentText(command), aliased: true})
+		inputs = append(inputs, queuedInput{cmd: cmd, args: args, rawArgs: CommandArgumentText(command), aliased: true, commanded: commanded})
 	}
 	inputs = append(inputs, s.inputQueue...)
 	s.inputQueue = inputs
@@ -1574,12 +1579,13 @@ func (m *Manager) runPostPumpDrainTurn() bool {
 
 func (m *Manager) drainInputPass(decrement bool) bool {
 	type drainJob struct {
-		s       *Session
-		cmd     string
-		args    []string
-		rawArgs string
-		aliased bool
-		held    bool
+		s         *Session
+		cmd       string
+		args      []string
+		rawArgs   string
+		aliased   bool
+		held      bool
+		commanded bool
 	}
 
 	m.mu.RLock()
@@ -1619,7 +1625,7 @@ func (m *Manager) drainInputPass(decrement bool) bool {
 			if input, ok := s.dequeueInput(); ok {
 				// Lines held at the password prompt or in non-playing states
 				// keep held=true so their raw line routes to the active handler.
-				jobs = append(jobs, drainJob{s: s, cmd: input.cmd, args: input.args, rawArgs: input.rawArgs, aliased: input.aliased, held: input.held})
+				jobs = append(jobs, drainJob{s: s, cmd: input.cmd, args: input.args, rawArgs: input.rawArgs, aliased: input.aliased, held: input.held, commanded: input.commanded})
 			}
 		}
 	}
@@ -1702,10 +1708,15 @@ func (m *Manager) drainInputPass(decrement bool) bool {
 				continue
 			}
 		}
+		release := func() {}
+		if job.commanded {
+			release = markMUDcastCommanded(job.s.player)
+		}
 		if err := executeCommandRaw(job.s, job.cmd, job.args, !job.aliased, job.rawArgs); err != nil {
 			slog.Error("drained command failed",
 				"player", job.s.playerName, "command", job.cmd, "error", err)
 		}
+		release()
 	}
 	return len(jobs) > 0
 }

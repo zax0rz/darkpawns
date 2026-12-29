@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -49,6 +50,14 @@ type mockMUDcastHub struct {
 	tokenErr      string
 	errDesc       string
 	delayOverride int
+	// Device-code switches (read under mu when the hub answers). Zero values
+	// answer like the healthy hub: an immediate 200.
+	codeStatus    int    // 0 means the hub-shaped 200 success
+	codeErrBody   string // error body used when codeStatus != 0
+	codeBlockCh   chan struct{}
+	codeEnteredCh chan struct{}
+	codeAbortedCh chan struct{}
+	codeCount     int
 	// Protocol switches (read under mu at frame time). Defaults ack every
 	// critical frame like the reference hub.
 	noAckStatus bool
@@ -85,11 +94,46 @@ func newMockMUDcastHub(t *testing.T, approveAfter int) *mockMUDcastHub {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		// Drain the body so the server starts its background read: a gated
+		// request only sees the client give up once that read is running.
+		_, _ = io.Copy(io.Discard, r.Body)
 		h.mu.Lock()
 		h.deviceCodeReq = &req
+		h.codeCount++
+		block, entered, aborted := h.codeBlockCh, h.codeEnteredCh, h.codeAbortedCh
 		h.mu.Unlock()
-
+		if entered != nil {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+		}
+		// A gated request waits like a stalled hub. A client that abandons
+		// it (stop, supersede, disconnect, timeout) is reported here.
+		if block != nil {
+			select {
+			case <-block:
+			case <-r.Context().Done():
+				if aborted != nil {
+					select {
+					case aborted <- struct{}{}:
+					default:
+					}
+				}
+				return
+			}
+		}
+		// The answer is decided when the hub gives it, not when the request
+		// arrived, so a test can retune the hub while a request is parked.
+		h.mu.Lock()
+		status, body := h.codeStatus, h.codeErrBody
+		h.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		if status != 0 {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(mudcast.DeviceCodeResponse{
 			DeviceCode:              h.deviceCode,
 			UserCode:                h.userCode,
@@ -335,6 +379,60 @@ func (h *mockMUDcastHub) waitClipEntered(t *testing.T) {
 	}
 }
 
+// setDeviceCodeResponse makes device-code requests answer status with body.
+// Status 0 restores the healthy hub.
+func (h *mockMUDcastHub) setDeviceCodeResponse(status int, body string) {
+	h.mu.Lock()
+	h.codeStatus, h.codeErrBody = status, body
+	h.mu.Unlock()
+}
+
+// gateDeviceCode parks device-code requests at the hub until
+// releaseDeviceCode (or the client gives up), rehearsing a stalled hub.
+func (h *mockMUDcastHub) gateDeviceCode() {
+	h.mu.Lock()
+	h.codeBlockCh = make(chan struct{})
+	h.codeEnteredCh = make(chan struct{}, 4)
+	h.codeAbortedCh = make(chan struct{}, 4)
+	h.mu.Unlock()
+}
+
+func (h *mockMUDcastHub) releaseDeviceCode() {
+	h.mu.Lock()
+	ch := h.codeBlockCh
+	h.codeBlockCh = nil
+	h.mu.Unlock()
+	if ch != nil {
+		close(ch)
+	}
+}
+
+func (h *mockMUDcastHub) waitDeviceCodeEntered(t *testing.T) {
+	t.Helper()
+	h.mu.Lock()
+	ch := h.codeEnteredCh
+	h.mu.Unlock()
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for device-code request to reach hub")
+	}
+}
+
+// waitDeviceCodeAborted blocks until the hub sees the client abandon a
+// parked device-code request.
+func (h *mockMUDcastHub) waitDeviceCodeAborted(t *testing.T) {
+	t.Helper()
+	h.mu.Lock()
+	ch := h.codeAbortedCh
+	h.mu.Unlock()
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for the client to abandon its device-code request")
+	}
+}
+
 func (h *mockMUDcastHub) waitFrame(t *testing.T) mudcast.Frame {
 	t.Helper()
 	select {
@@ -433,7 +531,14 @@ func lifecycleRoomView() *game.RoomView {
 	}
 }
 
-const lifecycleRoomText = "Lifecycle Hall\r\nA lifecycle room.\r\nAlice\r\na rat\r\na sword\r\n"
+// lifecycleRoomText is lifecycleRoomView() as the stream carries it (the
+// name, occupant and item in the game's look colours; see
+// mudcast_style_test.go).
+const lifecycleRoomText = "\x1b[36mLifecycle Hall\x1b[0m\r\n" +
+	"A lifecycle room.\r\n" +
+	"\x1b[33mAlice\x1b[0m\r\n" +
+	"\x1b[33ma rat\x1b[0m\r\n" +
+	"\x1b[32ma sword\x1b[0m\r\n"
 
 func captureTypedRoom(s *Session) {
 	s.captureMUDcastRoomView(s.player, lifecycleRoomView())
@@ -1101,6 +1206,282 @@ func TestMUDcastPairingErrorMapping(t *testing.T) {
 			waitUntilMUDcast(t, "pairing cleared", func() bool {
 				return !s.mudcast.pairing.Load() && !s.mudcast.active.Load()
 			})
+		})
+	}
+}
+
+const (
+	// mudcastHubUnreachable is the whole player-facing text of a failed
+	// device-code request: a static string, never the error or hub body.
+	mudcastHubUnreachable = "Unable to reach MUDcast hub to start pairing"
+	// mudcastHubBodyMarker stands in for hub free text on a failed
+	// device-code response.
+	mudcastHubBodyMarker = "hub-error-body-marker-must-never-reach-player"
+)
+
+// newPairingSession enables GMCP on a fresh session against hub, with the
+// pre-pair output drained.
+func newPairingSession(t *testing.T, hub *mockMUDcastHub, client *http.Client) *Session {
+	t.Helper()
+	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
+	SetMUDcastConfig(MUDcastConfig{HubURL: hub.server.URL, MinDelaySec: 0, HTTPClient: client})
+	s := newGMCPSession(t)
+	t.Cleanup(s.closeMUDcast)
+	s.EnableGMCP()
+	drainQueued(t, s)
+	return s
+}
+
+// assertMUDcastError decodes a MUDcast.Error and checks its code, its exact
+// message, and that nothing in never rides in the payload.
+func assertMUDcastError(t *testing.T, errJSON, wantCode, wantMessage string, never ...string) {
+	t.Helper()
+	var mcErr mudcastError
+	if err := json.Unmarshal([]byte(errJSON), &mcErr); err != nil {
+		t.Fatalf("decode MUDcast.Error: %v (payload %s)", err, errJSON)
+	}
+	if mcErr.Code != wantCode || mcErr.Message != wantMessage {
+		t.Fatalf("MUDcast.Error = %+v, want %s %q", mcErr, wantCode, wantMessage)
+	}
+	for _, marker := range never {
+		if strings.Contains(errJSON, marker) {
+			t.Fatalf("hub free text or a secret reached the player: %s", errJSON)
+		}
+	}
+}
+
+// assertMUDcastQuiet gives a late report time to land, then fails on any
+// GMCP the session queued meanwhile.
+func assertMUDcastQuiet(t *testing.T, s *Session) {
+	t.Helper()
+	time.Sleep(300 * time.Millisecond)
+	if pkgs := queuedPackages(t, s); len(pkgs) != 0 {
+		t.Fatalf("unexpected GMCP delivered: %v", pkgs)
+	}
+}
+
+// assertMUDcastPairingReleased checks that no pairing generation is left
+// registered and no stream is live.
+func assertMUDcastPairingReleased(t *testing.T, s *Session) {
+	t.Helper()
+	s.mudcast.mu.Lock()
+	cancel := s.mudcast.pairCancel
+	s.mudcast.mu.Unlock()
+	if pairing, active := s.mudcast.pairing.Load(), s.mudcast.active.Load(); pairing || cancel != nil || active {
+		t.Fatalf("pairing state not released: pairing=%v cancel installed=%v active=%v", pairing, cancel != nil, active)
+	}
+}
+
+// waitForGMCPExceptError is waitForGMCP that fails on a MUDcast.Error
+// delivered ahead of the wanted package instead of discarding it.
+func waitForGMCPExceptError(t *testing.T, s *Session, wantPkg string) string {
+	t.Helper()
+	deadline := time.After(6 * time.Second)
+	for {
+		select {
+		case raw := <-s.send:
+			var msg struct {
+				Type string          `json:"type"`
+				Data json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &msg); err != nil {
+				t.Fatalf("queued message: %v", err)
+			}
+			if msg.Type != MsgGMCP {
+				continue
+			}
+			var data GMCPData
+			if err := json.Unmarshal(msg.Data, &data); err != nil {
+				t.Fatalf("GMCP envelope: %v", err)
+			}
+			switch data.Package {
+			case "MUDcast.Error":
+				t.Fatalf("MUDcast.Error delivered ahead of %s: %s", wantPkg, data.JSON)
+			case wantPkg:
+				return data.JSON
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for GMCP package %q", wantPkg)
+			return ""
+		}
+	}
+}
+
+// A failed device-code request is the one pairing exit that never reaches
+// pollMUDcastDevice, so it has no deferred clear to order its player error
+// ahead of. A live pairing must hear about the failure.
+func TestMUDcastDeviceCodeFailureReportsToPlayer(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, hub *mockMUDcastHub) *http.Client
+	}{
+		{"hub_error_status", func(_ *testing.T, hub *mockMUDcastHub) *http.Client {
+			hub.setDeviceCodeResponse(http.StatusServiceUnavailable, `{"error":"unavailable","message":"`+mudcastHubBodyMarker+`"}`)
+			return nil
+		}},
+		{"connection_refused", func(_ *testing.T, hub *mockMUDcastHub) *http.Client {
+			hub.server.Close()
+			return nil
+		}},
+		{"request_timeout", func(t *testing.T, hub *mockMUDcastHub) *http.Client {
+			// The request gives up while the pairing context itself stays
+			// live: nothing stopped or superseded this pairing, so the
+			// failure is still news.
+			hub.gateDeviceCode()
+			t.Cleanup(hub.releaseDeviceCode)
+			return &http.Client{Timeout: 250 * time.Millisecond}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			hub := newMockMUDcastHub(t, 1)
+			s := newPairingSession(t, hub, tc.setup(t, hub))
+
+			s.HandleGMCP("MUDcast.Pair", `{}`)
+			errJSON := waitForGMCP(t, s, "MUDcast.Error")
+			assertMUDcastError(t, errJSON, "pair_failed", mudcastHubUnreachable,
+				mudcastHubBodyMarker, hub.deviceCode, hub.accessToken)
+
+			// The error is the whole outcome: no pairing code, no live
+			// status and no second report follow it.
+			waitUntilMUDcast(t, "pairing released", func() bool {
+				return !s.mudcast.pairing.Load() && !s.mudcast.active.Load()
+			})
+			assertMUDcastQuiet(t, s)
+			assertMUDcastPairingReleased(t, s)
+		})
+	}
+}
+
+// A pairing that was stopped, superseded or lost its connection while its
+// device-code request was in flight must fail silently, and must release
+// nothing that belongs to a successor.
+func TestMUDcastDeviceCodeFailureStaysSilentWhenRetired(t *testing.T) {
+	// startParked pairs and parks the pairing's device-code request at a
+	// stalled hub that would refuse it if it ever got to answer.
+	startParked := func(t *testing.T, beforePair func(s *Session)) (*mockMUDcastHub, *Session) {
+		t.Helper()
+		hub := newMockMUDcastHub(t, 1)
+		hub.setDeviceCodeResponse(http.StatusServiceUnavailable, mudcastHubBodyMarker)
+		hub.gateDeviceCode()
+		t.Cleanup(hub.releaseDeviceCode)
+		s := newPairingSession(t, hub, nil)
+		if beforePair != nil {
+			beforePair(s)
+		}
+		s.HandleGMCP("MUDcast.Pair", `{}`)
+		hub.waitDeviceCodeEntered(t)
+		return hub, s
+	}
+
+	t.Run("stopped", func(t *testing.T) {
+		hub, s := startParked(t, nil)
+		s.HandleGMCP("MUDcast.Stop", ``)
+		hub.waitDeviceCodeAborted(t)
+		var st mudcastStatus
+		if err := json.Unmarshal([]byte(waitForGMCP(t, s, "MUDcast.Status")), &st); err != nil || st.State != "stopped" {
+			t.Fatalf("stop status = %+v (err=%v)", st, err)
+		}
+		assertMUDcastQuiet(t, s)
+		assertMUDcastPairingReleased(t, s)
+	})
+
+	t.Run("superseded", func(t *testing.T) {
+		hub, s := startParked(t, nil)
+		// A second pairing retires the first: its request is abandoned
+		// and the successor's takes its place at the hub.
+		s.HandleGMCP("MUDcast.Pair", `{}`)
+		hub.waitDeviceCodeAborted(t)
+		hub.waitDeviceCodeEntered(t)
+		// The retired pairing released nothing of its successor's: a
+		// later stop must still be able to cancel it.
+		s.mudcast.mu.Lock()
+		pairing, cancel := s.mudcast.pairing.Load(), s.mudcast.pairCancel != nil
+		s.mudcast.mu.Unlock()
+		if !pairing || !cancel {
+			t.Fatalf("retired pairing clobbered its successor: pairing=%v cancel installed=%v", pairing, cancel)
+		}
+		assertMUDcastQuiet(t, s)
+
+		// The successor still pairs normally.
+		hub.setDeviceCodeResponse(0, "")
+		hub.releaseDeviceCode()
+		waitForGMCPExceptError(t, s, "MUDcast.PairCode")
+		var st mudcastStatus
+		if err := json.Unmarshal([]byte(waitForGMCPExceptError(t, s, "MUDcast.Status")), &st); err != nil || st.State != "live" {
+			t.Fatalf("successor status = %+v (err=%v)", st, err)
+		}
+		assertMUDcastQuiet(t, s)
+		if !s.mudcast.active.Load() {
+			t.Fatal("successor stream not active")
+		}
+	})
+
+	t.Run("connection_context_cancelled", func(t *testing.T) {
+		hub, s := startParked(t, func(s *Session) {
+			ctx, cancel := context.WithCancel(context.Background())
+			s.sessionCtx, s.cancelFunc = ctx, cancel
+			t.Cleanup(cancel)
+		})
+		// The connection context dies before any session cleanup runs, so
+		// the generation is still current: only the context half of the
+		// guard keeps this failure silent.
+		s.cancelFunc()
+		hub.waitDeviceCodeAborted(t)
+		// Being current, the failure path releases the pairing itself.
+		waitUntilMUDcast(t, "pairing released", func() bool { return !s.mudcast.pairing.Load() })
+		assertMUDcastQuiet(t, s)
+		assertMUDcastPairingReleased(t, s)
+	})
+}
+
+// Expiry is the control: it reports from inside pollMUDcastDevice, where the
+// clear is deferred and so runs after the player error — the ordering the
+// device-code path was missing. Both expiry routes are pinned so neither can
+// pick up the same silent failure.
+func TestMUDcastPairingExpiryReportsToPlayer(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(hub *mockMUDcastHub)
+	}{
+		{"hub_reported", func(hub *mockMUDcastHub) {
+			hub.mu.Lock()
+			hub.tokenErr = "expired_token"
+			hub.errDesc = "hub-description-marker-must-never-reach-player"
+			hub.mu.Unlock()
+		}},
+		{"local_deadline", func(hub *mockMUDcastHub) {
+			// The hub only ever says pending: the server's own
+			// expires_in deadline has to be the one that reports.
+			hub.mu.Lock()
+			hub.expiresIn = 1
+			hub.interval = 1
+			hub.mu.Unlock()
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			hub := newMockMUDcastHub(t, 1<<30) // never approves
+			tc.setup(hub)
+			s := newPairingSession(t, hub, nil)
+
+			s.HandleGMCP("MUDcast.Pair", `{}`)
+			waitForGMCP(t, s, "MUDcast.PairCode")
+			errJSON := waitForGMCP(t, s, "MUDcast.Error")
+			assertMUDcastError(t, errJSON, "expired_token", "MUDcast pairing code expired",
+				"hub-description-marker", hub.deviceCode, hub.accessToken)
+
+			waitUntilMUDcast(t, "pairing released", func() bool {
+				return !s.mudcast.pairing.Load() && !s.mudcast.active.Load()
+			})
+			assertMUDcastQuiet(t, s)
+			assertMUDcastPairingReleased(t, s)
+			hub.mu.Lock()
+			hello := hub.hello
+			hub.mu.Unlock()
+			if hello != nil {
+				t.Fatalf("hub received a hello after pairing expired: %+v", hello)
+			}
 		})
 	}
 }

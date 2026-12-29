@@ -335,7 +335,7 @@ func (w *World) HandleDeath(victim, killer combat.Combatant, attackType int) {
 			w.AwardMobKillXP(killer, victimActor, mobExp, mobGold, mobLevel, victimAlign)
 			if kp, ok := killer.(*Player); ok && kp.AutoGold && mobGold != 0 && !w.combatIsInGroup(killer) {
 				if mob, ok := victim.(*MobInstance); ok {
-					Act(w, false, kp, mob, nil, nil, "$n loots some gold from the corpse of $N.", "", ToRoom)
+					w.narrateCombatAct(false, kp, mob, "$n loots some gold from the corpse of $N.", ToRoom, CombatNarrationLoot)
 					mob.SetGold(0)
 				}
 			}
@@ -823,8 +823,8 @@ func (w *World) handlePlayerDeath(victim combat.Combatant, isCombatDeath bool, a
 // deathCry is fight.c death_cry (506-529): the room hears $n's cry (TO_ROOM,
 // so not the victim) and adjacent rooms hear "someone's".
 func (w *World) deathCry(ch Actor) {
-	Act(w, false, ch, nil, nil, nil,
-		"Your blood freezes as you hear $n's death cry.", "", ToRoom)
+	w.narrateCombatAct(false, ch, nil,
+		"Your blood freezes as you hear $n's death cry.", ToRoom, CombatNarrationDeath)
 	if room := w.GetRoomInWorld(ch.GetRoom()); room != nil {
 		for _, dir := range dirs {
 			// CAN_GO (src/utils.h:565-567): C's death_cry repoints ch into

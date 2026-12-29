@@ -9,6 +9,7 @@ import { Input } from '../components/ui/input';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { NetworkCard } from '../components/NetworkCard';
+import { MudcastCard } from '../components/MudcastCard';
 
 // Configuration (admin-configuration design): every game-owned runtime
 // setting, typed end to end. Secrets are write-only (empty keeps the sealed
@@ -106,6 +107,7 @@ export function SettingsPage() {
   const [restartOpen, setRestartOpen] = useState(false);
   const [restorePreview, setRestorePreview] = useState<{ diff: { field: string; current: unknown; incoming: unknown }[]; unknown_keys?: string[]; secrets_untouched?: string[]; restart_required?: string[] } | null>(null);
   const [restoreBundle, setRestoreBundle] = useState<unknown>(null);
+  const [mudcastDirty, setMudcastDirty] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const secretUpdates = useRef<Record<string, string | ''>>({});
 
@@ -130,12 +132,17 @@ export function SettingsPage() {
 
   const dirty = view !== undefined && Object.keys(drafts).length > 0;
 
-  useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  const unsaved = dirty || mudcastDirty;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm('Discard unsaved configuration changes?')) blocker.proceed(); else blocker.reset();
+  }, [blocker]);
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => { if (unsaved) e.preventDefault(); };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+  }, [unsaved]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -362,6 +369,8 @@ export function SettingsPage() {
           )}
         </GroupCard>
       </div>
+
+      <MudcastCard onDirtyChange={setMudcastDirty} />
 
       <section className="border border-rule bg-paper-deep p-4">
         <h2 className="mb-2 text-base font-semibold text-ink">History</h2>
