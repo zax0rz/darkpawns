@@ -84,12 +84,13 @@ hub over GMCP (MCSP). Nothing streams until you confirm:
 
 1. Type `dp live [title]` (clips off) or `dp live clips [on|off] [title]`
    (bare `clips` means on). The package explains the typed stream below,
-   shows the exact title and clips on/off it would send, and arms those
-   reviewed options. Nothing is sent to the server.
+   shows the exact title, clips on/off and sharing settings it would send,
+   and arms those reviewed options. Nothing is sent to the server.
 2. Type `dp live confirm`. The package sends one out-of-band `MUDcast.Pair`
-   GMCP request carrying only the reviewed options: the title and an
+   GMCP request carrying only the reviewed options: the title, an
    explicit `allow_clips` boolean (`false` unless you opted in at step 1,
-   so this package never relies on a server default) — never a game
+   so this package never relies on a server default) and the `sharing`
+   object frozen at step 1 — never a game
    command, never a party-chat or delay option, and never any credential
    or device secret (the server sends the package only a public pairing
    code and link). Naming a different title with `confirm` is rejected
@@ -111,17 +112,49 @@ hub over GMCP (MCSP). Nothing streams until you confirm:
 What viewers receive is strictly typed data, stated plainly at step 1, all
 after the server-enforced delay: a server-synthesized typed room view
 (room name, description, exits and visible occupants/items as shown to
-you, without colour codes), `Char.Vitals`, `Char.Status` (name, level,
+you; its only colour codes are the server's own fixed ones — cyan room
+name, yellow occupants, green items, reset after every line, with a plain
+description — and no colour or other terminal code from the game text
+itself is streamed), `Char.Vitals`, `Char.Status` (name, level,
 race and class only — no gold), `Char.Combat` and `Room.Info`. The map
 mask suppresses the room view and `Room.Info`; blackout suppresses
-everything. There is no ordinary line channel: printed game text of any
-kind is never streamed — not public speech (say, gossip, shout, holler,
-auction, grats, newbie), not tells, whispers or asks, not party/group or
-clan chat, not wiznet, mail, prompts, inventory/score/help output or
-combat prose, and not anything you type — and no other GMCP is forwarded
-(`Comm.Channel.Text`, `Group.Info`, `Char.Items`, `Room.Entities` and the
-rest are all dropped). This package never requests party chat. The dock's
-PARTY panel is local to your screen; it is not part of the stream.
+everything.
+
+Beyond that typed data, `dp share` chooses what else may be streamed. It
+sends nothing; the choices are saved in your Mudlet profile.
+
+| Setting | Choices (default first) | Covers |
+|---|---|---|
+| `combat` | on, off | combat narration as you see it |
+| `prompt` | on, off | your game prompt, never the input line |
+| `equipment` | on, off | visible equipment |
+| `socials` | on, off | built-in socials, not freeform emotes |
+| `score` | standard, off, full | standard: class, level, combat stats, XP, progress; full adds wealth and clan details |
+| `say` | mine, off | your own room `say`, never anyone else's |
+
+`dp share reset` restores the defaults. These are requests: the server may
+share less under its own policy. When the stream goes live, the package lists
+the categories the server reports as granted (`granted combat: on`, and so
+on). If the server sends no report, as a server without sharing support would
+not, the package says the scope was not confirmed; do not assume your settings
+were applied. Later mask updates do not repeat the list. A change cancels a pending
+review and does not alter a stream already requested; use `dp blackout` or
+`dp stop` for that. Turning a category off does not remove the room view or
+typed data above.
+
+Server aliases, ordered commands and forced commands do not count as
+your own speech or socials. A client alias that sends a plain command
+is indistinguishable from a typed command on the server. Keep secrets out
+of room speech. Combat can show automatic gold awards even when your
+score omits bank and cash balances.
+
+The package never requests other players' speech, public channels (gossip,
+shout, holler, auction, grats, newbie), tells, whispers or asks, party/group
+or clan chat, wiznet, mail, freeform emotes, your command input or any other
+game text, and no other GMCP is forwarded (`Comm.Channel.Text`,
+`Group.Info`, `Char.Items`, `Room.Entities` and the rest are all dropped).
+The dock's PARTY panel is local to your screen; it is not part of the
+stream.
 
 If the stream is not configured on the server, confirming simply returns
 a "MUDcast is not configured" error and nothing is streamed.

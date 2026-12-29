@@ -502,6 +502,19 @@ func main() {
 		slog.Error("settings store unusable; running on defaults until repaired",
 			"path", settingsPath, "error", settingsErr)
 	}
+	// Native broadcast policy: what /admin/mudcast saves, in the instance's
+	// data directory beside the settings file. A first run has no file and
+	// installs the defaults (streaming on, 30 second delay). A damaged file
+	// disables broadcasting for this boot instead of restoring defaults that
+	// would turn it back on.
+	mudcastPolicyPath := mudcastPolicyPath(settingsPath, os.LookupEnv)
+	if abs, absErr := filepath.Abs(mudcastPolicyPath); absErr == nil {
+		mudcastPolicyPath = abs
+	}
+	if err := session.LoadMUDcastPolicy(mudcastPolicyPath); err != nil {
+		slog.Error("MUDcast policy file unusable; native broadcasting disabled until it is repaired or removed",
+			"path", mudcastPolicyPath, "error", err)
+	}
 	for _, note := range settingsManager.Notes() {
 		slog.Info("settings", "note", note)
 	}
@@ -1004,7 +1017,7 @@ func main() {
 			TelnetTLS: encrypted,
 			Whod:      manager.WhodListenerAddr(),
 		}
-	}), admin.WithBuildInfo(version, commit), admin.WithAccountBudget(loginBudget), admin.WithHistory(history), admin.WithPlayerRenameObserver(mailIdentityCache))
+	}), admin.WithBuildInfo(version, commit), admin.WithAccountBudget(loginBudget), admin.WithHistory(history), admin.WithPlayerRenameObserver(mailIdentityCache), admin.WithMUDcastPolicy(mudcastAdminStore{}))
 	if err != nil {
 		fatal("failed to init admin router: %v", err)
 	}
@@ -1119,7 +1132,8 @@ func main() {
 		}
 		slog.Info("MUDcast 1 offered over GMCP",
 			"hub_host", hubHost,
-			"min_delay_sec", mudcastCfg.MinDelaySec,
+			"min_delay_sec", session.MUDcastDelayFloorSec(),
+			"policy_enabled", session.CurrentMUDcastPolicy().Enabled,
 			"domain", mudcastCfg.Domain,
 			"signing_kid", mudcastCfg.SigningKID,
 			"attestation_enabled", mudcastCfg.SigningKey != "",
@@ -1316,13 +1330,18 @@ func main() {
 // DP_MUDCAST_HUB_URL enables streaming, and the remaining DP_MUDCAST_*
 // variables below refine it only when the hub URL is set. Play/live URLs are
 // fixed Dark Pawns values rather than operator input.
+//
+// The delay is two settings, and the higher is the floor of every stream:
+// DP_MUDCAST_MIN_DELAY is the operator's, fixed for the boot, and the
+// admin policy's delay_sec (session.MUDcastPolicy, 30 by default) is the
+// administrator's. An unset variable adds nothing, so the administrator
+// can adjust the delay; a set one holds the line from below.
 const (
-	mudcastDefaultMinDelaySec = 90
-	mudcastMaxMinDelaySec     = 3600
-	mudcastDefaultSigningKID  = "dp-2026-01"
-	mudcastDefaultDomain      = "darkpawns.org"
-	mudcastPlayURL            = "https://darkpawns.org/play"
-	mudcastLiveURL            = "https://darkpawns.org/live"
+	mudcastMaxMinDelaySec    = session.MUDcastMaxDelaySec
+	mudcastDefaultSigningKID = "dp-2026-01"
+	mudcastDefaultDomain     = "darkpawns.org"
+	mudcastPlayURL           = "https://darkpawns.org/play"
+	mudcastLiveURL           = "https://darkpawns.org/live"
 )
 
 // isLoopbackHostname reports whether a URL hostname names this host only:
@@ -1378,10 +1397,14 @@ func validateMUDcastHubURL(raw string) (string, error) {
 	return u.String(), nil
 }
 
+// parseMUDcastMinDelay reads DP_MUDCAST_MIN_DELAY. A blank value is unset:
+// it adds no floor, and the admin policy's delay_sec (30 by default) is the
+// least delay a stream may use. Any other value must be an integer in
+// [0, 3600].
 func parseMUDcastMinDelay(raw string) (int, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return mudcastDefaultMinDelaySec, nil
+		return 0, nil
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil || n < 0 || n > mudcastMaxMinDelaySec {
@@ -1418,6 +1441,21 @@ func validateMUDcastDomain(domain string) error {
 		}
 	}
 	return nil
+}
+
+// mudcastPolicyPath names the file the native broadcast policy is saved in:
+// DP_MUDCAST_POLICY_PATH when set, else mudcast-policy.json beside the
+// settings file. For a managed instance that directory is the instance's
+// lib/data (the launcher names it with DP_SETTINGS_PATH), so the policy
+// lives with the hub URL file's instance and is snapshotted with it.
+func mudcastPolicyPath(settingsPath string, lookup func(string) (string, bool)) string {
+	if v, ok := lookup("DP_MUDCAST_POLICY_PATH"); ok && strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v)
+	}
+	if strings.TrimSpace(settingsPath) == "" {
+		settingsPath = "data/settings.json"
+	}
+	return filepath.Join(filepath.Dir(settingsPath), "mudcast-policy.json")
 }
 
 // mudcastConfigFromEnv resolves MCSP streaming from the environment. An

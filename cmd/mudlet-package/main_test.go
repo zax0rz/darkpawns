@@ -661,7 +661,13 @@ func TestMUDcastControls(t *testing.T) {
 	}
 	const mudcastScenario = `
 local function check(ok, msg) if not ok then error(msg, 2) end end
+-- Every Pair in this scenario is made with the default sharing preferences,
+-- so the expected payloads get exactly that object added before "title".
+local defaultSharing = '"sharing":{"channels":false,"combat":true,"equipment":true,"prompt":true,"say":"mine","score":"standard","socials":true},'
 local function sent(name, value)
+  if value:sub(1, 13) == "MUDcast.Pair " then
+    value = value:gsub('"title"', function() return defaultSharing .. '"title"' end, 1)
+  end
   for _, c in ipairs(calls) do
     if c.name == name and c.args[1] == value then return true end
   end
@@ -699,7 +705,17 @@ DarkPawns.command("live Boss Raid")
 check(countCalls("sendGMCP") == 0, "dp live sent GMCP before confirm")
 check(echoed("[ MUDcast ] Go live? Nothing has been sent yet."), "consent notice missing opening line")
 check(echoed("typed room view") and echoed("Char.Vitals") and echoed("Char.Status") and echoed("Char.Combat") and echoed("Room.Info"), "consent notice missing typed included scope")
-check(echoed("Never streamed: ordinary game text") and echoed("public speech") and echoed("party/group and clan chat"), "consent notice missing never-streamed scope")
+-- The room view is styled: the preview must state exactly which colour codes
+-- reach viewers and must not keep the retired "without colour codes" claim.
+check(echoed("only the server's own fixed colour codes -- cyan room name, yellow occupants, green items, reset after every line; the description stays plain"), "consent notice missing the fixed colour claim")
+check(echoed("No colour code or other terminal code from the game text itself is streamed"), "consent notice missing the no-game-codes claim")
+check(not echoed("without colour codes"), "consent notice still says the stream carries no colour")
+check(echoed("Never requested: other players' speech, public channels") and echoed("party/group and clan chat") and echoed("your command input"), "consent notice missing never-requested scope")
+check(echoed("combat: on") and echoed("prompt: on") and echoed("equipment: on") and echoed("socials: on") and echoed("score: standard") and echoed("say: mine"), "consent notice missing default sharing")
+check(echoed("dp share score off|standard|full") and echoed("dp share say off|mine"), "consent notice missing change commands")
+check(echoed("reports what it granted when the stream goes live") and echoed("do not assume these settings were applied"), "consent notice missing the server report claim")
+check(not echoed("does not tell this package"), "consent notice still says the server reports nothing")
+check(not echoed("everyone") and not echoed("dp share channels"), "consent notice advertises unsupported sharing")
 check(echoed("never handles passwords or hub credentials"), "consent notice missing no-credentials line")
 check(not echoed("public combat") and not echoed("any other non-private") and not echoed("public-channel GMCP"), "consent notice still claims retired line tee")
 check(echoed("dp live confirm"), "consent notice missing confirm instruction")
@@ -943,4 +959,155 @@ fire("gmcp.MUDcast.Error")
 	if err := L.DoString(mudcastScenario); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestMUDcastGrantedSharing: a new LIVE shows the scope the server reports,
+// or says none was confirmed. The stub table is mutated field by field, as
+// Mudlet's GMCP merge does, so a report left cached would be seen again.
+func TestMUDcastGrantedSharing(t *testing.T) {
+	_, scripts, err := Scripts(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	L := lua.NewState()
+	defer L.Close()
+	L.SetGlobal("mudletHome", lua.LString(t.TempDir()))
+	if err := L.DoString(mudletStub); err != nil {
+		t.Fatal(err)
+	}
+	for _, script := range scripts {
+		if err := L.DoString(script.Source); err != nil {
+			t.Fatalf("%s fails on load: %v", script.Name, err)
+		}
+	}
+	const scenario = `
+local function check(ok, msg) if not ok then error(msg, 2) end end
+local function echoed(needle)
+  for _, c in ipairs(calls) do
+    if c.name == "cecho" and c.args[1]:find(needle, 1, true) then return true end
+  end
+  return false
+end
+gmcp.MUDcast = { Status = {} }
+local function status(fields)
+  for k, v in pairs(fields) do gmcp.MUDcast.Status[k] = v end
+  calls = {}
+  fire("gmcp.MUDcast.Status")
+end
+local unconfirmed = "did NOT confirm a sharing scope"
+
+status({ state = "live", mask = "none", effective_delay_sec = 30, sharing = {
+  combat = true, prompt = false, equipment = "<red>", score = "full", say = "off", channels = false } })
+check(echoed("● LIVE") and echoed("Sharing granted by the server"), "granted scope not shown")
+check(echoed("granted combat: on") and echoed("granted prompt: off") and echoed("granted score: full") and echoed("granted say: off") and echoed("granted public channels: off"), "granted values wrong")
+check(echoed("granted equipment: not reported") and echoed("granted socials: not reported") and not echoed("<red>"), "bad or missing value shown as granted")
+check(not echoed(unconfirmed), "reported scope called unconfirmed")
+
+status({ mask = "blackout" })
+check(echoed("Mask: blackout") and not echoed("granted") and not echoed(unconfirmed), "mask update repeated or disputed sharing")
+
+status({ state = "stopped", mask = "none" })
+status({ state = "live" })
+check(echoed("● LIVE") and echoed(unconfirmed) and not echoed("granted combat"), "previous stream's report reused")
+
+-- A report cached before this review must not answer for the new stream.
+status({ state = "stopped" })
+gmcp.MUDcast.Status.sharing = { combat = true }
+DarkPawns.command("live")
+DarkPawns.command("live confirm")
+status({ state = "live" })
+check(echoed(unconfirmed) and not echoed("granted combat"), "stale report survived confirm")
+
+status({ state = "stopped" })
+gmcp.MUDcast.Status.sharing = { combat = true }
+fire("sysConnectionEvent")
+status({ state = "live" })
+check(echoed(unconfirmed) and not echoed("granted combat"), "stale report survived reconnect")
+
+-- A report on an already-live stream, with a mask change, shows both.
+status({ mask = "map", sharing = { combat = false } })
+check(echoed("granted combat: off") and echoed("Mask: map"), "new report on a live stream not shown")
+`
+	if err := L.DoString(scenario); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMUDcastSharingPreferences: "dp share" narrows per category without
+// sending anything, survives a package reload, cancels an older review, and
+// confirm sends exactly what was reviewed. Damaged values load as off.
+func TestMUDcastSharingPreferences(t *testing.T) {
+	_, scripts, err := Scripts(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	run := func(scenario string) {
+		t.Helper()
+		L := lua.NewState()
+		defer L.Close()
+		L.SetGlobal("mudletHome", lua.LString(home))
+		if err := L.DoString(mudletStub); err != nil {
+			t.Fatal(err)
+		}
+		for _, script := range scripts {
+			if err := L.DoString(script.Source); err != nil {
+				t.Fatalf("%s fails on load: %v", script.Name, err)
+			}
+		}
+		const helpers = `
+local function check(ok, msg) if not ok then error(msg, 2) end end
+local function find(name, needle)
+  for _, c in ipairs(calls) do
+    if c.name == name and c.args[1]:find(needle, 1, true) then return true end
+  end
+  return false
+end
+`
+		if err := L.DoString(helpers + scenario); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run(`
+DarkPawns.command("live Raid")
+calls = {}
+DarkPawns.command("share combat off")
+check(find("cecho", "earlier review is cancelled") and not DarkPawns.mudcast.pending, "change kept the old review")
+DarkPawns.command("live confirm")
+check(not find("sendGMCP", "MUDcast"), "confirm after a change sent without review")
+DarkPawns.command("share prompt off")
+DarkPawns.command("share equipment off")
+DarkPawns.command("share socials off")
+DarkPawns.command("share score full")
+DarkPawns.command("share SAY OFF")
+calls = {}
+DarkPawns.command("share say everyone")
+DarkPawns.command("share channels on")
+check(find("cecho", "nothing changed") and DarkPawns.mudcast.sharing.say == "off" and DarkPawns.mudcast.sharing.channels == nil, "unsupported setting accepted")
+check(not find("sendGMCP", "MUDcast"), "dp share sent GMCP")
+`)
+
+	run(`
+DarkPawns.command("live Raid")
+-- The reviewed copy is frozen even if the saved table changes underneath.
+DarkPawns.mudcast.sharing.combat = "on"
+calls = {}
+DarkPawns.command("live confirm")
+check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"sharing":{"channels":false,"combat":false,"equipment":false,"prompt":false,"say":"off","score":"full","socials":false},"title":"Raid"}'), "reloaded or frozen sharing mismatch")
+calls = {}
+DarkPawns.command("share score off")
+check(find("cecho", "already requested is NOT changed"), "no warning that the requested stream is unchanged")
+`)
+
+	path := filepath.Join(home, "darkpawns-mudcast-share.txt")
+	if err := os.WriteFile(path, []byte("say=everyone\nscore=\nchannels=on\ncombat=off\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(`
+local s = DarkPawns.mudcast.sharing
+check(s.say == "off" and s.score == "off" and s.combat == "off" and s.prompt == "on" and s.channels == nil, "damaged preferences widened sharing")
+DarkPawns.command("share reset")
+check(s.say == "mine" and s.score == "standard" and s.combat == "on", "reset did not restore defaults")
+`)
 }
