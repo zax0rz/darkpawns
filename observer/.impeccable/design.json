@@ -1,0 +1,642 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-25T05:14:55Z",
+  "title": "Design System: Dark Pawns Observer",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f4f1eb",
+        "tonalRamp": [
+          "#2e291e",
+          "#574a30",
+          "#7d6a45",
+          "#a28a59",
+          "#b8a57e",
+          "#cdbfa3",
+          "#e1d9c9",
+          "#f5f3f0"
+        ]
+      },
+      "paper-dark": {
+        "role": "neutral",
+        "displayName": "Paper, dark",
+        "canonical": "#1c1a19",
+        "tonalRamp": [
+          "#282625",
+          "#474240",
+          "#665f5b",
+          "#857b77",
+          "#a09995",
+          "#bcb7b4",
+          "#d7d4d3",
+          "#f3f2f2"
+        ]
+      },
+      "side": {
+        "role": "neutral",
+        "displayName": "Side",
+        "canonical": "#eae6de",
+        "tonalRamp": [
+          "#2c2820",
+          "#524834",
+          "#76684b",
+          "#9a8762",
+          "#b1a285",
+          "#c8bda8",
+          "#ded8cc",
+          "#f4f3f0"
+        ]
+      },
+      "side-dark": {
+        "role": "neutral",
+        "displayName": "Side, dark",
+        "canonical": "#242120",
+        "tonalRamp": [
+          "#282525",
+          "#47413f",
+          "#665e5b",
+          "#857a76",
+          "#a19895",
+          "#bcb6b4",
+          "#d8d4d3",
+          "#f3f2f2"
+        ]
+      },
+      "deep": {
+        "role": "neutral",
+        "displayName": "Deep",
+        "canonical": "#e8e4dc",
+        "tonalRamp": [
+          "#2c2821",
+          "#514835",
+          "#75674d",
+          "#988664",
+          "#b0a286",
+          "#c7bda9",
+          "#ded8cc",
+          "#f4f3f0"
+        ]
+      },
+      "deep-dark": {
+        "role": "neutral",
+        "displayName": "Deep, dark",
+        "canonical": "#2b2826",
+        "tonalRamp": [
+          "#282625",
+          "#48433f",
+          "#665f5b",
+          "#857c76",
+          "#a19a95",
+          "#bcb7b4",
+          "#d8d5d3",
+          "#f3f2f2"
+        ]
+      },
+      "pick": {
+        "role": "neutral",
+        "displayName": "Pick",
+        "canonical": "#d9d3c7",
+        "tonalRamp": [
+          "#2b2821",
+          "#504836",
+          "#73674e",
+          "#968666",
+          "#aea188",
+          "#c6bcaa",
+          "#ddd8cd",
+          "#f4f3f1"
+        ]
+      },
+      "pick-dark": {
+        "role": "neutral",
+        "displayName": "Pick, dark",
+        "canonical": "#3a3532",
+        "tonalRamp": [
+          "#282624",
+          "#48423e",
+          "#685f59",
+          "#877b74",
+          "#a29993",
+          "#bdb7b3",
+          "#d8d4d2",
+          "#f3f2f2"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "#fbf9f5",
+        "tonalRamp": [
+          "#322a1b",
+          "#604d27",
+          "#8a6e37",
+          "#b49048",
+          "#c6a970",
+          "#d6c29a",
+          "#e7dbc3",
+          "#f6f4ee"
+        ]
+      },
+      "well-dark": {
+        "role": "neutral",
+        "displayName": "Well, dark",
+        "canonical": "#242120",
+        "tonalRamp": [
+          "#282525",
+          "#47413f",
+          "#665e5b",
+          "#857a76",
+          "#a19895",
+          "#bcb6b4",
+          "#d8d4d3",
+          "#f3f2f2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#211d1a",
+        "tonalRamp": [
+          "#292623",
+          "#4b423b",
+          "#6c5f55",
+          "#8d7c6f",
+          "#a7998f",
+          "#c0b7b0",
+          "#dad4d0",
+          "#f3f2f1"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink, dark",
+        "canonical": "#e9e0cf",
+        "tonalRamp": [
+          "#30291c",
+          "#5c4b2a",
+          "#846c3d",
+          "#ac8c4f",
+          "#c0a676",
+          "#d2c09e",
+          "#e5dac6",
+          "#f6f3ef"
+        ]
+      },
+      "dim": {
+        "role": "neutral",
+        "displayName": "Dim",
+        "canonical": "#5b544d",
+        "tonalRamp": [
+          "#282624",
+          "#49433e",
+          "#696158",
+          "#887e73",
+          "#a39b92",
+          "#beb8b2",
+          "#d9d5d2",
+          "#f3f2f2"
+        ]
+      },
+      "dim-dark": {
+        "role": "neutral",
+        "displayName": "Dim, dark",
+        "canonical": "#ada392",
+        "tonalRamp": [
+          "#2a2722",
+          "#4d463a",
+          "#6e6453",
+          "#8f826c",
+          "#a99e8d",
+          "#c2bbae",
+          "#dbd7cf",
+          "#f4f3f1"
+        ]
+      },
+      "red": {
+        "role": "primary",
+        "displayName": "Oxblood",
+        "canonical": "#a3211b",
+        "tonalRamp": [
+          "#391513",
+          "#741713",
+          "#a6221b",
+          "#d82c24",
+          "#e35953",
+          "#eb8a85",
+          "#f3bab7",
+          "#f9ecec"
+        ]
+      },
+      "red-dark": {
+        "role": "primary",
+        "displayName": "Oxblood, dark",
+        "canonical": "#e76f60",
+        "tonalRamp": [
+          "#3a1712",
+          "#751d12",
+          "#a82919",
+          "#da3621",
+          "#e56151",
+          "#ec8f84",
+          "#f4bdb6",
+          "#f9edec"
+        ]
+      },
+      "fill": {
+        "role": "primary",
+        "displayName": "Oxblood Fill",
+        "canonical": "#a3211b",
+        "tonalRamp": [
+          "#391513",
+          "#741713",
+          "#a6221b",
+          "#d82c24",
+          "#e35953",
+          "#eb8a85",
+          "#f3bab7",
+          "#f9ecec"
+        ]
+      },
+      "fill-dark": {
+        "role": "primary",
+        "displayName": "Oxblood Fill, dark",
+        "canonical": "#a62a22",
+        "tonalRamp": [
+          "#381715",
+          "#701c17",
+          "#a02921",
+          "#d1352b",
+          "#dd6159",
+          "#e78f89",
+          "#f1bdb9",
+          "#f8edec"
+        ]
+      },
+      "pressed": {
+        "role": "primary",
+        "displayName": "Oxblood Pressed",
+        "canonical": "#7f1813",
+        "tonalRamp": [
+          "#3a1412",
+          "#751612",
+          "#a82019",
+          "#db2921",
+          "#e55851",
+          "#ed8883",
+          "#f4b9b6",
+          "#f9ecec"
+        ]
+      },
+      "pressed-dark": {
+        "role": "primary",
+        "displayName": "Oxblood Pressed, dark",
+        "canonical": "#bf372d",
+        "tonalRamp": [
+          "#371816",
+          "#6d1f1a",
+          "#9c2d25",
+          "#cb3b30",
+          "#d9655d",
+          "#e4928c",
+          "#efbfbb",
+          "#f8eded"
+        ]
+      },
+      "onfill": {
+        "role": "neutral",
+        "displayName": "Parchment",
+        "canonical": "#fbf3e6",
+        "tonalRamp": [
+          "#3a2b13",
+          "#744f13",
+          "#a6711b",
+          "#d99323",
+          "#e3ac52",
+          "#ebc485",
+          "#f3dcb7",
+          "#f9f4ec"
+        ]
+      },
+      "online": {
+        "role": "neutral",
+        "displayName": "Online",
+        "canonical": "#245a2c",
+        "tonalRamp": [
+          "#1b321e",
+          "#27602f",
+          "#378a43",
+          "#48b458",
+          "#70c67d",
+          "#9ad6a3",
+          "#c3e7c8",
+          "#eef6f0"
+        ]
+      },
+      "online-dark": {
+        "role": "neutral",
+        "displayName": "Online, dark",
+        "canonical": "#93c08a",
+        "tonalRamp": [
+          "#212e1e",
+          "#36582f",
+          "#4d7d44",
+          "#65a358",
+          "#87b97d",
+          "#aacda3",
+          "#cde2c9",
+          "#f0f5f0"
+        ]
+      },
+      "highlight": {
+        "role": "neutral",
+        "displayName": "Highlight",
+        "canonical": "#e8d39e",
+        "tonalRamp": [
+          "#372d16",
+          "#6d551a",
+          "#9c7a25",
+          "#cb9f30",
+          "#d9b65d",
+          "#e4cb8c",
+          "#efe0bb",
+          "#f8f5ed"
+        ]
+      },
+      "highlight-dark": {
+        "role": "neutral",
+        "displayName": "Highlight, dark",
+        "canonical": "#5c4a1e",
+        "tonalRamp": [
+          "#342c19",
+          "#665221",
+          "#92752f",
+          "#be983e",
+          "#ceb068",
+          "#dcc794",
+          "#eadec0",
+          "#f7f4ee"
+        ]
+      },
+      "crt": {
+        "role": "neutral",
+        "displayName": "Game ground",
+        "canonical": "#1d1a18",
+        "tonalRamp": [
+          "#292624",
+          "#4a423d",
+          "#6a5f57",
+          "#8a7b72",
+          "#a49991",
+          "#bfb7b1",
+          "#d9d4d1",
+          "#f3f2f1"
+        ]
+      },
+      "crt-dark": {
+        "role": "neutral",
+        "displayName": "Game ground, dark",
+        "canonical": "#121110",
+        "tonalRamp": [
+          "#282625",
+          "#47433f",
+          "#66615b",
+          "#857e76",
+          "#a19b95",
+          "#bcb8b4",
+          "#d8d5d3",
+          "#f3f2f2"
+        ]
+      },
+      "crt-text": {
+        "role": "neutral",
+        "displayName": "Game text",
+        "canonical": "#cfc3a9",
+        "tonalRamp": [
+          "#2e291f",
+          "#574a30",
+          "#7c6b45",
+          "#a18b5a",
+          "#b7a57e",
+          "#ccbfa4",
+          "#e1d9c9",
+          "#f5f3f0"
+        ]
+      },
+      "crt-bold": {
+        "role": "neutral",
+        "displayName": "Game bold",
+        "canonical": "#ede5d3",
+        "tonalRamp": [
+          "#312b1b",
+          "#604e27",
+          "#897038",
+          "#b29249",
+          "#c5ab71",
+          "#d6c39a",
+          "#e7dcc4",
+          "#f6f4ef"
+        ]
+      },
+      "crt-quiet": {
+        "role": "neutral",
+        "displayName": "Game quiet",
+        "canonical": "#9c917f",
+        "tonalRamp": [
+          "#2a2723",
+          "#4c453b",
+          "#6d6454",
+          "#8e826e",
+          "#a89e8e",
+          "#c1baaf",
+          "#dad6d0",
+          "#f3f3f1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The character or errand at the top of the stage."
+      },
+      "voice": {
+        "displayName": "Voice",
+        "purpose": "What the character is doing or has chosen."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings and questions."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Sentences."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons and fields."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Times, places and status."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "The game."
+      }
+    },
+    "shadows": [
+      {
+        "name": "notice",
+        "value": "0 6px 24px rgb(0 0 0 / 28%)",
+        "purpose": "Notices, the only thing in the page that floats."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Odds, arrivals and the drawer."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "runs-fold-beside-game",
+        "value": "84rem"
+      },
+      {
+        "name": "runs-fold",
+        "value": "56rem"
+      },
+      {
+        "name": "stage-stacks",
+        "value": "46rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "A secondary action.",
+      "html": "<button class=\"ds-button\">Stop errand</button>",
+      "css": ".ds-button{font:500 .875rem/1.25 system-ui, sans-serif;min-height:2.1rem;padding:.3rem .8rem;border-radius:6px;cursor:default;color:light-dark(#211d1a, #e9e0cf);background:transparent;border:1px solid color-mix(in srgb, light-dark(#211d1a, #e9e0cf) 26%, transparent)}.ds-button:hover{background:light-dark(#e8e4dc, #2b2826)}.ds-button:active{background:light-dark(#d9d3c7, #3a3532)}.ds-button:focus-visible{outline:2px solid light-dark(#a3211b, #e76f60);outline-offset:2px}"
+    },
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action on a screen.",
+      "html": "<button class=\"ds-primary\">Start</button>",
+      "css": ".ds-primary{font:500 .875rem/1.25 system-ui, sans-serif;min-height:2.1rem;padding:.3rem .8rem;border-radius:6px;cursor:default;font-weight:600;color:#fbf3e6;background:light-dark(#a3211b, #a62a22);border:1px solid light-dark(#a3211b, #a62a22)}.ds-primary:hover{background:light-dark(#7f1813, #bf372d);border-color:light-dark(#7f1813, #bf372d)}.ds-primary:focus-visible{outline:2px solid light-dark(#a3211b, #e76f60);outline-offset:2px}"
+    },
+    {
+      "name": "Text button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "A quiet action beside text.",
+      "html": "<button class=\"ds-text\">Check compatibility</button>",
+      "css": ".ds-text{font:500 .875rem/1.25 system-ui, sans-serif;min-height:1.8rem;padding:0;border:0;background:none;color:light-dark(#a3211b, #e76f60);cursor:default}.ds-text:hover{text-decoration:underline;text-underline-offset:.18em}.ds-text:focus-visible{outline:2px solid light-dark(#a3211b, #e76f60);outline-offset:2px}"
+    },
+    {
+      "name": "Text field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A goal, an answer or an address.",
+      "html": "<label class=\"ds-label\">What should Pippin do?<input class=\"ds-input\" placeholder=\"Find the bakery\"></label>",
+      "css": ".ds-label{display:block;font:600 1rem/1.4 system-ui, sans-serif;color:light-dark(#211d1a, #e9e0cf)}.ds-input{display:block;width:100%;box-sizing:border-box;margin-top:.38rem;padding:.42rem .65rem;font:400 .875rem/1.5 system-ui, sans-serif;color:inherit;background:light-dark(#fbf9f5, #242120);border:1px solid color-mix(in srgb, light-dark(#211d1a, #e9e0cf) 26%, transparent);border-radius:6px}.ds-input::placeholder{color:light-dark(#5b544d, #ada392)}.ds-input:focus-visible{outline:2px solid light-dark(#a3211b, #e76f60);outline-offset:2px}"
+    },
+    {
+      "name": "Segmented choice",
+      "kind": "custom",
+      "refersTo": "run-selected",
+      "description": "A setting with two or three answers.",
+      "html": "<div class=\"ds-looks\"><button class=\"ds-look\" aria-pressed=\"true\">Match the desktop</button><button class=\"ds-look\" aria-pressed=\"false\">Light</button><button class=\"ds-look\" aria-pressed=\"false\">Dark</button></div>",
+      "css": ".ds-looks{display:flex;gap:.2rem;width:fit-content;padding:.2rem;border-radius:calc(6px + .2rem);background:light-dark(#e8e4dc, #2b2826)}.ds-look{font:500 .875rem/1.25 system-ui, sans-serif;min-height:2.1rem;padding:.3rem .8rem;border-radius:6px;cursor:default;min-height:1.8rem;border:0;color:light-dark(#211d1a, #e9e0cf);background:transparent}.ds-look[aria-pressed=true]{background:light-dark(#d9d3c7, #3a3532)}.ds-look:focus-visible{outline:2px solid light-dark(#a3211b, #e76f60);outline-offset:2px}"
+    },
+    {
+      "name": "Run row",
+      "kind": "nav",
+      "refersTo": "run-selected",
+      "description": "A run in the column, named by its goal.",
+      "html": "<button class=\"ds-run\" aria-current=\"true\"><strong class=\"ds-goal\">Find the bank</strong><small class=\"ds-how\">Done, 8 steps</small></button>",
+      "css": ".ds-run{display:block;width:14rem;padding:.4rem .5rem;text-align:left;border:0;border-radius:6px;background:transparent;color:light-dark(#211d1a, #e9e0cf);font:400 .875rem/1.4 system-ui, sans-serif;cursor:default}.ds-run:hover{background:light-dark(#e8e4dc, #2b2826)}.ds-run[aria-current]{background:light-dark(#d9d3c7, #3a3532)}.ds-goal{display:block;font-weight:600;font-size:.92rem}.ds-how{display:block;color:light-dark(#5b544d, #ada392);font-size:.75rem;line-height:1.5}.ds-run:focus-visible{outline:2px solid light-dark(#a3211b, #e76f60);outline-offset:2px}"
+    },
+    {
+      "name": "Odds",
+      "kind": "custom",
+      "refersTo": "run-selected",
+      "description": "What the character weighed. Bars glide to each new choice.",
+      "html": "<div class=\"ds-odds\"><div class=\"ds-odd ds-chosen\">move east <span>91%</span><i class=\"ds-bar\"><b class=\"ds-part\" style=\"width:91%\"></b></i></div><div class=\"ds-odd\">look <span>9%</span><i class=\"ds-bar\"><b class=\"ds-part\" style=\"width:9%\"></b></i></div></div>",
+      "css": ".ds-odds{width:20rem;padding-top:.65rem;border-top:1px solid color-mix(in srgb, light-dark(#211d1a, #e9e0cf) 13%, transparent);font:400 1rem/1.4 system-ui, sans-serif}.ds-odd{display:grid;grid-template-columns:1fr auto;gap:.15rem .6rem;color:light-dark(#5b544d, #ada392)}.ds-chosen{color:light-dark(#211d1a, #e9e0cf);font-weight:600}.ds-bar{grid-column:1/-1;height:.35rem;border-radius:3px;overflow:hidden;background:light-dark(#e8e4dc, #2b2826)}.ds-part{display:block;height:100%;border-radius:inherit;background:currentColor;transition:width .45s cubic-bezier(.16,1,.3,1)}@media(prefers-reduced-motion:reduce){.ds-part{transition:none}}"
+    },
+    {
+      "name": "Game pane",
+      "kind": "custom",
+      "refersTo": "game",
+      "description": "The game, on a dark ground in both shades.",
+      "html": "<div class=\"ds-game\"><div>26H 100M 80V &gt;</div><div class=\"ds-now\"><span class=\"ds-kind\">Input</span>east</div></div>",
+      "css": ".ds-game{padding:.8rem .65rem;font:400 .85rem/1.5 'JetBrains Mono Variable',monospace;font-variant-ligatures:none;color:#cfc3a9;background:light-dark(#1d1a18, #121110)}.ds-now{padding:0 .3rem;border-radius:4px;color:#ede5d3;background:color-mix(in srgb, #cfc3a9 9%, transparent)}.ds-kind{margin-right:.8rem;font-size:.75rem;color:#9c917f}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Haunted Paperback, by Candlelight",
+    "overview": "Observer is the same world as the website after dark, with the lamp turned down. The site is a printed book on cream paper. The app is a desk where someone watches a character play, often for an hour, beside other native windows. It keeps the book's serif, its warmth and its one red. It leaves the rest of the paperback on the shelf.\n\nIt should feel like an app that belongs on the computer. It follows the desktop's light or dark setting, uses the desktop's own font for its controls and lets the native menu bar run into the page without a seam. Nothing about it should read as a web page in a window.\n\n`website-astro/DESIGN.md` governs the website. This file governs everything inside `observer/`. Where the two disagree, each is right about its own surface.",
+    "keyCharacteristics": [
+      "Two complete shades, warm soot and quiet paper. Neither is an inversion of the other.",
+      "Three typefaces, each with one speaker.",
+      "Edge to edge panes with hairline dividers. No cards.",
+      "The game stays on a dark ground in both shades.",
+      "One red, spent rarely."
+    ],
+    "rules": [
+      {
+        "name": "The One Red Rule",
+        "body": "Red marks the main button, the logo and trouble. Text actions, the focus ring and the marker for your place on the timeline share it. If a screen shows red for any other reason, take it out. Never add a second accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark Ground Rule",
+        "body": "The game's colors were made for a dark screen, so the game pane is dark in both shades. Do not make a light version of it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Whole Window Rule",
+        "body": "The menu bar and menus wear the page's colors. GTK draws them on Linux, so `look_linux.go` repeats five tokens. Change those tokens in both files or a seam appears. macOS and Windows draw their own.",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Voices Rule",
+        "body": "The serif is the character's: a name, a goal, a choice. The mono is the game's. Everything the app says is in the system font. Page titles and the logo are the only other places for the serif. A button, a label or a setting never wears it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Eighty Column Rule",
+        "body": "The game wrote its lines for 80 columns. At the sizes the app opens at, they do not wrap. Fold something else first.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do design every screen in both shades, and look at both.",
+      "Do keep text at 4.5:1 or better in each shade. The browser test audits every screen twice.",
+      "Do name a run by its goal in the person's own words.",
+      "Do let text people may want to copy be selected: the game, sentences, values. Labels and buttons stay still.",
+      "Do use the desktop's own dialogs, notifications, clipboard, menus and keyring.",
+      "Do write buttons in sentence case and say plainly what is unknown or missing."
+    ],
+    "donts": [
+      "Don't put the serif on a control or a setting.",
+      "Don't use pure black, pure white or a cool gray.",
+      "Don't add cards, gradients, blur or a second accent.",
+      "Don't underline actions at rest. On the timeline an underline marks the character being followed.",
+      "Don't bring the website's cream paper, broadsheet rules or depth rail into the app.",
+      "Don't recolor or restyle the game's words beyond the ANSI classes. They are the game's.",
+      "Don't use em dashes or en dashes in the app's own copy (`docs/brand-voice.md`)."
+    ]
+  }
+}

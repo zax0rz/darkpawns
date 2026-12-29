@@ -15,6 +15,7 @@ Dark Pawns is a **1:1 faithful port**: the Go server must emit the *same player-
 | [`DEPLOYMENT.md`](DEPLOYMENT.md) | Server topology, systemd, deploy procedure |
 | [`docs/brand-voice.md`](docs/brand-voice.md) | Site prose voice — three-layer framework; public site uses Layer 3 |
 | [`website-astro/DESIGN.md`](website-astro/DESIGN.md) | Site design system ("Haunted Paperback"); machine-readable twin in `website-astro/.impeccable/design.json` |
+| [`observer/DESIGN.md`](observer/DESIGN.md) | Observer desktop app design system; machine-readable twin in `observer/.impeccable/design.json` |
 | [`website-astro/PRODUCT.md`](website-astro/PRODUCT.md) | Site audience and product decisions |
 | [`website-astro/ARCHIVE-POLICY.md`](website-astro/ARCHIVE-POLICY.md) | What recovered community material may be published |
 | [`website-astro/CONTENT-AUDIT.md`](website-astro/CONTENT-AUDIT.md) | Post-migration content review queue |

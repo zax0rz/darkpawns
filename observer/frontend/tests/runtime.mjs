@@ -13,3 +13,16 @@ export const Call = {
     return Object.assign(req, { cancel: () => ac.abort() });
   },
 };
+// A test plays the native side by dispatching the same events.
+export const Events = {
+  On(name, fn) {
+    const hear = (e) => fn({ name, data: e.detail });
+    window.addEventListener("wails:" + name, hear);
+    return () => window.removeEventListener("wails:" + name, hear);
+  },
+};
+export const Window = {
+  SetTitle: async (title) => {
+    document.title = title;
+  },
+};

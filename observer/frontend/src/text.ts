@@ -17,9 +17,10 @@ export function elapsed(micros: number) {
     .join(":");
 }
 export function parseRef(text: string, key: string) {
-  const match = /^(?:observer:((?:live:)?[a-f0-9]{32}))?#?(\d{1,16})$/.exec(
-    text.trim(),
-  );
+  const match =
+    /^(?:observer:((?:live:|sample:)?[a-f0-9]{32}))?#?(\d{1,16})$/.exec(
+      text.trim(),
+    );
   if (!match || Number(match[2]) < 1 || !Number.isSafeInteger(Number(match[2])))
     throw Error("Enter a positive event ID or an Observer link.");
   return { key: match[1] || key, id: Number(match[2]) };
@@ -113,3 +114,32 @@ export const said = (goal: string) => goals[goal] || goal;
 // What the harness is sent for words typed or picked.
 export const meant = (words: string) =>
   Object.keys(goals).find((k) => goals[k] === words) || words;
+
+const endings: Record<string, string> = {
+  completed: "Done",
+  stopped: "Stopped",
+  exhausted: "Ran out of time",
+  escalated: "Gave up",
+};
+type Held = { Goal: string; State: string; Steps: number };
+// What a run is called: the errand in it, or whoever was playing.
+export const called = (t: { Name: string }, run?: Held) =>
+  run?.Goal ? said(run.Goal).replace(/^./, (c) => c.toUpperCase()) : t.Name;
+export const over = (run?: Held) => !!run && run.State in endings;
+// How its errand went.
+export const came = (run?: Held) =>
+  run?.Goal
+    ? (endings[run.State] ? endings[run.State] + ", " : "") +
+      run.Steps +
+      (run.Steps === 1 ? " step" : " steps")
+    : "";
+export function when(at: number, brief = false) {
+  if (!at) return "";
+  const d = new Date(at);
+  const day = { month: "short", day: "numeric" } as const;
+  const hour = { hour: "numeric", minute: "2-digit" } as const;
+  if (!brief) return d.toLocaleString(undefined, { ...day, ...hour });
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString(undefined, hour)
+    : d.toLocaleDateString(undefined, day);
+}

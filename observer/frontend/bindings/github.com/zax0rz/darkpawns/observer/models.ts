@@ -36,6 +36,16 @@ export interface Library {
     "Days": number;
     "Status": replay$0.Status;
     "Archives": replay$0.Track[] | null;
+
+    /**
+     * errands by the key of the recording they are in
+     */
+    "Runs": { [_ in string]?: Run } | null;
+
+    /**
+     * characters the owner can send out here
+     */
+    "Mine": string[] | null;
     "Build": string;
     "Smoke": boolean;
 }
@@ -83,6 +93,11 @@ export interface Outing {
 export interface Profile {
     "Origin": string;
     "Remember": boolean;
+
+    /**
+     * save this server's runs
+     */
+    "Record"?: boolean;
 }
 
 /**
@@ -100,4 +115,13 @@ export interface Question {
      * the character thinks its goal is reached
      */
     "Done": boolean;
+}
+
+/**
+ * Run is the errand a recording holds.
+ */
+export interface Run {
+    "Goal": string;
+    "State": string;
+    "Steps": number;
 }

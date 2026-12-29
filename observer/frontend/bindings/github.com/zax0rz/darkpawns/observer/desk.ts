@@ -67,6 +67,9 @@ export function Delete(key: string): $CancellablePromise<void> {
     return $Call.ByName("main.Desk.Delete", key);
 }
 
+/**
+ * Demo opens the sample in memory. It never joins the owner's recordings.
+ */
 export function Demo(): $CancellablePromise<string> {
     return $Call.ByName("main.Desk.Demo");
 }
@@ -95,8 +98,18 @@ export function Library(): $CancellablePromise<$models.Library> {
     return $Call.ByName("main.Desk.Library");
 }
 
+/**
+ * Logout signs out until the owner signs in again, even after a restart.
+ */
 export function Logout(): $CancellablePromise<void> {
     return $Call.ByName("main.Desk.Logout");
+}
+
+/**
+ * Look tells the window whether the page is light or dark.
+ */
+export function Look(dark: boolean): $CancellablePromise<void> {
+    return $Call.ByName("main.Desk.Look", dark);
 }
 
 export function Mark(key: string, id: number, note: string, remove: boolean): $CancellablePromise<void> {
@@ -120,6 +133,14 @@ export function Outings(): $CancellablePromise<$models.Outing[] | null> {
 
 export function Read(c: replay$0.Cursor): $CancellablePromise<replay$0.View> {
     return $Call.ByName("main.Desk.Read", c);
+}
+
+/**
+ * Reconnect signs in to the server used last, if its token was remembered. It
+ * reports whether there was one to try.
+ */
+export function Reconnect(): $CancellablePromise<boolean> {
+    return $Call.ByName("main.Desk.Reconnect");
 }
 
 export function Recording(enabled: boolean): $CancellablePromise<void> {

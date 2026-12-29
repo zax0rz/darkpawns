@@ -1,38 +1,16 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  ArrowRight,
-  ArrowLeft,
-  Star,
-  Trash2,
-  FolderOpen,
-  Search,
-  LogOut,
-  Settings2,
-  Minus,
-  Plus,
-  Users,
-  BookOpen,
-} from "lucide-react";
-import {
-  api,
-  type Library,
-  type Outing,
-  type Question,
-  type Track,
-} from "./api";
-import { stamp } from "./text";
+import { Events, Window } from "@wailsio/runtime";
+import { ArrowLeft, PanelLeft } from "lucide-react";
+import { api, type Library as Shelf, type Outing, type Question } from "./api";
+import { called, said } from "./text";
 import Reader from "./Reader";
 import Asking from "./Asking";
 import Errand from "./Errand";
-import Models from "./Models";
-import { ArchiveSearch } from "./Archive";
+import Connect from "./Connect";
+import Library from "./Library";
+import Runs from "./Runs";
+import Settings from "./Settings";
 import "./style.css";
 
 export type Place = {
@@ -41,12 +19,26 @@ export type Place = {
   follow: boolean;
   mode?: string;
   match?: string;
+  play?: boolean;
 };
+export type Page = "" | "settings" | "library";
+export type Go = (
+  key: string,
+  id?: number,
+  follow?: boolean,
+  mode?: string,
+  match?: string,
+) => void;
+export type Runner = (
+  label: string,
+  fn: () => Promise<unknown>,
+) => Promise<void>;
+type Imported = Awaited<ReturnType<typeof api.Import>>;
 type Draft = { track: string; event: number; text: string };
 
-// The reader unmounts on a perspective change or a trip back to Sessions.
+// The reader unmounts on a perspective change or a trip home.
 // Unsubmitted notes belong to this window only.
-function useNoteDrafts(lib?: Library) {
+function useNoteDrafts(lib?: Shelf) {
   const [entries, set] = useState(() => new Map<string, Draft>());
   useEffect(() => {
     if (!lib) return;
@@ -54,6 +46,7 @@ function useNoteDrafts(lib?: Library) {
       if (!prev.size) return prev;
       const next = new Map(prev);
       for (const [key, { track, event }] of prev) {
+        if (track.startsWith("sample:")) continue;
         const t = track.startsWith("live:")
           ? lib.Status.Sessions?.find(
               (s) => s.Track.Key === track && s.Status !== "Permission changed",
@@ -74,7 +67,7 @@ function useNoteDrafts(lib?: Library) {
 }
 export type NoteDrafts = ReturnType<typeof useNoteDrafts>;
 
-function errorText(e: unknown) {
+export function errorText(e: unknown) {
   const message = e instanceof Error ? e.message : String(e);
   return message.charAt(0).toUpperCase() + message.slice(1);
 }
@@ -100,8 +93,24 @@ export function Brand() {
   );
 }
 
+// Empty follows the desktop.
+export type Look = "" | "light" | "dark";
+
+// Below this many rem the runs column gives its room to the page. A game takes
+// it sooner, because it writes 80 columns.
+const room = { page: 56, game: 84 };
+function useNarrow(scale: number, below: number) {
+  const [width, setWidth] = useState(window.innerWidth);
+  useEffect(() => {
+    const measure = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return width / ((16 * scale) / 100) < below;
+}
+
 function App() {
-  const [lib, setLib] = useState<Library>();
+  const [lib, setLib] = useState<Shelf>();
   const drafts = useNoteDrafts(lib);
   const [place, setPlace] = useState<Place>();
   const [message, setMessage] = useState("");
@@ -109,14 +118,25 @@ function App() {
   const [scale, setScale] = useState(() =>
     Math.min(160, Math.max(80, Number(localStorage.getItem("scale")) || 100)),
   );
-  const [settings, setSettings] = useState(false);
+  const [look, setLook] = useState<Look>(() => {
+    const kept = localStorage.getItem("look");
+    return kept === "light" || kept === "dark" ? kept : "";
+  });
+  const [page, open] = useState<Page>("");
+  const narrow = useNarrow(scale, place && !page ? room.game : room.page);
+  const [column, setColumn] = useState<boolean>();
+  useEffect(() => setColumn(undefined), [narrow]);
+  const [who, setWho] = useState("");
+  const [removing, setRemoving] = useState("");
   const [asking, setAsking] = useState<Question[]>([]);
   const [told, setTold] = useState("");
   const [outings, setOutings] = useState<Outing[]>([]);
   const [preparing, setPreparing] = useState("");
-  // The errand just started here. The reader opens it once its character is in.
+  // The errand just started here.
   const [sent, setSent] = useState("");
   const mounted = useRef(true);
+  const opened = useRef(false);
+  const [returning, setReturning] = useState(false);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
     const g = ++generation.current;
@@ -152,9 +172,17 @@ function App() {
         setOutings((prev) =>
           JSON.stringify(prev) === JSON.stringify(ready) ? prev : ready,
         );
-        if (value.Smoke && !place && !smoked.current) {
-          smoked.current = true;
-          await demo();
+        if (!opened.current) {
+          opened.current = true;
+          if (value.Smoke) await demo(true);
+          else if (value.Profiles?.[0]?.Remember && !value.Status.Origin) {
+            setReturning(true);
+            void api
+              .Reconnect()
+              .then(refresh)
+              .catch(report)
+              .finally(() => setReturning(false));
+          }
         }
       } catch (e) {
         report(e);
@@ -169,7 +197,32 @@ function App() {
       clearTimeout(timer);
     };
   }, []);
-  const smoked = useRef(false);
+  // The page follows the desktop unless its owner chose, and the window follows
+  // the page.
+  useEffect(() => {
+    const root = document.documentElement;
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const match = () => {
+      root.dataset.look = look;
+      void api
+        .Look(look ? look === "dark" : system.matches)
+        .catch(() => undefined);
+    };
+    match();
+    localStorage.setItem("look", look);
+    system.addEventListener("change", match);
+    return () => system.removeEventListener("change", match);
+  }, [look]);
+  useEffect(() => {
+    const step = () =>
+      document.documentElement.classList.toggle("away", !document.hasFocus());
+    window.addEventListener("focus", step);
+    window.addEventListener("blur", step);
+    return () => {
+      window.removeEventListener("focus", step);
+      window.removeEventListener("blur", step);
+    };
+  }, []);
   useEffect(() => {
     document.documentElement.style.fontSize = scale + "%";
     localStorage.setItem("scale", String(scale));
@@ -199,18 +252,24 @@ function App() {
       );
     }
   }, [lib, place]);
-  const go = useCallback(
-    (key: string, id = 0, follow = false, mode = "", match = "") => {
-      setSettings(false);
-      setMessage("");
-      setPlace({ key, id, follow, mode, match });
-    },
-    [],
+  const narrowed = useRef(narrow);
+  narrowed.current = narrow;
+  const show = useCallback((next?: Place) => {
+    open("");
+    setMessage("");
+    setRemoving("");
+    setPlace(next);
+    if (narrowed.current) setColumn(undefined);
+  }, []);
+  const go: Go = useCallback(
+    (key, id = 0, follow = false, mode = "", match = "") =>
+      show({ key, id, follow, mode, match }),
+    [show],
   );
   async function send(name: string, goal: string) {
-    // The game may restart, which closes a session that is still open.
-    if (place?.key.startsWith("live:")) setPlace(undefined);
-    setMessage("");
+    // Starting means watching. The reader opens once the character is out.
+    show();
+    setWho(name);
     setPreparing(name);
     try {
       setSent(await api.Start(name, goal));
@@ -220,750 +279,330 @@ function App() {
     }
   }
   useEffect(() => {
-    const o = outings.find((o) => o.ID === sent);
-    if (!sent || !o) return;
+    if (!sent || !outings.some((o) => o.ID === sent)) return;
     setPreparing("");
-    if (!o.Terminal && !(o.Step && o.Track)) return;
     setSent("");
-    if (o.Track && !o.Terminal && !place && !settings) go(o.Track, 0, true);
-  }, [outings, sent, place, settings, go]);
-  async function demo() {
+  }, [outings, sent]);
+  // Someone who starts to play is opened once, if nothing else is.
+  const met = useRef(new Set<string>());
+  useEffect(() => {
+    if (!lib || place || page || preparing || returning) return;
+    const sessions = lib.Status.Sessions || [];
+    const key =
+      outings.find((o) => o.Track && o.Step && !o.Terminal)?.Track ||
+      sessions.find(
+        ({ Track: t, Status }) =>
+          Status === "Following" &&
+          !t.Ended &&
+          t.Last &&
+          !lib.Mine?.includes(t.Name),
+      )?.Track.Key;
+    if (!key || met.current.has(key)) return;
+    met.current.add(key);
+    go(key, 0, true);
+  }, [lib, outings, place, page, preparing, returning, go]);
+  async function demo(still = false) {
     const key = await api.Demo();
-    await refresh();
-    go(key, 16);
+    show({ key, id: still ? 16 : 1, follow: false, play: !still });
   }
-  const connected = lib?.Status.State === "Connected";
   const question = asking[0];
-  // In the reader the row appears only once the errand being watched is over.
-  const errands = outings.filter(
-    (o) => !place || (o.Terminal && place.key === o.Track && !preparing),
-  );
-  const watching = question && !settings && place?.key === question.Track;
-  const back = () => {
-    setPlace(undefined);
-    setSettings(false);
-    setMessage("");
-  };
+  const signedIn = !!lib?.Status.Origin;
+  const watched =
+    place &&
+    lib?.Status.Sessions?.find((s) => s.Track.Key === place.key)?.Track;
+  const errand =
+    outings.find((o) => o.Track && o.Track === place?.key) ||
+    outings.find((o) => o.Name === who) ||
+    outings[0];
+  const out = !!errand?.ID && !errand.Terminal && !preparing;
+  // Reading an old run keeps the bar only for a character who is out.
+  const barred =
+    question ||
+    (errand &&
+      !page &&
+      (!place || out || place.key === errand.Track || preparing));
+  const watching = !page && !!place && place.key === question?.Track;
+  const run = place && lib?.Runs?.[place.key];
+  const title = question
+    ? question.Name + (question.Done ? " may be done" : " is stuck")
+    : out && errand
+      ? errand.Name + ": " + said(errand.Goal)
+      : watched || (run && lib?.Archives?.find((t) => t.Key === place.key))
+        ? called(watched || { Name: "" }, run)
+        : "";
+  useEffect(() => {
+    void Window.SetTitle((title ? title + " · " : "") + "Dark Pawns Observer");
+  }, [title]);
   const logout = async () => {
     await api.Logout();
     drafts.set(new Map());
-    back();
+    show();
   };
   const cancelImport = useRef<ReturnType<typeof api.Import> | null>(null);
+  const imported = useCallback(
+    async (result: Imported) => {
+      if (!result.Keys?.length) return setMessage("No recordings added.");
+      await refresh();
+      go(result.Keys[0], 0);
+      setMessage(
+        "Imported " +
+          result.Keys.length +
+          (result.Keys.length === 1 ? " segment" : " segments") +
+          " · " +
+          result.Skipped +
+          (result.Skipped === 1 ? " row" : " rows") +
+          " filtered · " +
+          result.Incomplete +
+          " incomplete." +
+          (result.Incomplete ? " Reopen the file to resume." : ""),
+      );
+    },
+    [refresh, go],
+  );
+  const importFiles = () =>
+    void task("Importing", async () => {
+      const call = api.Import();
+      cancelImport.current = call;
+      await imported(await call);
+    });
+  const fresh =
+    !!lib && !signedIn && !lib.Profiles?.length && !lib.Archives?.length;
+  const columned = !fresh && (narrow ? !!column : (column ?? true));
+  // Menus are native. They only name what the page should do.
+  const commands = useRef<Record<string, (key: string) => void>>({});
+  commands.current = {
+    import: importFiles,
+    settings: () => open("settings"),
+    library: () => open("library"),
+    runs: () => setColumn(!columned),
+    larger: () => setScale((n) => Math.min(160, n + 10)),
+    smaller: () => setScale((n) => Math.max(80, n - 10)),
+    normal: () => setScale(100),
+    open: (key) =>
+      go(key, lib?.Archives?.find((t) => t.Key === key)?.First || 0),
+    favorite: (key) => {
+      const t = lib?.Archives?.find((t) => t.Key === key);
+      if (t) void task("Saving", () => api.Favorite(key, !t.Favorite));
+    },
+    delete: setRemoving,
+  };
+  useEffect(() => {
+    const picked = Events.On("command", (e) =>
+      commands.current[e.data.name]?.(e.data.key),
+    );
+    const dropped = Events.On("imported", (e) => {
+      if (e.data.error) report(e.data.error);
+      else void imported(e.data.report);
+    });
+    return () => {
+      picked();
+      dropped();
+    };
+  }, [imported, report]);
   if (!lib) return <main role="status">{message || "Opening library…"}</main>;
+  const nav = fresh ? (
+    <button className="flat back" onClick={() => show()}>
+      <ArrowLeft />
+      Back
+    </button>
+  ) : columned ? null : (
+    <button
+      className="icon"
+      title="Show runs"
+      aria-label="Show runs"
+      onClick={() => setColumn(true)}
+    >
+      <PanelLeft />
+    </button>
+  );
+  const resting = !place && !page;
   return (
-    <div className={place && !settings ? "app reading" : "app"}>
-      <header className="mast">
-        <Brand />
-        {(place || settings) && (
-          <button className="flat back" onClick={back}>
-            <ArrowLeft />
-            Sessions
-          </button>
-        )}
-        <span className="spacer" />
-        <span
-          role="status"
-          className={
-            connected
-              ? "linkstate online"
-              : lib.Status.State === "Connecting"
-                ? "linkstate"
-                : "linkstate offline"
-          }
-          title={lib.Status.Origin}
-        >
-          {connected
-            ? lib.Status.Recording
-              ? "Recording enabled"
-              : "Connected"
-            : lib.Status.State === "Connecting"
-              ? "Connecting"
-              : lib.Status.Origin
-                ? "Interrupted"
-                : "Offline"}
-        </span>
-        <div className="zoom">
-          <button
-            className="icon"
-            disabled={scale <= 80}
-            aria-label="Smaller text"
-            onClick={() => setScale(scale - 10)}
-          >
-            <Minus />
-          </button>
-          <button
-            className="icon percent"
-            onClick={() => setScale(100)}
-            title="Reset text size"
-          >
-            {scale}%
-          </button>
-          <button
-            className="icon"
-            disabled={scale >= 160}
-            aria-label="Larger text"
-            onClick={() => setScale(scale + 10)}
-          >
-            <Plus />
-          </button>
-        </div>
-        <button
-          className="icon"
-          title="Settings"
-          aria-label="Settings"
-          aria-pressed={settings}
-          onClick={() => {
-            setSettings(!settings);
-            window.scrollTo(0, 0);
-          }}
-        >
-          <Settings2 />
-        </button>
-        {lib.Status.Origin && (
-          <button className="flat" onClick={() => task("Signing out", logout)}>
-            <LogOut />
-            Sign out
-          </button>
-        )}
-      </header>
-      {message && (
-        <div className="notice" role="alert">
-          {message}
-          <button className="text" onClick={() => setMessage("")}>
-            Dismiss
-          </button>
-        </div>
-      )}
-      {busy && (
-        <div className="notice" role="status">
-          {busy}…
-          {busy === "Importing" && (
-            <button onClick={() => cancelImport.current?.cancel()}>
-              Cancel
-            </button>
-          )}
-        </div>
-      )}
-      {question ? (
-        <Asking
-          key={question.ID + question.Step}
-          question={question}
-          watch={watching ? undefined : () => go(question.Track, 0, true)}
-          answer={async (text) => {
-            await api.Answer(question.ID, question.Step, text);
-            setAsking((all) => all.filter((q) => q !== question));
-            setTold(
-              text
-                ? `You told ${question.Name}: ${text}`
-                : question.Done
-                  ? `${question.Name} is carrying on.`
-                  : `${question.Name} is carrying on without help.`,
-            );
-          }}
-          agree={async () => {
-            await api.Agree(question.ID, question.Step);
-            setAsking((all) => all.filter((q) => q !== question));
-            setTold(`You agreed that ${question.Name} is done.`);
-          }}
-        />
-      ) : (
-        told && (
-          <p className="told" role="status">
-            {told}
-          </p>
-        )
-      )}
-      {!settings &&
-        errands.map((o) => (
-          <Errand
-            key={o.Name}
-            outing={o}
-            preparing={preparing === o.Name}
-            start={(goal) => void send(o.Name, goal)}
-            stop={() => api.Stop(o.Name).catch(report)}
-            watch={o.Track ? () => go(o.Track, 0, true) : undefined}
-          />
-        ))}
-      {settings && (
-        <Settings
+    <div
+      className={"app" + (columned ? (narrow ? " drawer" : " columned") : "")}
+      data-file-drop-target
+    >
+      {columned && (
+        <Runs
           lib={lib}
+          outings={outings}
+          preparing={preparing}
+          at={place?.key || ""}
+          page={page}
+          removing={removing}
+          setRemoving={setRemoving}
           run={task}
-          report={report}
-          close={() => setSettings(false)}
+          forget={drafts.clearTrackDrafts}
+          go={go}
+          replay={(key, id) => show({ key, id, follow: false, play: true })}
+          home={(name) => {
+            setWho(name);
+            show();
+          }}
+          open={(next) => {
+            open(next);
+            if (narrow) setColumn(undefined);
+          }}
+          fold={() => setColumn(narrow ? undefined : false)}
         />
       )}
-      <div className="workspace" hidden={settings}>
-        {place ? (
-          <Reader
-            key={place.key}
-            start={place}
-            go={go}
+      {columned && narrow && (
+        <div className="shade" onClick={() => setColumn(undefined)} />
+      )}
+      <div className="stage">
+        {message && (
+          <div className="notice" role="alert">
+            {message}
+            <button className="text" onClick={() => setMessage("")}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {busy && (
+          <div className="notice" role="status">
+            {busy}…
+            {busy === "Importing" && (
+              <button onClick={() => cancelImport.current?.cancel()}>
+                Cancel
+              </button>
+            )}
+          </div>
+        )}
+        {(page || (resting && !fresh)) && nav && (
+          <div className="top">{nav}</div>
+        )}
+        {page === "settings" && (
+          <Settings
             lib={lib}
-            drafts={drafts}
+            busy={!!busy}
+            scale={scale}
+            setScale={setScale}
+            look={look}
+            setLook={setLook}
+            logout={logout}
+            forget={drafts.clearTrackDrafts}
+            run={task}
             report={report}
-            refresh={refresh}
+            close={() => open("")}
           />
-        ) : (
-          <Home
+        )}
+        {page === "library" && (
+          <Library
             lib={lib}
             busy={!!busy}
             run={task}
-            logout={logout}
-            clearTrackDrafts={drafts.clearTrackDrafts}
+            forget={drafts.clearTrackDrafts}
             go={go}
-            demo={() => task("Opening sample", demo)}
-            importFiles={() =>
-              task("Importing", async () => {
-                const call = api.Import();
-                cancelImport.current = call;
-                const result = await call;
-                if (result.Keys?.length) {
-                  await refresh();
-                  go(result.Keys[0], 0);
-                  setMessage(
-                    "Imported " +
-                      result.Keys.length +
-                      (result.Keys.length === 1 ? " segment" : " segments") +
-                      " · " +
-                      result.Skipped +
-                      (result.Skipped === 1 ? " row" : " rows") +
-                      " filtered · " +
-                      result.Incomplete +
-                      " incomplete." +
-                      (result.Incomplete ? " Reopen the file to resume." : ""),
-                  );
-                } else setMessage("No recordings added.");
-              })
-            }
+            importFiles={importFiles}
           />
         )}
+        <div className="workspace" hidden={!!page}>
+          {place ? (
+            <Reader
+              key={place.key}
+              start={place}
+              go={go}
+              lib={lib}
+              nav={nav}
+              drafts={drafts}
+              report={report}
+            />
+          ) : returning ? (
+            <main className="rest" role="status">
+              <h1>Coming back</h1>
+              <p>Connecting to {lib.Profiles?.[0]?.Origin}</p>
+            </main>
+          ) : signedIn && lib.Status.State === "Connected" ? (
+            <Rest name={errand?.Name} preparing={!!preparing} out={out} />
+          ) : (
+            <Connect
+              key={lib.Status.Origin}
+              lib={lib}
+              first={fresh}
+              busy={!!busy}
+              run={task}
+              signedIn={() => drafts.clearTrackDrafts("live:")}
+              sample={() => void task("Opening the sample", () => demo())}
+            />
+          )}
+        </div>
       </div>
+      {(barred || told) && (
+        <footer className="prompt" aria-label="Your character">
+          {told && !question && (
+            <p className="told" role="status">
+              {told}
+            </p>
+          )}
+          {question ? (
+            <Asking
+              key={question.ID + question.Step}
+              question={question}
+              watch={watching ? undefined : () => go(question.Track, 0, true)}
+              answer={async (text) => {
+                await api.Answer(question.ID, question.Step, text);
+                setAsking((all) => all.filter((q) => q !== question));
+                setTold(
+                  text
+                    ? `You told ${question.Name}: ${text}`
+                    : question.Done
+                      ? `${question.Name} is carrying on.`
+                      : `${question.Name} is carrying on without help.`,
+                );
+              }}
+              agree={async () => {
+                await api.Agree(question.ID, question.Step);
+                setAsking((all) => all.filter((q) => q !== question));
+                setTold(`You agreed that ${question.Name} is done.`);
+              }}
+            />
+          ) : (
+            barred &&
+            errand && (
+              <Errand
+                key={errand.Name}
+                outing={errand}
+                home={resting}
+                preparing={preparing === errand.Name}
+                start={(goal) => void send(errand.Name, goal)}
+                stop={() => api.Stop(errand.Name).catch(report)}
+                watch={
+                  errand.Track && errand.Track !== place?.key
+                    ? () => go(errand.Track, 0, true)
+                    : undefined
+                }
+              />
+            )
+          )}
+        </footer>
+      )}
     </div>
   );
 }
-type Runner = (label: string, fn: () => Promise<unknown>) => Promise<void>;
-function Home({
-  lib,
-  busy,
-  run,
-  logout,
-  clearTrackDrafts,
-  go,
-  demo,
-  importFiles,
+function Rest({
+  name,
+  preparing,
+  out,
 }: {
-  lib: Library;
-  busy: boolean;
-  run: Runner;
-  logout: () => Promise<void>;
-  clearTrackDrafts: NoteDrafts["clearTrackDrafts"];
-  go: (
-    key: string,
-    id?: number,
-    follow?: boolean,
-    mode?: string,
-    match?: string,
-  ) => void;
-  demo: () => void;
-  importFiles: () => void;
+  name?: string;
+  preparing: boolean;
+  out: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("All");
-  const [searchSaved, setSearchSaved] = useState(false);
-  const [address, setAddress] = useState(lib.Profiles?.[0]?.Origin || "");
-  const [remember, setRemember] = useState(
-    lib.Profiles?.[0]?.Remember || false,
-  );
-  const [record, setRecord] = useState(false);
-  const [confirmRecord, setConfirmRecord] = useState(false);
-  const [tested, setTested] = useState("");
-  const [remove, setRemove] = useState("");
-  const token = useRef<HTMLInputElement>(null);
-  const first = useRef<HTMLInputElement>(null);
-  const remote = lib.Status.Sessions || [];
-  const liveKeys = new Set(remote.map((r) => r.Track.Key));
-  const archives = (lib.Archives || [])
-    .filter((t) => !liveKeys.has(t.Key))
-    .map((Track) => ({
-      Track,
-      Status:
-        Track.Format === "Synthetic"
-          ? "Sample"
-          : Track.Ended
-            ? "Saved · Ended"
-            : "Saved",
-      Recording: false,
-    }));
-  const all = [...remote, ...archives].sort(
-    (a, b) =>
-      Number(b.Track.Favorite) - Number(a.Track.Favorite) ||
-      Number(liveKeys.has(b.Track.Key)) - Number(liveKeys.has(a.Track.Key)) ||
-      b.Track.Updated - a.Track.Updated ||
-      a.Track.Name.localeCompare(b.Track.Name),
-  );
-  const results = all.filter(
-    ({ Track: t }) =>
-      [t.Name, t.Origin, t.Format, t.ID]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()) &&
-      (filter === "All" ||
-        (filter === "Favorites" && t.Favorite) ||
-        (filter === "Active" && liveKeys.has(t.Key) && !t.Ended) ||
-        (filter === "Ended" && t.Ended) ||
-        (filter === "Saved" && !!t.Last && !t.Key.startsWith("live:"))),
-  );
-  const open = (t: Track) => go(t.Key, 0, liveKeys.has(t.Key) && !t.Ended);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (document.querySelector(".workspace[hidden]")) return;
-      if (e.key === "Escape" && searchSaved) {
-        setSearchSaved(false);
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
-        e.preventDefault();
-        if (e.shiftKey && lib.Archives?.length) setSearchSaved(true);
-        if (searchSaved)
-          document.querySelector<HTMLInputElement>(".archive input")?.focus();
-        else first.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [searchSaved, lib.Archives?.length]);
-  function signIn(e: FormEvent) {
-    e.preventDefault();
-    void run("Signing in", async () => {
-      await api
-        .Connect(address, token.current?.value || "", remember, record)
-        .finally(() => {
-          if (token.current) token.current.value = "";
-        });
-      clearTrackDrafts("live:");
-      setFilter("All");
-      setQuery("");
-    });
-  }
-  const profile = lib.Profiles?.find((p) => p.Origin === address);
-  const active = lib.Status.State === "Connected";
   return (
-    <main className="home">
-      <section className="ledger">
-        <div className="sectionhead">
-          <h1>Sessions</h1>
-          <div className="actions">
-            {!!lib.Archives?.length && (
-              <button
-                className="flat"
-                aria-pressed={searchSaved}
-                onClick={() => setSearchSaved(!searchSaved)}
-              >
-                <Search />
-                {searchSaved ? "Show sessions" : "Find in recordings"}
-              </button>
-            )}
-            <button className="flat" disabled={busy} onClick={importFiles}>
-              <FolderOpen />
-              Import JSONL
-            </button>
-          </div>
-        </div>
-        {searchSaved ? (
-          <ArchiveSearch
-            tracks={lib.Archives || []}
-            open={(key, id, term) => go(key, id, false, "", term)}
-          />
-        ) : all.length > 0 ? (
-          <>
-            <div className="filters">
-              <label className="search">
-                <Search />
-                <input
-                  type="search"
-                  ref={first}
-                  value={query}
-                  aria-label="Find character or server"
-                  placeholder="Find character or server"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && results[0]?.Track.Last)
-                      open(results[0].Track);
-                  }}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              <select
-                aria-label="Session filter"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                {["All", "Active", "Ended", "Saved", "Favorites"].map((f) => (
-                  <option key={f}>{f}</option>
-                ))}
-              </select>
-            </div>
-            <div
-              className="rows"
-              onKeyDown={(e) => {
-                if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                const list = Array.from(
-                  e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                    ".entry:not(:disabled)",
-                  ),
-                );
-                const pos = list.indexOf(e.target as HTMLButtonElement);
-                if (pos >= 0) {
-                  e.preventDefault();
-                  list[pos + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
-                }
-              }}
-            >
-              {results.length === 0 && (
-                <p>
-                  No matching sessions.{" "}
-                  <button
-                    className="flat"
-                    onClick={() => {
-                      setFilter("All");
-                      setQuery("");
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </p>
-              )}
-              {results.map(({ Track: t, Status, Recording }) => (
-                <div className="session" key={t.Key}>
-                  <button
-                    className="icon"
-                    aria-label={"Favorite " + t.Name}
-                    aria-pressed={t.Favorite}
-                    disabled={!t.Last}
-                    onClick={() =>
-                      run("Saving", () => api.Favorite(t.Key, !t.Favorite))
-                    }
-                  >
-                    <Star fill={t.Favorite ? "currentColor" : "none"} />
-                  </button>
-                  <button
-                    className="entry"
-                    disabled={!t.Last || busy}
-                    onClick={() => open(t)}
-                  >
-                    <span>
-                      <strong>{t.Name}</strong>
-                      <small>{t.Origin}</small>
-                    </span>
-                    <span className="hp">
-                      {t.MaxHP ? t.HP + "/" + t.MaxHP + " HP" : ""}
-                    </span>
-                    <span className="right">
-                      <span className={Status === "Following" ? "online" : ""}>
-                        {Status}
-                        {Recording && !t.Ended ? " · Recording" : ""}
-                        {t.Incomplete
-                          ? " · Incomplete"
-                          : t.Partial
-                            ? " · Partial"
-                            : ""}
-                      </span>
-                      <small>{stamp(t.Updated)}</small>
-                    </span>
-                  </button>
-                  {!liveKeys.has(t.Key) && (
-                    <button
-                      className="icon"
-                      aria-label={"Delete " + t.Name}
-                      onClick={() => setRemove(t.Key)}
-                    >
-                      <Trash2 />
-                    </button>
-                  )}
-                  {remove === t.Key && (
-                    <div className="remove">
-                      Delete {t.Name} and all its notes?{" "}
-                      <button onClick={() => setRemove("")}>Cancel</button>
-                      <button
-                        className="primary"
-                        onClick={() =>
-                          run("Deleting", async () => {
-                            await api.Delete(t.Key);
-                            clearTrackDrafts(t.Key);
-                            setRemove("");
-                          })
-                        }
-                      >
-                        Delete recording
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className="empty">
-            <BookOpen size={36} />
-            <h2>{active ? "No sessions available" : "No recordings yet"}</h2>
-            {active && (
-              <p>
-                Check the character grant and enter the game on a separate
-                connection.
-              </p>
-            )}
-          </div>
-        )}
-        {!searchSaved && (
-          <div className="sample">
-            <Users />
-            <span>
-              <strong>Sample play</strong>
-              <small>Wren, Rook &amp; Hester · Synthetic</small>
-            </span>
-            <button disabled={busy} onClick={demo}>
-              Open sample <ArrowRight />
-            </button>
-          </div>
-        )}
-      </section>
-      <aside className="connect">
-        <h2>{active ? "Game server" : "Connect to a game"}</h2>
-        {active ? (
-          <>
-            <p className="mono">{lib.Status.Origin}</p>
-            <p>
-              {remote.length} {remote.length === 1 ? "session" : "sessions"} ·{" "}
-              {remote.filter((x) => x.Recording && !x.Track.Ended).length}{" "}
-              recording
-            </p>
-            <p>
-              {lib.Status.Recording
-                ? "Only sessions with history and export access are saved."
-                : "Temporary sessions close when you sign out."}
-            </p>
-            {confirmRecord ? (
-              <div className="recordchoice">
-                <p>
-                  {lib.Status.Recording
-                    ? "Keep existing recordings and switch to temporary viewing?"
-                    : "Save available history and new events for all permitted sessions? Temporary notes will close."}
-                </p>
-                <div className="actions">
-                  <button onClick={() => setConfirmRecord(false)}>
-                    Cancel
-                  </button>
-                  <button
-                    disabled={busy}
-                    className="primary"
-                    onClick={() =>
-                      run("Updating recording", async () => {
-                        await api.Recording(!lib.Status.Recording);
-                        clearTrackDrafts("live:");
-                        setConfirmRecord(false);
-                      })
-                    }
-                  >
-                    {lib.Status.Recording
-                      ? "Stop recording"
-                      : "Start recording"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                disabled={busy}
-                className="text"
-                onClick={() => setConfirmRecord(true)}
-              >
-                {lib.Status.Recording ? "Stop recording…" : "Start recording…"}
-              </button>
-            )}
-            <p>
-              <button
-                disabled={busy}
-                onClick={() => run("Disconnecting", logout)}
-              >
-                Disconnect
-              </button>
-            </p>
-          </>
-        ) : (
-          <form onSubmit={signIn}>
-            {lib.Status.Origin && (
-              <p role="status">{errorText(lib.Status.State)}</p>
-            )}
-            {lib.Profiles?.length ? (
-              <label>
-                Saved server
-                <select
-                  value={profile?.Origin || ""}
-                  onChange={(e) => {
-                    const addr = e.target.value;
-                    setAddress(addr);
-                    setRemember(
-                      !!lib.Profiles?.find((p) => p.Origin === addr)?.Remember,
-                    );
-                    setTested("");
-                    if (token.current) token.current.value = "";
-                  }}
-                >
-                  <option value="">New address</option>
-                  {lib.Profiles.map((p) => (
-                    <option key={p.Origin}>{p.Origin}</option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <label>
-              Server address
-              <input
-                required
-                type="url"
-                value={address}
-                placeholder="https://game.example.org"
-                spellCheck="false"
-                autoComplete="off"
-                onChange={(e) => {
-                  setAddress(e.target.value);
-                  setTested("");
-                  setRemember(false);
-                  if (token.current) token.current.value = "";
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              className="text"
-              disabled={!address || busy}
-              onClick={() =>
-                run("Checking server", async () => {
-                  const h = await api.Check(address);
-                  setTested("Observer v" + h.Version + " · " + h.Build);
-                })
-              }
-            >
-              Check compatibility
-            </button>
-            {tested && <small role="status">{tested}</small>}
-            <label>
-              Observer token
-              <input
-                type="password"
-                key={lib.Status.Origin}
-                ref={token}
-                required={!profile?.Remember}
-                placeholder={
-                  profile?.Remember
-                    ? "Saved in keyring"
-                    : "Issued by the operator"
-                }
-                autoComplete="off"
-                maxLength={64}
-              />
-            </label>
-            <label className="choice">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-              />
-              Remember token in system keyring
-            </label>
-            <label className="choice">
-              <input
-                type="checkbox"
-                checked={record}
-                onChange={(e) => setRecord(e.target.checked)}
-              />
-              Record permitted sessions locally
-            </label>
-            <button className="primary full" disabled={busy}>
-              Sign in <ArrowRight />
-            </button>
-            <p className="hint">
-              Use the game’s HTTP address and a separate observer token. Keep
-              your player password private.
-            </p>
-          </form>
-        )}
-        {active && !remote.length && <p>Waiting for the next login.</p>}
-      </aside>
-    </main>
-  );
-}
-
-function Settings({
-  lib,
-  run,
-  report,
-  close,
-}: {
-  lib: Library;
-  run: Runner;
-  report: (e: unknown) => void;
-  close: () => void;
-}) {
-  const [days, setDays] = useState(lib.Days);
-  return (
-    <main className="settings">
-      <h1>Settings</h1>
-      <Models report={report} />
-      <h2>Retention</h2>
+    <main className="rest">
+      <h1>
+        {!name
+          ? "Nobody is playing"
+          : preparing || out
+            ? `${name} is setting out`
+            : `${name} is home`}
+      </h1>
       <p>
-        Delete recordings and notes after this many days without new events. The
-        limit applies now and each time Observer opens.
+        {!name
+          ? "The game opens here when someone you may watch signs in."
+          : preparing || out
+            ? "The game opens here with the first choice."
+            : "Say what to do below, and watch it happen here."}
       </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run("Applying retention", async () => {
-            await api.Retention(days);
-            close();
-          });
-        }}
-      >
-        <label>
-          Days to keep
-          <input
-            type="number"
-            min={1}
-            max={3650}
-            value={days}
-            required
-            onChange={(e) => setDays(Number(e.target.value))}
-          />
-        </label>
-        <button className="primary" disabled={days === lib.Days}>
-          Apply and prune
-        </button>
-      </form>
-      <h2>Saved servers</h2>
-      {lib.Profiles?.length ? (
-        lib.Profiles.map((p) => (
-          <p className="sectionhead" key={p.Origin}>
-            {p.Origin} {p.Remember ? " · Keyring" : ""}
-            <button
-              onClick={() =>
-                run("Removing profile", () => api.Forget(p.Origin))
-              }
-            >
-              Forget
-            </button>
-          </p>
-        ))
-      ) : (
-        <p>No saved servers.</p>
-      )}
-      <h2>Keyboard</h2>
-      <p>
-        Space pauses or plays. Left and right step by event. Hold Shift for
-        commands or Alt for rounds. Home jumps to the first available event. End
-        jumps to the latest event. Ctrl+F searches. Ctrl+B opens a bookmark. On
-        Sessions, Ctrl+Shift+F searches saved transcripts. Use Command on Mac.
-      </p>
-      <small>Observer · {lib.Build}</small>
-      <button onClick={close}>Done</button>
     </main>
   );
 }

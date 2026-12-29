@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zax0rz/darkpawns/observer/internal/demo"
 	"github.com/zax0rz/darkpawns/observer/internal/replay"
 )
 
@@ -140,6 +141,13 @@ func (m rpc) invoke(ctx context.Context, d *Desk) (any, error) {
 			return nil, err
 		}
 		return nil, d.Answer(ctx, key, step, note)
+	case "Look":
+		return nil, nil
+	case "Seed":
+		// Saved runs, which no button makes without a game.
+		return demo.Install(ctx, d.archive)
+	case "Reconnect":
+		return d.Reconnect(ctx)
 	case "Demo":
 		return d.Demo(ctx)
 	case "Decisions":

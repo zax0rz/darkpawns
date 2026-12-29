@@ -4,6 +4,7 @@ Dark Pawns Observer is a read-only desktop app for watching and replaying Dark P
 
 ## Source documents
 
+- [Design system](DESIGN.md) records the app's colors, type, layout and components.
 - [Watch a game](../website-astro/src/content/docs/play/observer.md) walks through the sample and live controls.
 - [Connection help](../website-astro/src/content/docs/host/observer-troubleshooting.md) covers missing sessions and recordings.
 - [Spectator start notes](packaging/START.txt) ship inside every package.
@@ -64,7 +65,7 @@ Package names follow `dark-pawns-observer-<version>+<commit>-<target>-<arch>`. T
 
 Build Linux and macOS packages on those systems. The script refuses to run if a leftover `observer_windows_<arch>.syso` exists. Inspect that file before you remove it.
 
-Run `bin/linux/amd64/dark-pawns-observer` after a native Linux build. Select **Open sample** for the offline party. For the live fixture, run `python3 tests/party.py "$dir" --interactive` after building the two test binaries below. Copy the loopback address and the contents of the private token file into Observer. Type `Wren inventory` in the fixture terminal. Finish with `/end`.
+Run `bin/linux/amd64/dark-pawns-observer` after a native Linux build. Select **Watch a sample** for the offline party. For the live fixture, run `python3 tests/party.py "$dir" --interactive` after building the two test binaries below. Copy the loopback address and the contents of the private token file into Observer. Type `Wren inventory` in the fixture terminal. Finish with `/end`.
 
 ## Release status
 
@@ -79,6 +80,12 @@ Run `bin/linux/amd64/dark-pawns-observer` after a native Linux build. Select **O
 
 **Resumable server-sent events.** WebSocket was the alternative. The feed only flows from server to viewer, so a one-way stream fits. Server-sent events use plain HTTP, pass through an ordinary HTTPS proxy and carry the bearer token in a normal header. Streams renew after 18 seconds. With history permission, the viewer resumes from the last durable `Last-Event-ID`. The game WebSocket accepts commands. A separate GET-only endpoint keeps this path independent of play.
 
+**One column, one stage, one bar.** The column lists who is playing and past runs, named by their goal. The stage shows the game. Whatever passes between an owner and their character happens in the bar at the bottom. The game keeps room for its 80 columns, so the runs column folds first in a small window.
+
+**Three voices, two shades.** The serif is the character's: a name, a goal, a choice. The mono is the game's. Everything the app says is in the system's own font. The page follows the desktop's light or dark setting unless its owner picks one in Settings, and on Linux the menus take the page's colors. The game pane stays dark in both because the game's colors are made for a dark ground. The website keeps its own paperback look.
+
+**Native menus.** The menu bar, the right-click menu on a run, file drops and the single window come from Wails. A menu only tells the page what was picked, so a menu and a button run the same code.
+
 ## Trust and visibility
 
 - The operator issues one 64-character token per spectator with `dp-observer-grant`. The server stores only a hash.
@@ -88,7 +95,7 @@ Run `bin/linux/amd64/dark-pawns-observer` after a native Linux build. Select **O
 - Login secrets, editor input and private channels never appear as text. Only a granted, unswitched mortal can start a feed at entry or reconnect.
 - Visible room, exits, target, equipment, abilities and effects come from that character's perspective. Prompt copies travel with the queued message. Server producers never wait for spectators. They report gaps on overflow. No hidden commands or wizard snoop are involved.
 - The importer reads only selected local files. It treats unclassified text conservatively and omits unsupported lines. Keep raw recordings private. A redacted interval is a separate evidence file and cannot reconstruct a session.
-- The app never asks for a player password. A remembered token goes only to the system keyring. `preferences.json` holds addresses, remember flags and the retention period.
+- The app never asks for a player password. A remembered token goes only to the system keyring. `preferences.json` holds addresses, the retention period and each server's choices to stay signed in and keep runs. Both are ticked for a new server. Observer signs in to the last remembered server when it opens, unless the viewer signed out.
 - A copied moment link grants no access.
 - The only command line flag is `--smoke`, which opens a throwaway library, checks startup and quits.
 
@@ -120,7 +127,7 @@ The library sits in the user configuration folder.
 | macOS | `~/Library/Application Support/DarkPawnsObserver/` |
 | Windows | `%AppData%\DarkPawnsObserver\` |
 
-It holds `library.sqlite` (SQLite schema 3) and `preferences.json`. Version 2 adds event size accounting and secure FTS deletion. Version 3 repairs orphan events and notes from earlier review builds. Migration runs on open. A newer schema is refused.
+It holds `library.sqlite` (SQLite schema 3), `preferences.json` and `window.json` with the last window size and shade. The sample lives in memory and leaves nothing here. Version 2 adds event size accounting and secure FTS deletion. Version 3 repairs orphan events and notes from earlier review builds. Migration runs on open. A newer schema is refused.
 
 **Retention.** The default keeps recordings for 30 days from their last local append, including favorites. The app prunes at startup and whenever the setting changes.
 

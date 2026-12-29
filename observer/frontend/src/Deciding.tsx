@@ -57,7 +57,9 @@ export default function Deciding({
         <br />
         {said(log!.goal)}
       </small>
-      <h2>{now.choice || "No choice"}</h2>
+      <h2 className="voice" key={now.step}>
+        {now.choice || "No choice"}
+      </h2>
       {came && (
         <>
           <h3>{came.label}</h3>
@@ -78,11 +80,8 @@ export default function Deciding({
       )}
       <h3>Odds</h3>
       <ul className="odds" aria-label="Options and odds">
-        {likely.map((o) => (
-          <li
-            key={o.option}
-            aria-current={o.option === now.choice || undefined}
-          >
+        {likely.map((o, i) => (
+          <li key={i} aria-current={o.option === now.choice || undefined}>
             <span>{o.option}</span>
             <code>{o.odds == null ? "" : percent(o.odds)}</code>
             {o.odds != null && (

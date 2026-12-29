@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,17 +29,21 @@ type (
 	Profile struct {
 		Origin   string
 		Remember bool
+		Record   bool `json:",omitempty"` // save this server's runs
 	}
 	preferences struct {
 		Profiles []Profile
 		Days     int
 		Model    string `json:",omitempty"` // empty means the harness decides
+		Out      bool   `json:",omitempty"` // the owner signed out and wants to stay out
 	}
 	Library struct {
 		Profiles []Profile
 		Days     int
 		Status   replay.Status
 		Archives []replay.Track
+		Runs     map[string]Run // errands by the key of the recording they are in
+		Mine     []string       // characters the owner can send out here
 		Build    string
 		Smoke    bool
 	}
@@ -50,10 +56,13 @@ type Desk struct {
 	link     *replay.Link
 	prefs    preferences
 	smoke    bool
+	dress    func(dark bool) // matches the window to the page
 	asking   []Question
 	settled  Question // answered here, though a slow reading may still list it
 	outings  []Outing
 	starting sync.Mutex
+	sample   *replay.Store // opened by Demo and gone with the window
+	runs     map[string]Run
 }
 
 func openDesk(root string) (*Desk, error) {
@@ -92,7 +101,14 @@ func (d *Desk) save(p preferences) error {
 }
 
 func (d *Desk) close() {
-	d.Logout()
+	d.mu.Lock()
+	d.hangUp()
+	sample := d.sample
+	d.sample = nil
+	d.mu.Unlock()
+	if sample != nil {
+		_ = sample.Close()
+	}
 	if err := d.archive.Close(); err != nil {
 		fmt.Fprintln(os.Stderr, "Could not close the recording library")
 	}
@@ -104,7 +120,11 @@ func (d *Desk) Library(ctx context.Context) (Library, error) {
 	if d.link != nil {
 		lib.Status = d.link.Status()
 	}
+	lib.Runs = maps.Clone(d.runs)
 	d.mu.Unlock()
+	if h, err := d.harness(); err == nil && h.Origin != "" && h.Origin == lib.Status.Origin && len(h.Start) > 0 {
+		lib.Mine = h.Characters
+	}
 	sort.Slice(lib.Status.Sessions, func(i, j int) bool { return lib.Status.Sessions[i].Track.Name < lib.Status.Sessions[j].Track.Name })
 	var err error
 	lib.Archives, err = d.archive.List(ctx)
@@ -146,7 +166,7 @@ func (d *Desk) Connect(ctx context.Context, address, token string, remember, rec
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	profiles := []Profile{{Origin: origin, Remember: remember}}
+	profiles := []Profile{{Origin: origin, Remember: remember, Record: record}}
 	for _, p := range d.prefs.Profiles {
 		if p.Origin != origin {
 			profiles = append(profiles, p)
@@ -158,11 +178,11 @@ func (d *Desk) Connect(ctx context.Context, address, token string, remember, rec
 	}
 	if remember {
 		if err = keyring.Set(service, origin, token); err != nil {
-			return errors.New("system keyring unavailable. Unlock it or clear Remember token and try again")
+			return errors.New("system keyring unavailable. Unlock it or clear Stay signed in and try again")
 		}
 	}
 	prefs := d.prefs
-	prefs.Profiles = profiles
+	prefs.Profiles, prefs.Out = profiles, false
 	if err = d.save(prefs); err != nil {
 		return err
 	}
@@ -171,6 +191,22 @@ func (d *Desk) Connect(ctx context.Context, address, token string, remember, rec
 	}
 	d.link, err = replay.NewLink(ctx, r, d.archive, record)
 	return err
+}
+
+// Reconnect signs in to the server used last, if its token was remembered. It
+// reports whether there was one to try.
+func (d *Desk) Reconnect(ctx context.Context) (bool, error) {
+	d.mu.Lock()
+	idle := d.link == nil && !d.prefs.Out && len(d.prefs.Profiles) > 0
+	var last Profile
+	if idle {
+		last = d.prefs.Profiles[0]
+	}
+	d.mu.Unlock()
+	if !idle || !last.Remember {
+		return false, nil
+	}
+	return true, d.Connect(ctx, last.Origin, "", true, last.Record)
 }
 
 func forget(origin string) error {
@@ -201,9 +237,17 @@ func (d *Desk) Forget(origin string) error {
 	return d.save(prefs)
 }
 
-func (d *Desk) Logout() {
+// Logout signs out until the owner signs in again, even after a restart.
+func (d *Desk) Logout() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.hangUp()
+	prefs := d.prefs
+	prefs.Out = true
+	return d.save(prefs)
+}
+
+func (d *Desk) hangUp() {
 	if d.link != nil {
 		d.link.Close()
 		d.link = nil
@@ -217,10 +261,37 @@ func (d *Desk) Recording(ctx context.Context, enabled bool) error {
 		return errors.New("sign in to change recording")
 	}
 	var err error
-	d.link, err = d.link.WithRecording(ctx, enabled)
-	return err
+	origin := d.link.Status().Origin
+	if d.link, err = d.link.WithRecording(ctx, enabled); err != nil {
+		return err
+	}
+	prefs := d.prefs
+	prefs.Profiles = slices.Clone(prefs.Profiles)
+	for i := range prefs.Profiles {
+		if prefs.Profiles[i].Origin == origin {
+			prefs.Profiles[i].Record = enabled
+		}
+	}
+	return d.save(prefs)
 }
-func (d *Desk) Demo(ctx context.Context) (string, error) { return demo.Install(ctx, d.archive) }
+
+const samplePrefix = "sample:"
+
+// Demo opens the sample in memory. It never joins the owner's recordings.
+func (d *Desk) Demo(ctx context.Context) (string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.sample == nil {
+		s, err := replay.OpenMemory(ctx)
+		if err != nil {
+			return "", err
+		}
+		d.sample = s
+	}
+	key, err := demo.Install(ctx, d.sample)
+	return samplePrefix + key, err
+}
+
 func (d *Desk) Retention(ctx context.Context, days int) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -246,39 +317,43 @@ func (d *Desk) Delete(ctx context.Context, key string) error {
 	return d.archive.Remove(ctx, key)
 }
 
-func (d *Desk) store(key string) (*replay.Store, string, error) {
-	k, temporary := strings.CutPrefix(key, "live:")
-	if !temporary {
-		return d.archive, k, nil
-	}
+// store finds the library a key belongs to. The prefix it returns goes back on
+// every key that library hands out.
+func (d *Desk) store(key string) (s *replay.Store, k, prefix string, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.link == nil {
-		return nil, "", replay.ErrPermission
+	if k, ok := strings.CutPrefix(key, samplePrefix); ok {
+		if d.sample == nil {
+			return nil, "", "", replay.ErrPermission
+		}
+		return d.sample, k, samplePrefix, nil
 	}
-	db, err := d.link.Temporary(k)
-	return db, k, err
+	if k, ok := strings.CutPrefix(key, "live:"); ok {
+		if d.link == nil {
+			return nil, "", "", replay.ErrPermission
+		}
+		s, err = d.link.Temporary(k)
+		return s, k, "live:", err
+	}
+	return d.archive, key, "", nil
 }
 
 func (d *Desk) Read(ctx context.Context, c replay.Cursor) (replay.View, error) {
-	s, k, err := d.store(c.Key)
+	s, k, prefix, err := d.store(c.Key)
 	if err != nil {
 		return replay.View{}, err
 	}
-	temp := k != c.Key
 	c.Key = k
 	v, err := s.View(ctx, c)
-	if temp {
-		v.Track.Key = "live:" + k
-		for i := range v.Peers {
-			v.Peers[i].Key = "live:" + v.Peers[i].Key
-		}
+	v.Track.Key = prefix + k
+	for i := range v.Peers {
+		v.Peers[i].Key = prefix + v.Peers[i].Key
 	}
 	return v, err
 }
 
 func (d *Desk) Trace(ctx context.Context, key string) ([]replay.Point, error) {
-	s, k, err := d.store(key)
+	s, k, _, err := d.store(key)
 	if err != nil {
 		return nil, err
 	}
@@ -286,23 +361,20 @@ func (d *Desk) Trace(ctx context.Context, key string) ([]replay.Point, error) {
 }
 
 func (d *Desk) Find(ctx context.Context, f replay.Filter) ([]replay.Hit, error) {
-	s, k, err := d.store(f.Key)
+	s, k, prefix, err := d.store(f.Key)
 	if err != nil {
 		return nil, err
 	}
-	temp := k != f.Key
 	f.Key = k
 	hits, err := s.Search(ctx, f)
-	if temp {
-		for i := range hits {
-			hits[i].Key = "live:" + hits[i].Key
-		}
+	for i := range hits {
+		hits[i].Key = prefix + hits[i].Key
 	}
 	return hits, err
 }
 
 func (d *Desk) Mark(ctx context.Context, key string, id int64, note string, remove bool) error {
-	s, k, err := d.store(key)
+	s, k, _, err := d.store(key)
 	if err != nil {
 		return err
 	}
@@ -310,7 +382,7 @@ func (d *Desk) Mark(ctx context.Context, key string, id int64, note string, remo
 }
 
 func (d *Desk) Favorite(ctx context.Context, key string, on bool) error {
-	s, k, err := d.store(key)
+	s, k, _, err := d.store(key)
 	if err != nil {
 		return err
 	}
@@ -323,4 +395,11 @@ func (d *Desk) Favorite(ctx context.Context, key string, on bool) error {
 		d.link.SetFavorite(k, on)
 	}
 	return nil
+}
+
+// Look tells the window whether the page is light or dark.
+func (d *Desk) Look(dark bool) {
+	if d.dress != nil {
+		d.dress(dark)
+	}
 }

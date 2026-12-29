@@ -51,12 +51,12 @@ export default function Asking({
   return (
     <section className="asking" aria-labelledby="asking">
       <div className="plight">
-        <header role="alert">
-          <h2 id="asking">
+        <div className="who" role="alert">
+          <h2 id="asking" className={q.Done ? "voice" : "voice trouble"}>
             {q.Name} {q.Done ? "may be done" : "is stuck"}
           </h2>
           <small>Waiting since {clock(Date.parse(String(q.At)))}</small>
-        </header>
+        </div>
         <p>
           {lead
             .replace(/^Stuck t/, "T")
