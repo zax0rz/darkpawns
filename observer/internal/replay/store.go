@@ -201,6 +201,7 @@ func (s *Store) List(ctx context.Context) ([]Track, error) {
 
 type reader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 func find(ctx context.Context, db reader, key string) (Track, error) {

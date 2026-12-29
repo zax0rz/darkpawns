@@ -144,7 +144,7 @@ func TestReplayFromBeginning(t *testing.T) {
 	for _, test := range []struct {
 		mode     string
 		id, want int64
-	}{{"next", 13, 16}, {"previous", 16, 13}, {"round-", 16, 5}, {"round+", 6, 17}, {"command-", 7, 3}, {"command+", 1, 3}, {"tick", 5e6, 5}, {"time", events[7].At, 8}} {
+	}{{"next", 13, 16}, {"previous", 16, 13}, {"round-", 16, 5}, {"round+", 6, 17}, {"command-", 7, 3}, {"command+", 1, 3}, {"tick", 5e6, 5}, {"time", events[7].At, 8}, {"since", events[7].At - 1, 8}} {
 		v, err := s.View(ctx, Cursor{Key: tr.Key, ID: test.id, Mode: test.mode})
 		if err != nil || v.ID != test.want {
 			t.Fatal(test, v.ID, err)

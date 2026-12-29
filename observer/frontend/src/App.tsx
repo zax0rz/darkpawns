@@ -20,9 +20,18 @@ import {
   Users,
   BookOpen,
 } from "lucide-react";
-import { api, type Library, type Track } from "./api";
+import {
+  api,
+  type Library,
+  type Outing,
+  type Question,
+  type Track,
+} from "./api";
 import { stamp } from "./text";
 import Reader from "./Reader";
+import Asking from "./Asking";
+import Errand from "./Errand";
+import Models from "./Models";
 import { ArchiveSearch } from "./Archive";
 import "./style.css";
 
@@ -101,6 +110,12 @@ function App() {
     Math.min(160, Math.max(80, Number(localStorage.getItem("scale")) || 100)),
   );
   const [settings, setSettings] = useState(false);
+  const [asking, setAsking] = useState<Question[]>([]);
+  const [told, setTold] = useState("");
+  const [outings, setOutings] = useState<Outing[]>([]);
+  const [preparing, setPreparing] = useState("");
+  // The errand just started here. The reader opens it once its character is in.
+  const [sent, setSent] = useState("");
   const mounted = useRef(true);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
@@ -129,6 +144,14 @@ function App() {
     const tick = async () => {
       try {
         const value = await refresh();
+        const open = (await api.Asking()) || [];
+        setAsking((prev) =>
+          JSON.stringify(prev) === JSON.stringify(open) ? prev : open,
+        );
+        const ready = (await api.Outings()) || [];
+        setOutings((prev) =>
+          JSON.stringify(prev) === JSON.stringify(ready) ? prev : ready,
+        );
         if (value.Smoke && !place && !smoked.current) {
           smoked.current = true;
           await demo();
@@ -151,6 +174,12 @@ function App() {
     document.documentElement.style.fontSize = scale + "%";
     localStorage.setItem("scale", String(scale));
   }, [scale]);
+  useEffect(() => {
+    if (told) {
+      const timer = setTimeout(() => setTold(""), 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [told]);
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => setMessage(""), 8000);
@@ -178,12 +207,38 @@ function App() {
     },
     [],
   );
+  async function send(name: string, goal: string) {
+    // The game may restart, which closes a session that is still open.
+    if (place?.key.startsWith("live:")) setPlace(undefined);
+    setMessage("");
+    setPreparing(name);
+    try {
+      setSent(await api.Start(name, goal));
+    } catch (e) {
+      report(e);
+      setPreparing("");
+    }
+  }
+  useEffect(() => {
+    const o = outings.find((o) => o.ID === sent);
+    if (!sent || !o) return;
+    setPreparing("");
+    if (!o.Terminal && !(o.Step && o.Track)) return;
+    setSent("");
+    if (o.Track && !o.Terminal && !place && !settings) go(o.Track, 0, true);
+  }, [outings, sent, place, settings, go]);
   async function demo() {
     const key = await api.Demo();
     await refresh();
     go(key, 16);
   }
   const connected = lib?.Status.State === "Connected";
+  const question = asking[0];
+  // In the reader the row appears only once the errand being watched is over.
+  const errands = outings.filter(
+    (o) => !place || (o.Terminal && place.key === o.Track && !preparing),
+  );
+  const watching = question && !settings && place?.key === question.Track;
   const back = () => {
     setPlace(undefined);
     setSettings(false);
@@ -255,8 +310,8 @@ function App() {
         </div>
         <button
           className="icon"
-          title="Library settings"
-          aria-label="Library settings"
+          title="Settings"
+          aria-label="Settings"
           aria-pressed={settings}
           onClick={() => {
             setSettings(!settings);
@@ -290,8 +345,46 @@ function App() {
           )}
         </div>
       )}
+      {question ? (
+        <Asking
+          key={question.ID + question.Step}
+          question={question}
+          watch={watching ? undefined : () => go(question.Track, 0, true)}
+          answer={async (text) => {
+            await api.Answer(question.ID, question.Step, text);
+            setAsking((all) => all.filter((q) => q !== question));
+            setTold(
+              text
+                ? `You told ${question.Name}: ${text}`
+                : `${question.Name} is carrying on without help.`,
+            );
+          }}
+        />
+      ) : (
+        told && (
+          <p className="told" role="status">
+            {told}
+          </p>
+        )
+      )}
+      {!settings &&
+        errands.map((o) => (
+          <Errand
+            key={o.Name}
+            outing={o}
+            preparing={preparing === o.Name}
+            start={(goal) => void send(o.Name, goal)}
+            stop={() => api.Stop(o.Name).catch(report)}
+            watch={o.Track ? () => go(o.Track, 0, true) : undefined}
+          />
+        ))}
       {settings && (
-        <Settings lib={lib} run={task} close={() => setSettings(false)} />
+        <Settings
+          lib={lib}
+          run={task}
+          report={report}
+          close={() => setSettings(false)}
+        />
       )}
       <div className="workspace" hidden={settings}>
         {place ? (
@@ -796,16 +889,19 @@ function Home({
 function Settings({
   lib,
   run,
+  report,
   close,
 }: {
   lib: Library;
   run: Runner;
+  report: (e: unknown) => void;
   close: () => void;
 }) {
   const [days, setDays] = useState(lib.Days);
   return (
     <main className="settings">
-      <h1>Library settings</h1>
+      <h1>Settings</h1>
+      <Models report={report} />
       <h2>Retention</h2>
       <p>
         Delete recordings and notes after this many days without new events. The

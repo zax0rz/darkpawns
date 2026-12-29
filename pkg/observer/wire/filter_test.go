@@ -45,3 +45,21 @@ func TestExitCommandsDoNotAuthorizeUntaggedText(t *testing.T) {
 		}
 	}
 }
+
+func TestErrandCommands(t *testing.T) {
+	for _, cmd := range []string{"list", "recall", "fill skin fountain", "buy bread"} {
+		if Action(cmd) != cmd {
+			t.Errorf("missing %q", cmd)
+		}
+	}
+	for _, cmd := range []string{"list; tell rook hi", "recall meet me at the inn", "fill skin fountain then meet me"} {
+		if Action(cmd) != "" {
+			t.Errorf("untrusted text %q", cmd)
+		}
+	}
+	for _, text := range []string{"You now have a loaf of bread.\n\r", "You gently fill a water skin from a large fountain.\r\n"} {
+		if !Output(text) {
+			t.Errorf("lost %q", text)
+		}
+	}
+}

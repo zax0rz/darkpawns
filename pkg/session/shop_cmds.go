@@ -347,6 +347,7 @@ func cmdList(s *Session, args []string) error {
 		if keyword == "" || shopListKeywordMatches(keyword, last.GetKeywords()) {
 			output.WriteString(shopListLine(s, shop, last, count, index))
 		}
+		s.allowObservation(output.String())
 		pageLiteralString(s, output.String())
 	}
 	return nil

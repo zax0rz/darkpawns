@@ -75,7 +75,7 @@ jobs:
           if (!(Test-Path "$dir\makensis.exe")) { throw 'Missing makensis' }
           $dir >> $env:GITHUB_PATH
       - name: Install pinned Wails CLI
-        run: go install -tags ${{ matrix.tags }} github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+        run: go install -tags ${{ matrix.tags }} github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
       - name: Install locked frontend dependencies
         run: npm ci --prefix frontend
       - name: Check the committed desktop bindings
@@ -107,6 +107,9 @@ jobs:
           (cd frontend && npx --no-install playwright install --with-deps chromium)
           npm run build:test --prefix frontend
           OBSERVER_UI=1 go test -tags observerui -count=1 -v -run '^TestBrowser$' .
+      - name: Pop-up when a character asks for help
+        if: runner.os == 'Linux'
+        run: OBSERVER_POPUP=1 dbus-run-session -- go test -tags ${{ matrix.tags }} -count=1 -v -run '^TestPopup$' .
       - name: Server contracts, TCP parity and vanilla telnet
         if: runner.os == 'Linux'
         working-directory: .

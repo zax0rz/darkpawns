@@ -17,13 +17,15 @@ import (
 type Cursor struct {
 	Key  string
 	ID   int64
-	Mode string // next, previous, command+, command-, round+, round-, time, tick
+	Mode string // next, previous, command+, command-, round+, round-, time, since, tick
+	Fold bool   // show a harness's rounds of checks as one line each
 }
 type Line struct {
 	Event                wire.Event
 	Flag, Category, Note string
 	Marked               bool
 	Clock                int64
+	From                 int64 // first event this line stands for
 }
 type View struct {
 	Track                                  Track
@@ -56,14 +58,25 @@ type (
 	}
 )
 
-const lineQuery = "SELECT e.data,e.flag,e.category,e.tick,m.note FROM events e LEFT JOIN marks m ON m.k=e.k AND m.id=e.id WHERE e.k=? AND e.id<=? ORDER BY e.id DESC LIMIT 140"
+const lineQuery = "SELECT e.data,e.flag,e.category,e.tick,m.note FROM events e LEFT JOIN marks m ON m.k=e.k AND m.id=e.id WHERE e.k=? AND e.id<=? ORDER BY e.id DESC LIMIT ?"
+
+func decode(data []byte) (wire.Event, error) {
+	var e wire.Event
+	err := json.Unmarshal(data, &e)
+	return e, err
+}
 
 func seek(ctx context.Context, r reader, t Track, c Cursor) (int64, error) {
 	id := c.ID
+	if c.Fold && strings.HasPrefix(c.Mode, "command") {
+		return seekChoice(ctx, r, t.Key, id, c.Mode == "command+")
+	}
 	var q string
 	switch c.Mode {
 	case "time":
 		q = "SELECT id FROM events WHERE k=? AND at<=? AND at>0 ORDER BY at DESC,id DESC LIMIT 1"
+	case "since": // the first event a moment led to
+		q = "SELECT id FROM events WHERE k=? AND at>=? ORDER BY at,id LIMIT 1"
 	case "tick":
 		q = "SELECT id FROM events WHERE k=? AND tick<=? ORDER BY tick DESC,id DESC LIMIT 1"
 	case "next", "previous", "command+", "command-", "round+", "round-":
@@ -160,7 +173,11 @@ func (s *Store) View(ctx context.Context, c Cursor) (View, error) {
 	if err != nil {
 		return v, err
 	}
-	rows, err := tx.QueryContext(ctx, lineQuery, c.Key, v.ID)
+	limit := pageLines
+	if c.Fold {
+		limit = foldedScan
+	}
+	rows, err := tx.QueryContext(ctx, lineQuery, c.Key, v.ID, limit)
 	if err != nil {
 		return v, err
 	}
@@ -184,6 +201,7 @@ func (s *Store) View(ctx context.Context, c Cursor) (View, error) {
 		l.Event.Decision = nil
 		l.Note = note.String
 		l.Marked = note.Valid
+		l.From = l.Event.ID
 		v.Lines = append(v.Lines, l)
 		bytes += len(l.Event.Text)
 		if bytes >= 192<<10 {
@@ -203,6 +221,14 @@ func (s *Store) View(ctx context.Context, c Cursor) (View, error) {
 	}
 	for i, j := 0, len(v.Lines)-1; i < j; i, j = i+1, j-1 {
 		v.Lines[i], v.Lines[j] = v.Lines[j], v.Lines[i]
+	}
+	if c.Fold {
+		next, err := commandsAfter(ctx, tx, c.Key, v.ID)
+		if err != nil {
+			return v, err
+		}
+		v.Lines = fold(v.Lines, len(v.Lines) > 0 && v.Lines[0].Event.ID > t.First, next)
+		v.Lines = v.Lines[max(0, len(v.Lines)-pageLines):]
 	}
 	if v.ID < t.Last {
 		err = tx.QueryRowContext(ctx, "SELECT tick FROM events WHERE k=? AND id>? ORDER BY id LIMIT 1", c.Key, v.ID).Scan(&v.NextTick)

@@ -5,6 +5,31 @@
 // @ts-ignore: Unused imports
 import * as replay$0 from "./internal/replay/models.js";
 
+export interface Decision {
+    "step": number;
+    "at": string;
+    "room": string;
+    "options": Odds[] | null;
+    "choice": string;
+    "model": string;
+    "blocked": string;
+    "result": string;
+    "reply": string;
+    "after": string;
+    "question": string;
+    "answer": string;
+}
+
+export interface Decisions {
+    "id": string;
+    "goal": string;
+    "state": string;
+    "reason": string;
+    "needs_help": boolean;
+    "terminal": boolean;
+    "decisions": Decision[] | null;
+}
+
 export interface Library {
     "Profiles": Profile[] | null;
     "Days": number;
@@ -14,7 +39,59 @@ export interface Library {
     "Smoke": boolean;
 }
 
+/**
+ * Model is one that can play the owner's characters. Observer learns the name
+ * of the key it needs and whether there is one, never the key.
+ */
+export interface Model {
+    "id": string;
+    "name": string;
+    "key_name": string;
+    "has_key": boolean;
+    "works": boolean;
+    "latency_ms": number;
+    "problem": string;
+    "Chosen": boolean;
+}
+
+export interface Odds {
+    "option": string;
+    "odds": number | null;
+}
+
+/**
+ * Outing is the latest errand of a character the owner can send out. ID is
+ * empty before the first one.
+ */
+export interface Outing {
+    "ID": string;
+    "Name": string;
+    "Goal": string;
+    "State": string;
+    "Room": string;
+    "Track": string;
+    "Step": number;
+    "Terminal": boolean;
+
+    /**
+     * over because the model gave no answer
+     */
+    "Silent": boolean;
+}
+
 export interface Profile {
     "Origin": string;
     "Remember": boolean;
+}
+
+/**
+ * Question is a character waiting for its owner. ID and Step name it.
+ */
+export interface Question {
+    "ID": string;
+    "Step": number;
+    "Name": string;
+    "Track": string;
+    "At": string;
+    "Text": string;
 }

@@ -98,7 +98,12 @@ func run() int {
 		Logger:   slog.New(slog.DiscardHandler), OnShutdown: desk.close,
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Dark Pawns Observer", Width: 1360, Height: 860, MinWidth: 760, MinHeight: 540, URL: "/", ZoomControlEnabled: true})
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Dark Pawns Observer", Width: 1360, Height: 860, MinWidth: 760, MinHeight: 540, URL: "/", ZoomControlEnabled: true})
+	if !smoke {
+		watching, stop := context.WithCancel(context.Background())
+		defer stop()
+		go desk.watch(watching, 2*time.Second, popup(watching, window))
+	}
 	if smoke {
 		time.AfterFunc(25*time.Second, func() {
 			if !verified.Load() {

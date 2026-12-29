@@ -87,7 +87,7 @@ Temporary viewing ends when Observer closes. Saving also requires permission and
 **Fix it**
 
 1. Check **Sessions → Saved** and clear any search text.
-2. Check the retention period under **Library settings → Days to keep**. The limit includes bookmarked recordings.
+2. Check the retention period under **Settings → Days to keep**. The limit includes bookmarked recordings.
 3. For the next session, confirm that the grant includes history and export permissions.
 4. Have the spectator select **Record permitted sessions locally** before signing in.
 

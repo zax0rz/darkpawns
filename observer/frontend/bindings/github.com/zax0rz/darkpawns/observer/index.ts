@@ -7,6 +7,12 @@ export {
 };
 
 export type {
+    Decision,
+    Decisions,
     Library,
-    Profile
+    Model,
+    Odds,
+    Outing,
+    Profile,
+    Question
 } from "./models.js";

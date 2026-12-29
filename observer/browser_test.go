@@ -31,6 +31,9 @@ func TestBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer desk.close()
+	if mode != "preview" {
+		setHarness(t, harnessLink{Origin: "Sample play", World: "sample", Command: []string{"sh", "-c", `grep -q Perrin && cat testdata/decisions.json || echo '{"id":"","decisions":[]}'`}})
+	}
 	mux := http.NewServeMux()
 	ts := httptest.NewUnstartedServer(mux)
 	origin := "http://" + ts.Listener.Addr().String()
@@ -107,8 +110,44 @@ func (m rpc) invoke(ctx context.Context, d *Desk) (any, error) {
 		return nil, replay.ErrPermission
 	case "Library":
 		return d.Library(ctx)
+	case "Asking":
+		return d.Asking(), nil
+	case "Outings":
+		return d.Outings(), nil
+	case "Start":
+		if err := m.decode(&key, &note); err != nil {
+			return nil, err
+		}
+		return d.Start(ctx, key, note)
+	case "Models":
+		if err := m.decode(&key); err != nil {
+			return nil, err
+		}
+		return d.Models(ctx, key)
+	case "UseModel":
+		if err := m.decode(&key); err != nil {
+			return nil, err
+		}
+		return nil, d.UseModel(key)
+	case "Stop":
+		if err := m.decode(&key); err != nil {
+			return nil, err
+		}
+		return nil, d.Stop(ctx, key)
+	case "Answer":
+		var step int
+		if err := m.decode(&key, &step, &note); err != nil {
+			return nil, err
+		}
+		return nil, d.Answer(ctx, key, step, note)
 	case "Demo":
 		return d.Demo(ctx)
+	case "Decisions":
+		var name string
+		if err := m.decode(&key, &name, &id); err != nil {
+			return nil, err
+		}
+		return d.Decisions(ctx, key, name, id)
 	case "Trace":
 		if err := m.decode(&key); err != nil {
 			return nil, err

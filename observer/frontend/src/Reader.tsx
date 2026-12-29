@@ -26,12 +26,14 @@ import {
 import {
   api,
   type Line,
+  type Decisions,
   type Library,
   type Point,
   type View,
   type Hit,
   type Filter,
 } from "./api";
+import Deciding from "./Deciding";
 import type { NoteDrafts, Place } from "./App";
 import { emptyFilter as empty, highlight as mark } from "./Archive";
 import { clock, elapsed, parseRef, runs, stamp } from "./text";
@@ -54,6 +56,7 @@ const lineNames: Record<string, string> = {
   round: "Round",
   omitted: "Filtered",
   decision: "Decision",
+  checks: "Checks",
   damage: "Damage",
   tick: "Tick",
 };
@@ -67,12 +70,14 @@ const Transcript = memo(function Transcript({
   jump,
   freeze,
   plain,
+  fold,
   term,
 }: {
   view: View;
   jump: Jump;
   freeze: () => void;
   plain: boolean;
+  fold: boolean;
   term: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -112,7 +117,7 @@ const Transcript = memo(function Transcript({
     setError("");
     const el = ref.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [view.ID, view.Track.Key]);
+  }, [view.ID, view.Track.Key, fold]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && offset.current) {
@@ -129,8 +134,9 @@ const Transcript = memo(function Transcript({
     try {
       const prev = await api.Read({
         Key: view.Track.Key,
-        ID: lines[0].Event.ID,
+        ID: lines[0].From,
         Mode: "previous",
+        Fold: fold,
       });
       const el = ref.current;
       if (id === active.current && el && prev.Lines) {
@@ -235,12 +241,12 @@ const Transcript = memo(function Transcript({
         }
       }}
     >
-      {lines[0].Event.ID > view.Track.First && (
+      {lines[0].From > view.Track.First && (
         <button
           className="earlier"
           disabled={loading}
           onClick={() => {
-            if (older.length >= 560) jump(lines[0].Event.ID, "previous");
+            if (older.length >= 560) jump(lines[0].From, "previous");
             else void previous();
           }}
         >
@@ -842,12 +848,17 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
   const [speed, setSpeed] = useState(1);
   const [panel, setPanel] = useState(start.match ? "Find" : "Character");
   const [plain, setPlain] = useState(false);
+  const [fold, setFold] = useState(true);
+  const folding = useRef(true);
   const [query, setQuery] = useState({ ...empty, Text: start.match || "" });
   const [err, setError] = useState("");
   const [reference, setReference] = useState("");
   const [seeking, seekForm] = useState(false);
   const pending = useRef<ReturnType<typeof api.Read> | null>(null);
   const moveFocus = useRef(false);
+  const [decided, setDecided] = useState<Decisions | null>(null);
+  const [harnessError, setHarnessError] = useState("");
+  const [harnessed, setHarnessed] = useState(false);
   useLayoutEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
@@ -866,10 +877,48 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
       "Incompatible feed",
       "Library unavailable",
     ].includes(info.Status);
+  const origin = view?.Track.Origin;
+  const name = view?.Track.Name;
+  const moment = active || !view?.Lines?.length ? 0 : lastLine(view).Event.At;
+  // Follow a harness while its character plays. A recording asks once for each
+  // moment, because one session can hold several errands.
+  useEffect(() => {
+    if (!origin || !name) return;
+    let timer = 0;
+    let req: ReturnType<typeof api.Decisions> | undefined;
+    const ask = () => {
+      req = api.Decisions(origin, name, moment);
+      req
+        .then((next) => {
+          setHarnessError("");
+          setDecided(next);
+          if (next?.id) setHarnessed(true);
+          if (active && next) timer = window.setTimeout(ask, 1000);
+        })
+        .catch((e) => {
+          if (e?.name === "CancelError") return;
+          setHarnessError(String(e));
+          if (active) timer = window.setTimeout(ask, 3000);
+        });
+    };
+    ask();
+    return () => {
+      clearTimeout(timer);
+      req?.cancel();
+    };
+  }, [origin, name, moment, active]);
+  useEffect(() => {
+    if (harnessed) setPanel((p) => (p === "Character" ? "Choices" : p));
+  }, [harnessed]);
   const read = useCallback(
     (id: number, mode = "", from?: Element | null) => {
       pending.current?.cancel();
-      const req = api.Read({ Key: start.key, ID: id, Mode: mode });
+      const req = api.Read({
+        Key: start.key,
+        ID: id,
+        Mode: mode,
+        Fold: folding.current,
+      });
       pending.current = req;
       req
         .then((next) => {
@@ -1084,7 +1133,7 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
 
   function change(p: string) {
     setPanel(p);
-    if (p !== "Character") freeze();
+    if (p !== "Character" && p !== "Choices") freeze();
     requestAnimationFrame(() =>
       document.querySelector(".margin")?.scrollIntoView({ block: "nearest" }),
     );
@@ -1127,6 +1176,18 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
         <span className="spacer" />
         <button
           className="flat"
+          aria-pressed={fold}
+          title="Show a harness's look, exits, inventory and score before each choice as one line"
+          onClick={() => {
+            folding.current = !fold;
+            setFold(!fold);
+            read(v.ID);
+          }}
+        >
+          Fold checks
+        </button>
+        <button
+          className="flat"
           aria-pressed={plain}
           onClick={() => setPlain(!plain)}
         >
@@ -1163,23 +1224,33 @@ export default function Reader({ start, go, lib, drafts, report }: Props) {
           jump={jump}
           freeze={freeze}
           plain={plain}
+          fold={fold}
           term={panel === "Find" ? query.Text : ""}
         />
         {panel && (
           <aside className="margin">
             <nav aria-label="Details">
-              {tabs.map((p) => (
-                <button
-                  key={p}
-                  onClick={() => change(p)}
-                  aria-pressed={p === panel}
-                >
-                  {p}
-                </button>
-              ))}
+              {(harnessed || harnessError ? ["Choices", ...tabs] : tabs).map(
+                (p) => (
+                  <button
+                    key={p}
+                    onClick={() => change(p)}
+                    aria-pressed={p === panel}
+                  >
+                    {p}
+                  </button>
+                ),
+              )}
             </nav>
             <div className="dock" key={panel} tabIndex={0}>
-              {panel === "Character" ? (
+              {panel === "Choices" ? (
+                <Deciding
+                  log={decided}
+                  error={harnessError}
+                  at={e.At}
+                  jump={(at) => jump(at, "since")}
+                />
+              ) : panel === "Character" ? (
                 <Sheet v={v} />
               ) : panel === "Source" ? (
                 <Source v={v} report={report} />

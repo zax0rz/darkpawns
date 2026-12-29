@@ -1,0 +1,5 @@
+{"id":"m_sample","goal":"water-bread","state":"active","reason":"","needs_help":false,"terminal":false,"decisions":[
+{"step":1,"at":"2026-11-07T19:39:25.5Z","room":"The Chapel Door","options":[{"option":"move south","odds":0.31},{"option":"look","odds":0.62},{"option":"escalate","odds":0.07}],"choice":"look","model":"sample-model","result":"observed","reply":"The Chapel Door The last bell is still ringing.","after":"The Chapel Door"},
+{"step":2,"at":"2026-11-07T19:39:28Z","room":"The Chapel Door","options":[{"option":"move south","odds":0.881},{"option":"look","odds":0.114},{"option":"ask for help","odds":0.004},{"option":"escalate","odds":0.001}],"choice":"move south","model":"sample-model","result":"no movement","reply":"The guard humiliates you, and blocks your way.","after":"The Chapel Door"},
+{"step":3,"at":"2026-11-07T19:39:40Z","room":"The Chapel Door","options":[{"option":"ask for help","odds":0.9},{"option":"look","odds":0.1}],"choice":"ask for help","model":"sample-model","question":"Stuck trying to fill the water skin. The game said: \"The guard humiliates you, and blocks your way.\"","answer":"Go around by the bridge."}
+]}

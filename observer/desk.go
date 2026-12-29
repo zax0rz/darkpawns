@@ -31,6 +31,7 @@ type (
 	preferences struct {
 		Profiles []Profile
 		Days     int
+		Model    string `json:",omitempty"` // empty means the harness decides
 	}
 	Library struct {
 		Profiles []Profile
@@ -43,12 +44,16 @@ type (
 )
 
 type Desk struct {
-	mu      sync.Mutex
-	root    string
-	archive *replay.Store
-	link    *replay.Link
-	prefs   preferences
-	smoke   bool
+	mu       sync.Mutex
+	root     string
+	archive  *replay.Store
+	link     *replay.Link
+	prefs    preferences
+	smoke    bool
+	asking   []Question
+	settled  Question // answered here, though a slow reading may still list it
+	outings  []Outing
+	starting sync.Mutex
 }
 
 func openDesk(root string) (*Desk, error) {
@@ -156,7 +161,9 @@ func (d *Desk) Connect(ctx context.Context, address, token string, remember, rec
 			return errors.New("system keyring unavailable. Unlock it or clear Remember token and try again")
 		}
 	}
-	if err = d.save(preferences{Profiles: profiles, Days: d.prefs.Days}); err != nil {
+	prefs := d.prefs
+	prefs.Profiles = profiles
+	if err = d.save(prefs); err != nil {
 		return err
 	}
 	if d.link != nil {
@@ -189,7 +196,9 @@ func (d *Desk) Forget(origin string) error {
 			keep = append(keep, p)
 		}
 	}
-	return d.save(preferences{Profiles: keep, Days: d.prefs.Days})
+	prefs := d.prefs
+	prefs.Profiles = keep
+	return d.save(prefs)
 }
 
 func (d *Desk) Logout() {
@@ -218,7 +227,9 @@ func (d *Desk) Retention(ctx context.Context, days int) error {
 	if err := d.archive.Prune(ctx, days); err != nil {
 		return err
 	}
-	return d.save(preferences{Profiles: d.prefs.Profiles, Days: days})
+	prefs := d.prefs
+	prefs.Days = days
+	return d.save(prefs)
 }
 
 func (d *Desk) Delete(ctx context.Context, key string) error {
