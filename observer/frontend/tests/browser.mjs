@@ -872,8 +872,10 @@ try {
   await click("160%");
   await click("Done");
   await command("library");
-  await page.locator(".entry").first().waitFor();
-  assert.equal(await page.locator(".entry").count(), 8);
+  // The library refreshes on a timer, so it can first show a half-made sample.
+  await page.waitForFunction(
+    () => document.querySelectorAll(".entry").length === 8,
+  );
   await fits("library 760");
   await page.setViewportSize({ width: 1360, height: 860 });
   await btn("Hide runs").waitFor();
