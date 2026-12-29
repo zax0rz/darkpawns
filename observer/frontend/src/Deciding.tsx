@@ -1,5 +1,5 @@
 import type { Decision, Decisions } from "./api";
-import { clock, goals } from "./text";
+import { clock, said } from "./text";
 
 const percent = (n: number) =>
   n >= 0.995 ? "99%+" : n < 0.01 ? "<1%" : Math.round(n * 100) + "%";
@@ -39,13 +39,23 @@ export default function Deciding({
   const likely = options.filter((o, i) => i < 5 || o.odds == null);
   const rest = options.filter((o) => !likely.includes(o));
   const came = outcome(now);
+  const claim = now.choice === "finish";
+  const last = now.step === log!.decisions?.at(-1)?.step;
+  const silence =
+    last && log!.needs_help
+      ? "Waiting for an answer"
+      : !claim
+        ? "None. Carried on without help."
+        : last && log!.state === "completed"
+          ? "Yes, it’s done."
+          : "Not yet.";
   return (
     <section className="deciding">
       <small>
         Step {now.step} · {clock(time(now))}
         {now.model && " · " + now.model}
         <br />
-        {goals[log!.goal] || log!.goal}
+        {said(log!.goal)}
       </small>
       <h2>{now.choice || "No choice"}</h2>
       {came && (
@@ -60,10 +70,10 @@ export default function Deciding({
       )}
       {now.question && (
         <>
-          <h3>Asked for help</h3>
+          <h3>{claim ? "Asked if it is done" : "Asked for help"}</h3>
           <p className="came">{now.question}</p>
           <h3>Answer</h3>
-          <p className="came">{now.answer || "Waiting for an answer"}</p>
+          <p className="came">{now.answer || silence}</p>
         </>
       )}
       <h3>Odds</h3>

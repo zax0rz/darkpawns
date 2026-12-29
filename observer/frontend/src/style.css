@@ -1451,7 +1451,7 @@ li {
 .errand {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: start;
   justify-content: space-between;
   gap: 0.6rem 1.5rem;
   padding-block: 1rem;
@@ -1460,8 +1460,40 @@ li {
 .errand p {
   margin-top: 0.2rem;
 }
-.errand select {
-  max-width: 100%;
+.errand form {
+  display: grid;
+  gap: 0.4rem;
+  flex: 1 1 24rem;
+  max-width: 40rem;
+}
+.errand label {
+  font-weight: 600;
+}
+.errand input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.errand [role="alert"] {
+  color: var(--red);
+}
+.errand .ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.errand .ideas button {
+  border-color: transparent;
+  padding-inline: 0;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.errand .ideas button:enabled:hover {
+  background: none;
+  color: var(--red);
+}
+.reading .errand .ideas {
+  display: none;
 }
 .reading .errand {
   padding-block: 0.6rem;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Outing } from "./api";
-import { goals } from "./text";
+import { goals, meant, said } from "./text";
 
 const steps = (n: number) => n + (n === 1 ? " step" : " steps");
 const endings: Record<string, string> = {
@@ -24,7 +24,8 @@ export default function Errand({
   stop: () => Promise<void>;
   watch?: () => void;
 }) {
-  const [goal, setGoal] = useState(o.Goal || Object.keys(goals)[0]);
+  const [goal, setGoal] = useState(said(o.Goal));
+  const [error, setError] = useState("");
   const [stopping, setStopping] = useState(false);
   const out = !!o.ID && !o.Terminal && !preparing;
   const over = !!o.ID && o.Terminal && !preparing;
@@ -49,7 +50,7 @@ export default function Errand({
           <p>
             {preparing
               ? "A new morning takes about half a minute."
-              : (goals[o.Goal] || o.Goal) + "."}
+              : said(o.Goal).replace(/[.!?]*$/, ".")}
           </p>
         )}
       </div>
@@ -78,27 +79,53 @@ export default function Errand({
         </div>
       ) : (
         <form
-          className="replies"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            start(goal);
+            const words = goal.trim().replace(/\s+/g, " ");
+            // The harness refuses one word, so a slip is not taken for a goal.
+            if (!words.includes(" "))
+              return setError("Say it in two words or more.");
+            setError("");
+            start(meant(words));
           }}
         >
-          <select
-            aria-label="Errand"
-            value={goal}
-            disabled={preparing}
-            onChange={(e) => setGoal(e.target.value)}
-          >
-            {Object.entries(goals).map(([k, v]) => (
-              <option key={k} value={k}>
+          <label htmlFor={"goal" + o.Name}>What should {o.Name} do?</label>
+          <div className="replies">
+            <input
+              id={"goal" + o.Name}
+              value={goal}
+              maxLength={200}
+              autoComplete="off"
+              disabled={preparing}
+              onChange={(e) => setGoal(e.target.value)}
+              aria-invalid={!!error}
+              aria-describedby={error ? "goalerror" + o.Name : undefined}
+            />
+            <button className="primary" disabled={preparing}>
+              {over ? "Start again" : "Start"}
+            </button>
+          </div>
+          {error && (
+            <p id={"goalerror" + o.Name} role="alert">
+              {error}
+            </p>
+          )}
+          <div className="ideas">
+            {Object.values(goals).map((v) => (
+              <button
+                key={v}
+                type="button"
+                disabled={preparing}
+                onClick={() => {
+                  setGoal(v);
+                  setError("");
+                }}
+              >
                 {v}
-              </option>
+              </button>
             ))}
-          </select>
-          <button className="primary" disabled={preparing}>
-            {over ? "Start again" : "Start"}
-          </button>
+          </div>
         </form>
       )}
     </section>

@@ -102,8 +102,14 @@ export function runs(
   return { parts, color, bold };
 }
 
-// The errands Pawn Harness knows.
+// The errands Pawn Harness checks by itself.
 export const goals: Record<string, string> = {
   "bread-water": "Buy bread, fill the water skin, come back",
   "water-bread": "Fill the water skin, buy bread, come back",
 };
+
+// A goal as its owner reads it.
+export const said = (goal: string) => goals[goal] || goal;
+// What the harness is sent for words typed or picked.
+export const meant = (words: string) =>
+  Object.keys(goals).find((k) => goals[k] === words) || words;

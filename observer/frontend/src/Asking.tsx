@@ -19,10 +19,12 @@ export default function Asking({
   question: q,
   watch,
   answer,
+  agree,
 }: {
   question: Question;
   watch?: () => void;
   answer: (text: string) => Promise<void>;
+  agree: () => Promise<void>;
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -30,12 +32,12 @@ export default function Asking({
   const { lead, facts } = parts(q.Text);
   const { "The game said": said, ...rest } = facts;
   const words = text.trim();
-  async function send(value: string) {
+  async function send(say: () => Promise<void>) {
     if (sending) return;
     setSending(true);
     setError("");
     try {
-      await answer(value);
+      await say();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSending(false);
@@ -44,16 +46,23 @@ export default function Asking({
   function key(e: KeyboardEvent) {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    if (words) void send(words);
+    if (words) void send(() => answer(words));
   }
   return (
     <section className="asking" aria-labelledby="asking">
       <div className="plight">
         <header role="alert">
-          <h2 id="asking">{q.Name} is stuck</h2>
+          <h2 id="asking">
+            {q.Name} {q.Done ? "may be done" : "is stuck"}
+          </h2>
           <small>Waiting since {clock(Date.parse(String(q.At)))}</small>
         </header>
-        <p>{lead.replace(/^Stuck t/, "T")}.</p>
+        <p>
+          {lead
+            .replace(/^Stuck t/, "T")
+            .replace(/^I think this is done: (.)/, (_, c) => c.toUpperCase())}
+          .
+        </p>
         {said && <blockquote className="said">{said}</blockquote>}
         <dl>
           {Object.entries(rest).map(([k, v]) => (
@@ -67,10 +76,14 @@ export default function Asking({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void send(words);
+          void send(() => answer(words));
         }}
       >
-        <label htmlFor="answer">What should {q.Name} know or do next?</label>
+        <label htmlFor="answer">
+          {q.Done
+            ? "If not, what is missing?"
+            : `What should ${q.Name} know or do next?`}
+        </label>
         <textarea
           id="answer"
           rows={2}
@@ -86,17 +99,35 @@ export default function Asking({
           </p>
         )}
         <div className="replies">
-          <button className="primary" disabled={!words || sending}>
-            {sending ? "Sending" : "Send answer"}
-          </button>
-          <button
-            type="button"
-            className="flat"
-            disabled={sending}
-            onClick={() => void send("")}
-          >
-            Carry on without help
-          </button>
+          {q.Done ? (
+            <>
+              <button
+                type="button"
+                className="primary"
+                disabled={sending}
+                onClick={() => void send(agree)}
+              >
+                Yes, it’s done
+              </button>
+              <button className="flat" disabled={sending}>
+                Not yet
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="primary" disabled={!words || sending}>
+                {sending ? "Sending" : "Send answer"}
+              </button>
+              <button
+                type="button"
+                className="flat"
+                disabled={sending}
+                onClick={() => void send(() => answer(""))}
+              >
+                Carry on without help
+              </button>
+            </>
+          )}
           {watch && (
             <button type="button" className="flat" onClick={watch}>
               Watch {q.Name}

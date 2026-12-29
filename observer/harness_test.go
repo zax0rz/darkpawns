@@ -121,6 +121,23 @@ esac`}}
 	if string(said) != want {
 		t.Fatalf("harness heard %s", said)
 	}
+	// A character that thinks it is done is told yes, not given words.
+	h.Env["WAITING"] = strings.Replace(waiting, `"step":4`, `"step":10`, 1)
+	h.Env["WAITING"] = strings.Replace(h.Env["WAITING"], `"needs_help":true`, `"needs_help":true,"says_done":true`, 1)
+	setHarness(t, h)
+	gather()
+	if got := d.Asking(); len(got) != 1 || !got[0].Done {
+		t.Fatal("lost the claim", got)
+	}
+	if err := d.Agree(t.Context(), "m1", 9); err == nil {
+		t.Fatal("agreed to a claim that is not open")
+	}
+	if err := d.Agree(t.Context(), "m1", 10); err != nil || len(d.Asking()) != 0 {
+		t.Fatal(err, d.Asking())
+	}
+	if said, err = os.ReadFile(asked); err != nil || !strings.HasSuffix(string(said), "mission.answer\n{\"done\":true,\"id\":\"m1\"}") {
+		t.Fatalf("harness heard %s %v", said, err)
+	}
 	// Silence from the harness is not an answer.
 	h.Env["WAITING"] = strings.Replace(waiting, `"step":4`, `"step":12`, 1)
 	setHarness(t, h)
