@@ -183,6 +183,9 @@ func cmdEquipment(s *Session, args []string) error {
 func cmdEquipmentBody(ctx command.ExecutionContext, _ []string) error {
 	if ctx.World != nil && ctx.Body != nil {
 		ctx.World.DoEquipment(ctx.Body)
+		if p, ok := ctx.Body.(*game.Player); ok {
+			commandSessionFromContext(ctx).captureMUDcastStatsEquipment(p)
+		}
 	}
 	return nil
 }

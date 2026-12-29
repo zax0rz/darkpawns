@@ -85,6 +85,7 @@ src/act.informative.c:do_score	pkg/game/player.go	(Player).CarriedWeight	split
 src/act.informative.c:do_score	pkg/session/cmd_info.go	acText	split
 src/act.informative.c:do_score	pkg/session/cmd_info.go	alignmentText	split
 src/act.informative.c:do_score	pkg/session/cmd_info.go	cmdScoreBody	split
+src/act.informative.c:do_score	pkg/session/mudcast_stats.go	mudcastStatsScoreEvents	split
 src/act.informative.c:do_time	pkg/session/time_weather.go	cmdTime	primary
 src/act.informative.c:do_toggle	pkg/session/act_informative.go	cmdToggle	primary
 src/act.informative.c:do_users	pkg/session/cmd_info.go	usersHost	primary
@@ -102,6 +103,7 @@ src/act.informative.c:list_one_char	pkg/game/look.go	mobDefaultPositionLine	spli
 src/act.informative.c:look_at_char	pkg/game/look.go	appendCharacterAffectLook	primary
 src/act.informative.c:look_at_room	pkg/game/look.go	(ObservationResult).bare	primary
 src/act.informative.c:look_at_room	pkg/game/look.go	(ObservationResult).worldText	split
+src/act.informative.c:look_at_room	pkg/session/mudcast_capture.go	mudcastInkLine	split
 src/act.informative.c:look_at_target	pkg/game/look.go	(World).findObservationObjectWithLocation	primary
 src/act.informative.c:look_in_direction	pkg/game/world_object.go	CFName	primary
 src/act.informative.c:look_in_obj	pkg/game/look.go	(World).findObservationObjectWithLocation	primary
@@ -356,6 +358,7 @@ src/comm.c:get_status	pkg/session/session_send.go	promptCombatSegment	primary
 src/comm.c:heartbeat	pkg/engine/gameloop.go	(GameLoop).heartbeat	primary
 src/comm.c:init_game	pkg/dprng/cmwc.go	ConfigureFromEnvironment	primary
 src/comm.c:make_prompt	pkg/session/infobar_body.go	(Session).bodyInfoBarUpdateOutput	primary
+src/comm.c:make_prompt	pkg/session/mudcast_stats.go	mudcastStatsPromptText	split
 src/comm.c:make_prompt	pkg/session/session_send.go	(Session).noteInfoBarPrompt	split
 src/comm.c:make_prompt	pkg/session/session_send.go	promptVital	split
 src/comm.c:new_descriptor	pkg/game/other_settings.go	NameserverIsSlow	primary

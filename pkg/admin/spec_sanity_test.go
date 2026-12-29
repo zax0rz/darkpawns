@@ -38,6 +38,7 @@ func TestGeneratedOpenAPISpec(t *testing.T) {
 		"/admin/notifications/{provider}/credentials": {"put", "delete"},
 		"/admin/notifications":                        {"get", "put"},
 		"/admin/notifications/{provider}/test":        {"post"},
+		"/admin/mudcast":                              {"get", "put"},
 		"/health":                                     {"get"},
 		"/admin/login":                                {"post"},
 		"/admin/logout":                               {"post"},

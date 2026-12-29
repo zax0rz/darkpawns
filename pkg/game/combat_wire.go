@@ -510,6 +510,8 @@ func (w *World) WireCombatCallbacks() *combat.GameCallbacks {
 	// -------------------------------------------------------------------------
 	// Kill/Death/Stats
 	// -------------------------------------------------------------------------
+	cb.CombatLine = w.combatLine
+
 	cb.GainExp = func(name combat.Combatant, amount int) {
 		if p, ok := combatPlayer(name); ok {
 			p.AddExp(amount)

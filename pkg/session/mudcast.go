@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -121,11 +120,12 @@ const (
 )
 
 type mudcastEmitItem struct {
-	kind mudcastEmitKind
-	text string
-	pkg  string
-	data json.RawMessage
-	mode string
+	isPrompt bool // Prompt text must not arm another prompt.
+	kind     mudcastEmitKind
+	text     string
+	pkg      string
+	data     json.RawMessage
+	mode     string
 	// epoch stamps the mask epoch at enqueue time (see maskEpoch on
 	// mudcastState). The emit loop drops data items whose epoch no
 	// longer matches, so a frame captured before a mask transition
@@ -180,16 +180,29 @@ type mudcastState struct {
 	emitDone     chan struct{}
 	panicCh      chan mudcastPanicReq
 	ackCh        chan mudcast.AckMessage
+	// sharing is the stream's event scope, frozen when the pairing starts
+	// (the pair request narrowed by the policy then in force; see
+	// mudcast_policy.go). The zero value is the legacy room-only scope:
+	// no captureMUDcastEvent category passes.
+	sharing MUDcastSharing
+	// promptArm is maskEpoch+1 at the latest queued stream text, or zero.
+	// It lets the next prompt pass send a stream prompt: player output alone
+	// (a tell, say) must not. promptArmSince is the switch time it was armed
+	// under. Guarded by mu.
+	promptArm      uint64
+	promptArmSince time.Time
 }
 
 type (
 	// mudcastPairRequest is the client MUDcast.Pair payload. Unknown
 	// fields (including the retired include_party_chat) are ignored by
-	// encoding/json: there is no party lane to opt into.
+	// encoding/json: there is no party lane to opt into. Sharing is the
+	// optional per-stream scope; absent, it leaves the stream room-only.
 	mudcastPairRequest struct {
-		Title      string `json:"title"`
-		DelaySec   int    `json:"delay_sec"`
-		AllowClips *bool  `json:"allow_clips"`
+		Title      string          `json:"title"`
+		DelaySec   int             `json:"delay_sec"`
+		AllowClips *bool           `json:"allow_clips"`
+		Sharing    *MUDcastSharing `json:"sharing"`
 	}
 	mudcastPairCode struct {
 		Code              string `json:"code"`
@@ -203,6 +216,10 @@ type (
 		StreamID          string `json:"stream_id,omitempty"`
 		EffectiveDelaySec int    `json:"effective_delay_sec,omitempty"`
 		Mask              string `json:"mask,omitempty"`
+		// Sharing reports the scope a stream was granted (the request
+		// narrowed by policy) on the status that announces it live. Absent
+		// for a stream started without a sharing object.
+		Sharing *MUDcastSharing `json:"sharing,omitempty"`
 	}
 	mudcastMaskRequest struct {
 		Mode string `json:"mode"`
@@ -225,8 +242,6 @@ type (
 		Message string `json:"message"`
 	}
 )
-
-var mudcastANSIRe = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 
 // mudcastBody is one consistent view of who the descriptor is and drives.
 type mudcastBody struct {
@@ -301,6 +316,12 @@ func (s *Session) handleMUDcastPair(payload string) {
 		s.sendMUDcastError("disabled", "MUDcast is not configured on this server")
 		return
 	}
+	if !CurrentMUDcastPolicy().Enabled {
+		// Checked again under the policy lock below, before the pairing is
+		// reserved; this early look only spares a live stream the restart.
+		s.sendMUDcastError("disabled", "MUDcast is disabled on this server")
+		return
+	}
 
 	var req mudcastPairRequest
 	if trimmed := strings.TrimSpace(payload); trimmed != "" {
@@ -317,11 +338,7 @@ func (s *Session) handleMUDcastPair(payload string) {
 	if req.AllowClips != nil {
 		allowClips = *req.AllowClips
 	}
-	reqDelay := req.DelaySec
-	if reqDelay < 0 {
-		reqDelay = 0
-	}
-	delaySec := max(cfg.MinDelaySec, reqDelay)
+	reqDelay := max(req.DelaySec, 0)
 
 	charName := body.owner.GetName()
 	title := strings.TrimSpace(req.Title)
@@ -338,18 +355,46 @@ func (s *Session) handleMUDcastPair(payload string) {
 	}
 	pairCtx, pairCancel := context.WithCancel(baseCtx)
 
+	// Reserve the pairing and freeze the stream's policy under the policy
+	// lock. SaveMUDcastPolicy holds that lock from its pending/live check
+	// through its write, so it either sees this reservation (and refuses)
+	// or has already finished (and this is the policy the stream freezes:
+	// its scope and its delay floor). The session lock is taken first, as
+	// everywhere; see mudcastPolicyStore.
 	s.mudcast.mu.Lock()
+	mudcastPolicies.mu.Lock()
+	policy := mudcastPolicies.policy
+	if !policy.Enabled {
+		mudcastPolicies.mu.Unlock()
+		s.mudcast.mu.Unlock()
+		pairCancel()
+		s.sendMUDcastError("disabled", "MUDcast is disabled on this server")
+		return
+	}
+	// The floor is frozen for the stream too; the attestation below
+	// signs it, so the hub holds the stream to it.
+	floor := mudcastDelayFloorLocked(cfg)
+	delaySec := max(floor, reqDelay)
+	var sharing *MUDcastSharing
+	if req.Sharing != nil {
+		narrowed := policy.Narrow(*req.Sharing)
+		sharing = &narrowed
+	}
 	s.mudcast.gen++
 	gen := s.mudcast.gen
 	s.mudcast.pairCancel = pairCancel
-	s.mudcast.pairing.Store(true)
+	s.mudcast.sharing = derefMUDcastSharing(sharing)
+	s.mudcast.setPairing(true)
+	mudcastPolicies.mu.Unlock()
 	s.mudcast.mu.Unlock()
 
 	params := mudcastPollParams{
 		charName:   charName,
 		title:      title,
 		delaySec:   delaySec,
+		floor:      floor,
 		allowClips: allowClips,
+		sharing:    sharing,
 	}
 
 	go func() {
@@ -375,10 +420,7 @@ func (s *Session) handleMUDcastPair(payload string) {
 		codeCancel()
 		if err != nil {
 			slog.Warn("MUDcast RequestDeviceCode failed", "player", charName, "error", err)
-			s.clearMUDcastPairing(gen, pairCancel)
-			if pairCtx.Err() == nil {
-				s.sendMUDcastError("pair_failed", "Unable to reach MUDcast hub to start pairing")
-			}
+			s.reportMUDcastDeviceCodeFailure(gen, pairCtx, pairCancel)
 			return
 		}
 
@@ -404,18 +446,55 @@ func (s *Session) handleMUDcastPair(payload string) {
 }
 
 type mudcastPollParams struct {
-	charName   string
-	title      string
-	delaySec   int
+	charName string
+	title    string
+	delaySec int
+	// floor is the policy-frozen least delay (see handleMUDcastPair).
+	floor      int
 	allowClips bool
+	sharing    *MUDcastSharing // nil: legacy room-only scope
 }
 
+func derefMUDcastSharing(s *MUDcastSharing) MUDcastSharing {
+	if s == nil {
+		return MUDcastSharing{}
+	}
+	return *s
+}
+
+// reportMUDcastDeviceCodeFailure tells the player their pairing never got a
+// code because the hub could not be reached, then releases the pairing. Like
+// pollMUDcastDevice it defers the release: clearMUDcastPairing cancels the
+// pairing context, so the staleness read has to come first. Taken after the
+// cancel, pairCtx.Err() is non-nil on every exit, current or not, and the
+// player never hears that pairing failed. A stale generation (stopped,
+// superseded, or on a dead connection context) stays silent; its context is
+// still cancelled.
+func (s *Session) reportMUDcastDeviceCodeFailure(gen uint64, pairCtx context.Context, cancel context.CancelFunc) {
+	defer s.clearMUDcastPairing(gen, cancel)
+
+	s.mudcast.mu.Lock()
+	stale := s.mudcast.gen != gen || pairCtx.Err() != nil
+	s.mudcast.mu.Unlock()
+	if stale {
+		return
+	}
+	// A static message: neither the transport error nor anything the hub
+	// answered is player-facing text.
+	s.sendMUDcastError("pair_failed", "Unable to reach MUDcast hub to start pairing")
+}
+
+// clearMUDcastPairing cancels the pairing context and, while gen is still
+// the current generation, releases the session's pairing state. It cancels
+// first, so a caller reporting to the player reads its staleness (the
+// generation and ctx.Err()) before calling, as the poll loop does ahead of
+// its deferred clear.
 func (s *Session) clearMUDcastPairing(gen uint64, cancel context.CancelFunc) {
 	cancel()
 	s.mudcast.mu.Lock()
 	if s.mudcast.gen == gen {
 		s.mudcast.pairCancel = nil
-		s.mudcast.pairing.Store(false)
+		s.mudcast.setPairing(false)
 	}
 	s.mudcast.mu.Unlock()
 }
@@ -529,7 +608,7 @@ func (s *Session) pollMUDcastDevice(
 			broadcaster = params.charName
 		}
 
-		att, attErr := buildMUDcastAttestation(cfg, params.charName, mudcast.BroadcasterHuman, cfg.MinDelaySec)
+		att, attErr := buildMUDcastAttestation(cfg, params.charName, mudcast.BroadcasterHuman, params.floor)
 		if attErr != nil {
 			// Signing was configured but failed. Fail closed: never
 			// dial the hub unattested in place of an attested stream
@@ -555,7 +634,7 @@ func (s *Session) pollMUDcastDevice(
 				// from the attestation signature when one is present.
 				VerifiedMUD:   false,
 				PrivacyMode:   mudcast.PrivacyStructural,
-				DelayEnforced: cfg.MinDelaySec > 0,
+				DelayEnforced: params.floor > 0,
 				Profiles:      []string{mudcast.ProfileBasic},
 			},
 			Retention: mudcast.RetentionPolicy{
@@ -618,7 +697,6 @@ func (s *Session) pollMUDcastDevice(
 			return
 		}
 		s.mudcast.pairCancel = nil
-		s.mudcast.pairing.Store(false)
 		s.mudcast.producer = prod
 		s.mudcast.streamID = tok.StreamID
 		s.mudcast.hubURL = cfg.PublicURL
@@ -639,7 +717,12 @@ func (s *Session) pollMUDcastDevice(
 		s.mudcast.panicCh = panicCh
 		s.mudcast.ackCh = ackCh
 		s.mudcast.suppress.Store(false)
-		s.mudcast.active.Store(true)
+		// Do not let a policy save observe half of the pairing-to-live
+		// transition. The session lock is always taken before the policy lock.
+		mudcastPolicies.mu.Lock()
+		s.mudcast.setLive(true)
+		s.mudcast.setPairing(false)
+		mudcastPolicies.mu.Unlock()
 		s.mudcast.mu.Unlock()
 
 		go s.runMUDcastEmitLoop(emitCtx, gen, prod, emitQueue, panicCh, ackCh, emitDone, tok.StreamID, cfg.PublicURL, welcome.WatchURL, welcome.EffectiveDelay)
@@ -650,6 +733,7 @@ func (s *Session) pollMUDcastDevice(
 			StreamID:          tok.StreamID,
 			EffectiveDelaySec: welcome.EffectiveDelay,
 			Mask:              mudcast.MaskNone,
+			Sharing:           params.sharing,
 		})
 		invokeMUDcastGoLive(cfg.OnGoLive, params.charName, params.title, welcome.WatchURL)
 		return
@@ -1177,7 +1261,7 @@ func (s *Session) stopMUDcastInternal(reason string) {
 	s.mudcast.gen++
 	pairCancel := s.mudcast.pairCancel
 	s.mudcast.pairCancel = nil
-	s.mudcast.pairing.Store(false)
+	s.mudcast.setPairing(false)
 
 	prod := s.mudcast.producer
 	emitCancel := s.mudcast.emitCancel
@@ -1200,8 +1284,9 @@ func (s *Session) stopMUDcastInternal(reason string) {
 	s.mudcast.emitDone = nil
 	s.mudcast.panicCh = nil
 	s.mudcast.ackCh = nil
+	s.mudcast.sharing = MUDcastSharing{}
 	s.mudcast.suppress.Store(true)
-	s.mudcast.active.Store(false)
+	s.mudcast.setLive(false)
 	if emitQueue != nil {
 		close(emitQueue)
 	}
@@ -1249,6 +1334,12 @@ func (s *Session) sendPrivateText(message string) {
 }
 
 func (s *Session) enqueueMUDcast(item mudcastEmitItem) {
+	// Read before mudcast.mu: the two locks never nest.
+	var since time.Time
+	armPrompt := item.kind == mudcastEmitText && !item.isPrompt
+	if armPrompt {
+		since = s.mudcastBodySnapshot().since
+	}
 	s.mudcast.mu.Lock()
 	queue := s.mudcast.emitQueue
 	if queue == nil {
@@ -1276,10 +1367,29 @@ func (s *Session) enqueueMUDcast(item mudcastEmitItem) {
 	item.epoch = s.mudcast.maskEpoch
 	select {
 	case queue <- item:
+		if armPrompt {
+			s.mudcast.promptArm = item.epoch + 1
+			s.mudcast.promptArmSince = since
+		}
 	default:
 		slog.Warn("MUDcast emit queue full — dropping frame", "player", s.playerName, "package", item.pkg)
 	}
 	s.mudcast.mu.Unlock()
+}
+
+// takeMUDcastPromptArm consumes the stream prompt trigger and reports whether
+// it still applies: same mask epoch (no mask change, panic, stop or new
+// stream since) and same switch state.
+func (s *Session) takeMUDcastPromptArm() bool {
+	if !s.mudcast.active.Load() {
+		return false // stop bumps maskEpoch, so a leftover arm is already dead
+	}
+	body := s.mudcastBodySnapshot()
+	s.mudcast.mu.Lock()
+	defer s.mudcast.mu.Unlock()
+	arm := s.mudcast.promptArm
+	s.mudcast.promptArm = 0
+	return arm == s.mudcast.maskEpoch+1 && !body.switched && s.mudcast.promptArmSince.Equal(body.since)
 }
 
 // Generic player text is never teed to MUDcast: the heuristic line filter
@@ -1370,6 +1480,11 @@ func (s *Session) forwardMUDcastGMCP(pkg, payload string) {
 		// Room.Info can be built for a borrowed body and arrive after
 		// return, so it must describe the room the owner is in.
 		if r.Num != body.owner.GetRoomVNum() {
+			return
+		}
+		// A private room's name, number and exits stay off the stream
+		// (mudcast_location.go).
+		if s.mudcastPrivateLocation(body.owner) {
 			return
 		}
 		raw, err := json.Marshal(mudcastRoomProjection{

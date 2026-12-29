@@ -116,6 +116,9 @@ func (w *World) DoSay(ch *Player, argument string) {
 		roomVerb, actorVerb = "states", "state"
 	}
 	w.channelAct("say", false, ch, nil, fmt.Sprintf("$n %s, '%s'", roomVerb, roomMessage), ToRoom)
+	// The speaker's own line, as act() renders it for them. Reported whatever
+	// PRF_NOREPEAT then does to the player's own echo: the room heard it.
+	w.authoredLine(ch, "say", actLineFor(fmt.Sprintf("You %s '%s'", actorVerb, actorMessage), ch, nil, ""))
 	if ch.GetFlags()&(1<<uint(PrfNoRepeat)) != 0 {
 		ch.SendMessage("Ok.\n\r")
 		return

@@ -402,6 +402,9 @@ func (s *Session) SendPrompt() {
 
 func (s *Session) sendPromptNow() {
 	deferredRepaint := s.infoBarRepaintPending.Swap(false)
+	// Every prompt pass consumes the stream trigger, including the pager and
+	// editor passes below, so it never outlives the flush it belongs to.
+	streamPrompt := s.takeMUDcastPromptArm()
 	if s.IsPaging() {
 		flags := s.player.GetFlags()
 		color := hasCompleteColor(flags)
@@ -451,13 +454,22 @@ func (s *Session) sendPromptNow() {
 	if s.player != nil {
 		flags = s.player.GetFlags()
 	}
-	if s.outputSincePrompt.Swap(0) > 0 && (!editing || playing) &&
+	// Share the game's flush decision with the stream prompt.
+	flushed := s.outputSincePrompt.Swap(0) > 0
+	if flushed && (!editing || playing) &&
 		flags&(1<<uint(game.PrfCompact)) == 0 {
 		text = "\r\n" + text
 	}
 	s.sendPromptText(text)
 	if deferredRepaint {
 		cmdInfoBarUpdate(s)
+	}
+	// Structural MUDcast capture: vitals and combat condition as one line,
+	// only for a prompt the player was actually shown after output that
+	// included something the stream carried, and never from an editor's
+	// prompt. The player's bytes above are unchanged.
+	if streamPrompt && flushed && !editing {
+		s.captureMUDcastStatsPrompt(s.player)
 	}
 }
 

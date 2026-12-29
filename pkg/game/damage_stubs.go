@@ -398,7 +398,7 @@ func (w *World) WoundAct(roomVNum int, victim combat.Combatant, format string, h
 	if actor == nil || w == nil {
 		return
 	}
-	Act(w, hideInvisible, actor, nil, nil, nil, format, "", ToRoom)
+	w.narrateCombatAct(hideInvisible, actor, nil, format, ToRoom, combat.RoomActKind(format))
 }
 
 // randRange returns a random integer in [min, max].

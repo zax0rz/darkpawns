@@ -29,6 +29,11 @@ type GameCallbacks struct {
 	// string leaks the real name to a blind observer (DP-1481 shape 3). Nil
 	// falls back to Broadcast with the render's nil-recipient result.
 	BroadcastPerReceiver func(roomVNum int, render func(to Combatant) string, exclude []Combatant)
+	// CombatLine reports one combat narration line at the moment it is
+	// delivered to receiver, as the engine's own per-recipient rendering of it
+	// (see narration.go). It is a report, not a delivery: it writes nothing and
+	// its result is ignored. Nil disables the report.
+	CombatLine func(receiver Combatant, ev CombatLineEvent)
 	// ActRoom delivers a C act(..., ch, 0, 0, TO_ROOM) wounded-band/death line
 	// for ch=victim with hideInvisible as C passes it: hide=TRUE withholds the
 	// line from observers who cannot see the victim entirely (no "someone"

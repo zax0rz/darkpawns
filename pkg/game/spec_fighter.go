@@ -118,20 +118,20 @@ func (w *World) mobSkillDamageWithDamageGate(ch *MobInstance, vict combat.Combat
 func (w *World) emitMobSkillSurvival(ch combat.Combatant, vict combat.Combatant, dam, pos int) {
 	switch pos {
 	case combat.PosMortally:
-		Act(w, true, vict, nil, nil, nil,
-			"$n is mortally wounded, and will die soon, if not aided.", "", ToRoom)
-		vict.SendMessage("You are mortally wounded, and will die soon, if not aided.\r\n")
+		w.narrateCombatAct(true, vict, nil,
+			"$n is mortally wounded, and will die soon, if not aided.", ToRoom, CombatNarrationCondition)
+		w.sendNarrated(vict, CombatNarrationCondition, "You are mortally wounded, and will die soon, if not aided.\r\n")
 	case combat.PosIncap:
-		Act(w, true, vict, nil, nil, nil,
-			"$n is incapacitated and will slowly die, if not aided.", "", ToRoom)
-		vict.SendMessage("You are incapacitated an will slowly die, if not aided.\r\n")
+		w.narrateCombatAct(true, vict, nil,
+			"$n is incapacitated and will slowly die, if not aided.", ToRoom, CombatNarrationCondition)
+		w.sendNarrated(vict, CombatNarrationCondition, "You are incapacitated an will slowly die, if not aided.\r\n")
 	case combat.PosStunned:
-		Act(w, true, vict, nil, nil, nil,
-			"$n is stunned, but will probably regain consciousness again.", "", ToRoom)
-		vict.SendMessage("You're stunned, but will probably regain consciousness again.\r\n")
+		w.narrateCombatAct(true, vict, nil,
+			"$n is stunned, but will probably regain consciousness again.", ToRoom, CombatNarrationCondition)
+		w.sendNarrated(vict, CombatNarrationCondition, "You're stunned, but will probably regain consciousness again.\r\n")
 	case combat.PosDead:
-		Act(w, false, vict, nil, nil, nil, "$n is dead!  R.I.P.", "", ToRoom)
-		vict.SendMessage("You are dead!  Sorry...\r\n")
+		w.narrateCombatAct(false, vict, nil, "$n is dead!  R.I.P.", ToRoom, CombatNarrationDeath)
+		w.sendNarrated(vict, CombatNarrationDeath, "You are dead!  Sorry...\r\n")
 	default:
 		// damage()'s default arm for a victim that survived above POS_STUNNED:
 		// the pain line and its number(0,2) scream draw, the wounded-band line,

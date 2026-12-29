@@ -5,7 +5,7 @@
 --
 -- Going live is a reviewed two-step flow. "dp live [title]" and
 -- "dp live clips [on|off] [title]" only explain the stream and arm the
--- exact options (title, clips on/off); nothing reaches the server.
+-- exact options (title, clips on/off, sharing); nothing reaches the server.
 -- "dp live confirm" then sends the one MUDcast.Pair GMCP request carrying
 -- ONLY those reviewed options, including an explicit allow_clips boolean
 -- (false unless clips were opted into at review time, so this package
@@ -21,9 +21,14 @@
 -- in pkg/session/mudcast_capture.go + forwardMUDcastGMCP.
 --
 -- What viewers receive is typed data only (see askLive for the exact
--- preview this package shows). There is NO ordinary line channel: no
--- printed game text of any kind -- public speech included -- no party
--- chat, no player commands and no other unclassified text is forwarded.
+-- preview this package shows). There is NO ordinary line channel: beyond
+-- the categories chosen with "dp share" (frozen at review and sent as
+-- "sharing", which the server may only narrow), no printed game text is
+-- forwarded -- no other player's speech, public channel, party chat,
+-- command input or unclassified text.
+-- The room view carries colour, but only the server's own fixed codes for
+-- the room name, occupants and items (askLive states them); every code in
+-- the game text itself is stripped before it can reach the stream.
 -- This package never sends include_party_chat or a delay override.
 
 DarkPawns.mudcast = DarkPawns.mudcast or {
@@ -35,9 +40,178 @@ DarkPawns.mudcast = DarkPawns.mudcast or {
   pending = false,
   pendingTitle = nil,
   pendingAllowClips = false,
+  pendingSharing = nil,
   allowClips = false,
 }
 local mudcast = DarkPawns.mudcast
+
+-- Sharing preferences: what the player is willing to stream. They are kept
+-- apart from consent (changing one never starts a stream) and saved in the
+-- profile directory as plain key=value lines, parsed here and never run.
+-- Public channels are not offered and always sent as false.
+local shareCategories = {
+  { key = "combat", values = { "on", "off" }, default = "on",
+    about = "hits, misses, wounds, deaths, XP and automatic gold awards" },
+  { key = "prompt", values = { "on", "off" }, default = "on",
+    about = "your game prompt (vitals and combat condition), never the input line" },
+  { key = "equipment", values = { "on", "off" }, default = "on",
+    about = "visible equipment" },
+  { key = "socials", values = { "on", "off" }, default = "on",
+    about = "direct built-in socials only, no server aliases or freeform emotes" },
+  { key = "score", values = { "off", "standard", "full" }, default = "standard",
+    about = "standard: class, level, combat stats, XP and progress; full adds wealth and clan details" },
+  { key = "say", values = { "off", "mine" }, default = "mine",
+    about = "mine: your character's room speech, excluding forced commands and server aliases" },
+}
+
+local function shareCategory(key)
+  for _, c in ipairs(shareCategories) do
+    if c.key == key then
+      return c
+    end
+  end
+end
+
+local function allowedValue(category, value)
+  for _, v in ipairs(category.values) do
+    if v == value then
+      return true
+    end
+  end
+  return false
+end
+
+local function sharePath()
+  return getMudletHomeDir() .. "/darkpawns-mudcast-share.txt"
+end
+
+-- A missing file or key means the default. A value this package does not
+-- recognise means off, so a damaged value can never widen what is shared.
+local function loadSharing()
+  local prefs = {}
+  for _, c in ipairs(shareCategories) do
+    prefs[c.key] = c.default
+  end
+  local file = io.open(sharePath(), "r")
+  if file then
+    for line in file:lines() do
+      local key, value = line:match("^([%a]+)=([%a]*)%s*$")
+      local category = key and shareCategory(key)
+      if category then
+        prefs[key] = allowedValue(category, value) and value or "off"
+      end
+    end
+    file:close()
+  end
+  return prefs
+end
+
+local function saveSharing()
+  local file = io.open(sharePath(), "w")
+  if not file then
+    return false
+  end
+  local ok = true
+  for _, c in ipairs(shareCategories) do
+    ok = file:write(c.key, "=", mudcast.sharing[c.key], "\n") and ok
+  end
+  return file:close() and ok and true or false
+end
+
+mudcast.sharing = loadSharing()
+
+-- A fresh table in the wire shape, so a reviewed copy cannot change later.
+local function wireSharing()
+  local p = mudcast.sharing
+  return {
+    combat = p.combat == "on",
+    prompt = p.prompt == "on",
+    equipment = p.equipment == "on",
+    socials = p.socials == "on",
+    score = p.score,
+    say = p.say,
+    channels = false,
+  }
+end
+
+local function echoSharing()
+  for _, c in ipairs(shareCategories) do
+    cecho(string.format("<ansi_white>    %s: %s -- %s (change: <yellow>dp share %s %s<ansi_white>)<reset>\n",
+      c.key, mudcast.sharing[c.key], c.about, c.key, table.concat(c.values, "|")))
+  end
+end
+
+-- "dp share": show, change or reset the saved preferences. Sends nothing.
+function mudcast.share(argument)
+  local args = (argument or ""):lower()
+  if args == "" then
+    cecho("\n<ansi_white>[ MUDcast ] Sharing preferences for your next stream:<reset>\n")
+    echoSharing()
+    cecho("<ansi_white>    <yellow>dp share reset<ansi_white> restores the defaults.<reset>\n")
+    return
+  end
+  if args == "reset" then
+    for _, c in ipairs(shareCategories) do
+      mudcast.sharing[c.key] = c.default
+    end
+  else
+    local key, value = args:match("^(%S+) (%S+)$")
+    local category = key and shareCategory(key)
+    if not category or not allowedValue(category, value) then
+      cecho("\n<ansi_white>[ MUDcast ] Not a sharing setting; nothing changed. Type <yellow>dp share<ansi_white> to see the choices.<reset>\n")
+      return
+    end
+    mudcast.sharing[key] = value
+  end
+  local saved = saveSharing()
+  cecho("\n<ansi_white>[ MUDcast ] Sharing preferences updated:<reset>\n")
+  echoSharing()
+  if not saved then
+    cecho("<ansi_white>[ MUDcast ] Could not save them to this profile; they last only until Mudlet or the package reloads.<reset>\n")
+  end
+  if mudcast.pending then
+    mudcast.clearPending()
+    cecho("<ansi_white>[ MUDcast ] Your earlier review is cancelled; type <yellow>dp live<ansi_white> to review again.<reset>\n")
+  end
+  if mudcast.state == "live" or mudcast.pairing then
+    cecho("<ansi_white>[ MUDcast ] The stream already requested is NOT changed. Use <yellow>dp blackout<ansi_white> or <yellow>dp stop<ansi_white> now if you need less shared.<reset>\n")
+  end
+end
+
+-- Mudlet merges GMCP tables, so a "sharing" report left in the cache would
+-- still be there on a later Status that carries none. It is removed once
+-- read, before each Pair and on a new connection.
+local function forgetSharingReport()
+  local status = gmcp.MUDcast and gmcp.MUDcast.Status
+  if type(status) == "table" then
+    status.sharing = nil
+  end
+end
+
+-- Print the sharing the server says it granted. Only known values are shown;
+-- a missing or unrecognised one is "not reported", never assumed.
+local function echoGranted(granted)
+  if type(granted) ~= "table" then
+    cecho("<ansi_white>[ MUDcast ] The server did NOT confirm a sharing scope. Do not assume your <yellow>dp share<ansi_white> settings were applied; use <yellow>dp blackout<ansi_white> or <yellow>dp stop<ansi_white> if that matters.<reset>\n")
+    return
+  end
+  cecho("<ansi_white>[ MUDcast ] Sharing granted by the server for this stream:<reset>\n")
+  local function show(key, value)
+    cecho(string.format("<ansi_white>    granted %s: %s<reset>\n", key, value))
+  end
+  for _, c in ipairs(shareCategories) do
+    local value = granted[c.key]
+    if value == true then
+      value = "on"
+    elseif value == false then
+      value = "off"
+    end
+    local known = allowedValue(c, value) or (c.key == "say" and value == "everyone")
+    show(c.key, known and value or "not reported")
+  end
+  local channels = granted.channels
+  show("public channels", channels == true and "on" or channels == false and "off" or "not reported")
+end
 
 -- Hub/server strings are untrusted display text. cecho acts on <...> tags,
 -- and newlines or control characters would forge extra notices, so strip
@@ -51,6 +225,7 @@ function mudcast.clearPending()
   mudcast.pending = false
   mudcast.pendingTitle = nil
   mudcast.pendingAllowClips = false
+  mudcast.pendingSharing = nil
 end
 
 -- Step 1 of going live: explain the typed stream honestly and arm the
@@ -67,11 +242,16 @@ function mudcast.askLive(title, allowClips)
   local clips = allowClips == true
   mudcast.pendingTitle = title or ""
   mudcast.pendingAllowClips = clips
+  mudcast.pendingSharing = wireSharing()
   mudcast.pending = true
   cecho("\n<ansi_white>[ MUDcast ] Go live? Nothing has been sent yet.<reset>\n")
   cecho("<ansi_white>[ MUDcast ] If you confirm, the server streams only typed data to the MUDcast hub after its enforced delay (the effective delay is shown once live):<reset>\n")
-  cecho("<ansi_white>  Included: a typed room view (room name, description, exits and visible occupants/items as shown to you, without colour codes), Char.Vitals, Char.Status (name, level, race and class only -- no gold), Char.Combat, and Room.Info. The map mask suppresses the room view and Room.Info; blackout suppresses everything.<reset>\n")
-  cecho("<ansi_white>  Never streamed: ordinary game text of any kind -- public speech (say, gossip, shout, holler, auction, grats, newbie), tells, whispers, asks, party/group and clan chat, wiznet, mail and notes, prompts, inventory/score/help output, combat prose, and anything you type -- plus every other GMCP package (Comm.Channel.Text, Group.Info, Char.Items, Room.Entities and the rest).<reset>\n")
+  cecho("<ansi_white>  Included: a typed room view (room name, description, exits and visible occupants/items as shown to you), Char.Vitals, Char.Status (name, level, race and class only -- no gold), Char.Combat, and Room.Info. The map mask suppresses the room view and Room.Info; blackout suppresses everything.<reset>\n")
+  cecho("<ansi_white>  Colour in the room view: only the server's own fixed colour codes -- cyan room name, yellow occupants, green items, reset after every line; the description stays plain. No colour code or other terminal code from the game text itself is streamed.<reset>\n")
+  cecho("<ansi_white>  Also requested, with these sharing settings (sent only if you confirm):<reset>\n")
+  echoSharing()
+  cecho("<ansi_white>  The server may share less than this under its own policy, and reports what it granted when the stream goes live. If no report arrives, this package says so: do not assume these settings were applied. Turning a category off does not remove the room view or typed data listed above.<reset>\n")
+  cecho("<ansi_white>  Never requested: other players' speech, public channels (gossip, shout, holler, auction, grats, newbie), tells, whispers, asks, party/group and clan chat, wiznet, mail and notes, freeform emotes, login and passwords, editor and admin text, your command input, any other game text, and every other GMCP package (Comm.Channel.Text, Group.Info, Char.Items, Room.Entities and the rest).<reset>\n")
   cecho("<ansi_white>  This package never asks for party chat and never handles passwords or hub credentials: you approve on the hub site itself.<reset>\n")
   if mudcast.pendingTitle ~= "" then
     cecho(string.format("<ansi_white>[ MUDcast ] Title (sent only if you confirm): %s<reset>\n", escCecho(mudcast.pendingTitle)))
@@ -83,20 +263,26 @@ function mudcast.askLive(title, allowClips)
   else
     cecho("<ansi_white>[ MUDcast ] Clips: off -- confirm sends allow_clips:false, so viewers cannot save clips from this stream.<reset>\n")
   end
-  cecho("<ansi_white>[ MUDcast ] Type <yellow>dp live confirm<reset><ansi_white> to request a pairing code with exactly these options. Changing the title or clips needs a fresh <yellow>dp live<reset><ansi_white> review first.<reset>\n")
+  cecho("<ansi_white>[ MUDcast ] Type <yellow>dp live confirm<reset><ansi_white> to request a pairing code with exactly these options. Changing the title, clips or sharing needs a fresh <yellow>dp live<reset><ansi_white> review first.<reset>\n")
 end
 
 -- Step 2 of going live: send the single pairing request carrying ONLY the
 -- reviewed options -- the title exactly as typed (case preserved by the
--- caller) and the explicit clips boolean. No delay override, no party-chat
--- flag and never a game command.
+-- caller), the explicit clips boolean and the sharing frozen at review. No
+-- delay override, no party-chat flag and never a game command.
 function mudcast.live(title, allowClips)
   local clips = allowClips == true
+  local sharing = mudcast.pendingSharing
+  if not sharing then
+    cecho("\n<ansi_white>[ MUDcast ] Nothing reviewed, so nothing was sent. Type <yellow>dp live<ansi_white> first.<reset>\n")
+    return
+  end
   mudcast.clearPending()
+  forgetSharingReport()
   mudcast.pairing = true
   mudcast.allowClips = clips
   cecho(string.format("\n<ansi_white>[ MUDcast ] Requesting pairing code... (clips: %s)<reset>\n", clips and "on" or "off"))
-  sendGMCP("MUDcast.Pair " .. yajl.to_string({ title = title or "", allow_clips = clips }))
+  sendGMCP("MUDcast.Pair " .. yajl.to_string({ title = title or "", allow_clips = clips, sharing = sharing }))
 end
 
 -- Named setMask so it does not collide with the mudcast.mask state string.
@@ -221,6 +407,9 @@ function mudcast.onStatus()
   if type(msg) ~= "table" then
     return
   end
+  -- Taken from this message only; see forgetSharingReport.
+  local granted = msg.sharing
+  forgetSharingReport()
   local prevState = mudcast.state
   local prevMask = mudcast.mask
   local prevURL = mudcast.url
@@ -251,7 +440,11 @@ function mudcast.onStatus()
     mudcast.clearPending()
   end
 
-  if mudcast.mask ~= prevMask and mudcast.state == prevState and mudcast.url == prevURL and mudcast.effectiveDelay == prevDelay then
+  -- A new LIVE is a transition into live, or any status carrying a report.
+  -- Later mask updates carry none and say nothing about sharing.
+  local newLive = mudcast.state == "live" and (prevState ~= "live" or granted ~= nil)
+
+  if not newLive and mudcast.mask ~= prevMask and mudcast.state == prevState and mudcast.url == prevURL and mudcast.effectiveDelay == prevDelay then
     cecho(string.format("\n<ansi_white>[ MUDcast ] Mask: %s<reset>\n", escCecho(mudcast.mask)))
   elseif mudcast.state == "stopped" or mudcast.state == "ended" then
     cecho("\n<ansi_white>[ MUDcast ] Stream stopped.<reset>\n")
@@ -261,6 +454,9 @@ function mudcast.onStatus()
     cecho(string.format("\n<ansi_white>[ MUDcast ] ● LIVE (%ds delay)%s<reset>\n", delay, suffix))
     if mudcast.mask ~= "none" and mudcast.mask ~= "" and mudcast.mask ~= prevMask then
       cecho(string.format("<ansi_white>[ MUDcast ] Mask: %s<reset>\n", escCecho(mudcast.mask)))
+    end
+    if newLive then
+      echoGranted(granted)
     end
   elseif mudcast.state ~= "" then
     local suffix = (mudcast.url ~= "") and (" — " .. escCecho(mudcast.url)) or ""
@@ -299,6 +495,7 @@ end
 -- previous connection must never carry over to be confirmed against a new
 -- one. Reset silently; the next Status resyncs display state.
 function mudcast.onConnection()
+  forgetSharingReport()
   mudcast.clearPending()
   mudcast.pairing = false
   mudcast.allowClips = false

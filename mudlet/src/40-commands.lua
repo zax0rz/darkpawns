@@ -27,6 +27,10 @@ function DarkPawns.command(argument)
     if DarkPawns.ui and DarkPawns.ui.selectTab then
       DarkPawns.ui.selectTab(tab)
     end
+  elseif lower == "share" then
+    DarkPawns.mudcast.share("")
+  elseif lower:sub(1, 6) == "share " then
+    DarkPawns.mudcast.share(raw:sub(7))
   elseif lower == "live" then
     -- Consent step: explain the typed stream and arm title + clips (off
     -- by default); sends nothing.
@@ -102,9 +106,10 @@ function DarkPawns.command(argument)
     cecho("  <yellow>dp clear chat<reset> - clear the chat window\n")
     cecho("  <yellow>dp tab <chat|room|gear><reset> - switch the lower dock tab\n")
     cecho("  <yellow>dp map<reset>    - load the world map (replaces this profile's map)\n")
+    cecho("  <yellow>dp share<reset>  - see or change what a MUDcast stream may include (sends nothing)\n")
     cecho("  <yellow>dp live [title]<reset> - review typed MUDcast streaming, title and clips (sends nothing; clips off)\n")
     cecho("  <yellow>dp live clips [on|off] [title]<reset> - review with clips on/off (bare clips = on; sends nothing)\n")
-    cecho("  <yellow>dp live confirm<reset> - send only the reviewed title + clips choice, request a pairing code (GMCP only)\n")
+    cecho("  <yellow>dp live confirm<reset> - send only the reviewed title, clips and sharing choices, request a pairing code (GMCP only)\n")
     cecho("  <yellow>dp mask<reset>   - suppress room view and map data in the MUDcast stream\n")
     cecho("  <yellow>dp blackout<reset> - black out everything in the MUDcast stream\n")
     cecho("  <yellow>dp unmask<reset> - clear the MUDcast mask\n")

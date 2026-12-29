@@ -4,6 +4,31 @@ Every change to `src/` bumps `VERSION` and adds an entry here. The server
 announces the version through GMCP `Client.GUI`, and Mudlet reinstalls the
 package when it changes, so an unbumped change never reaches players.
 
+## 1.6.0 (2026-12-28)
+
+- Added `dp share`: saved, per-category choices for what a MUDcast stream may
+  include (combat, prompt, equipment, socials, score off/standard/full, own
+  `say` off/mine). Public channels and other players' speech are not offered.
+- `dp live` previews these choices and `dp live confirm` sends exactly the
+  reviewed copy as `sharing`. Changing a choice cancels a pending review and
+  does not change a stream already requested.
+- The server may narrow further; a server without sharing support ignores it.
+- A new `LIVE` lists the sharing the server granted, or says the server did not
+  confirm a scope. A report from an earlier stream is never reused.
+
+## 1.5.1 (2026-12-28)
+
+- Corrected the `dp live` preview and the README to the styled stream. The
+  typed room view carries colour now, and the preview used to say
+  "without colour codes":
+  - Its only colour codes are the server's own fixed ones: cyan room name,
+    yellow occupants, green items, reset after every line. The description
+    stays plain.
+  - No colour code or other terminal code from the game text itself is
+    streamed; the server strips every one before the stream.
+  - Nothing else changed. The package sends the same GMCP controls as 1.5.0
+    and still handles no credentials.
+
 ## 1.5.0 (2026-12-27)
 
 - Corrected the MUDcast consent preview, help and README to the server's
