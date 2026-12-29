@@ -52,7 +52,13 @@ func syntheticRoomView() *game.RoomView {
 	}
 }
 
-const syntheticRoomText = "Synthetic Hall\r\nA synthetic room.\r\nSecond line.\r\nAlice\r\na rat\r\na sword\r\n"
+// syntheticRoomText is syntheticRoomView() as the stream carries it: the
+// room name, each occupant and each item in the game's look colours.
+const syntheticRoomText = "\x1b[36mSynthetic Hall\x1b[0m\r\n" +
+	"A synthetic room.\r\nSecond line.\r\n" +
+	"\x1b[33mAlice\x1b[0m\r\n" +
+	"\x1b[33ma rat\x1b[0m\r\n" +
+	"\x1b[32ma sword\x1b[0m\r\n"
 
 func TestMUDcastGenericTextNeverForwarded(t *testing.T) {
 	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
@@ -317,14 +323,15 @@ func TestMUDcastRoomTextSynthesis(t *testing.T) {
 	if got := mudcastRoomText(&game.RoomView{}); got != "" {
 		t.Fatalf("empty view = %q, want empty", got)
 	}
-	// ANSI in stored world text is stripped; brief mode arrives as an empty
-	// description and stays empty.
+	// ANSI in stored world text is stripped, leaving only the stream's own
+	// colour; brief mode arrives as an empty description and stays empty.
+	// (mudcast_style_test.go holds the colour and the sanitizing to account.)
 	view := &game.RoomView{Name: "\x1b[36mHall\x1b[0m", Description: "Plain."}
-	if got, want := mudcastRoomText(view), "Hall\r\nPlain.\r\n"; got != want {
+	if got, want := mudcastRoomText(view), "\x1b[36mHall\x1b[0m\r\nPlain.\r\n"; got != want {
 		t.Fatalf("ansi room text = %q, want %q", got, want)
 	}
 	brief := &game.RoomView{Name: "Hall"}
-	if got, want := mudcastRoomText(brief), "Hall\r\n"; got != want {
+	if got, want := mudcastRoomText(brief), "\x1b[36mHall\x1b[0m\r\n"; got != want {
 		t.Fatalf("brief room text = %q, want %q", got, want)
 	}
 }

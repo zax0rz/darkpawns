@@ -21,6 +21,8 @@ Nothing here blocks v1.0. Order within a section is rough priority.
 
 ## Engineering projects
 
+- **MCSP management in `/admin`.** Give authorized admins simple switches for native MUDcast broadcasting and clip availability, plus a minimum delay setting. Show effective policy and active broadcasts. Explain how changes affect live sessions before applying them. Keep broadcaster consent mandatory, protect credentials and audit policy changes without recording game text.
+
 - **Per-room occupant lists.** Each room owns an ordered list of occupants, updated where bodies enter and leave, as C does. Lookups stop scanning the whole world, and the ordered helpers keep their signatures. (Zach, 2026-11-27.)
 - **C vs Go benchmark.** Is the Go server better, or just more modern? Measure CPU per pulse, pulse jitter, headroom and memory on a spare machine. Use an `-O2` timing build of C, never the reference oracle binary. (Re-flagged 2026-12-02.)
 - **Install polish.** Go from "it probably works" to "it works and we can prove it": proof per OS and architecture, a feedback line in installers and first-run output, a "didn't work?" note on the install page. (Zach, 2026-11-27.)
