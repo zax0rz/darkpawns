@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -220,8 +221,16 @@ func TestSaveMUDcastPolicyValidatesAndChangesNothing(t *testing.T) {
 		t.Errorf("after reload CurrentMUDcastPolicy() = %+v, want %+v", got, p)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("policy file mode = %v, %v, want 0600", info, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPerm := os.FileMode(0o600)
+	if runtime.GOOS == "windows" {
+		// Windows reports writable files as 0666. Mode bits do not expose ACLs.
+		wantPerm = 0o666
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != wantPerm {
+		t.Errorf("policy file mode = %v, want regular file with permissions %04o", info.Mode(), wantPerm)
 	}
 }
 

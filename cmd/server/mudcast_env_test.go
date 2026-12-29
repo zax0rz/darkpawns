@@ -168,7 +168,7 @@ func TestMUDcastPolicyPath(t *testing.T) {
 		{
 			name:     "beside the launcher's settings file",
 			settings: "/srv/instances/main/lib/data/settings.json",
-			want:     "/srv/instances/main/lib/data/mudcast-policy.json",
+			want:     filepath.FromSlash("/srv/instances/main/lib/data/mudcast-policy.json"),
 		}, {
 			name:     "explicit override wins",
 			settings: "/srv/instances/main/lib/data/settings.json",
@@ -178,7 +178,7 @@ func TestMUDcastPolicyPath(t *testing.T) {
 			name:     "blank override is no override",
 			settings: "/srv/instances/main/lib/data/settings.json",
 			env:      map[string]string{"DP_MUDCAST_POLICY_PATH": "  "},
-			want:     "/srv/instances/main/lib/data/mudcast-policy.json",
+			want:     filepath.FromSlash("/srv/instances/main/lib/data/mudcast-policy.json"),
 		}, {
 			name:        "checkout default is relative to the game root",
 			settings:    "",

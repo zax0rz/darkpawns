@@ -129,13 +129,16 @@ func TestMUDcastPrivateLocationFailsClosed(t *testing.T) {
 }
 
 // mudcastFramesBeforeFence returns every frame the hub received for the
-// stream before a fence queued now. Char.Vitals is the fence: it is not a
+// stream during offer and up to the fence. Char.Vitals is the fence: it is not a
 // location lane, so it reaches the hub from a private room too, and the
 // emit loop is FIFO, so every earlier frame has arrived when it does. A
 // withheld case is therefore decided without waiting on a timeout.
-func mudcastFramesBeforeFence(t *testing.T, s *Session, hub *mockMUDcastHub) []mudcast.Frame {
+func mudcastFramesBeforeFence(t *testing.T, s *Session, hub *mockMUDcastHub, offer func()) []mudcast.Frame {
 	t.Helper()
+	// Start before offering anything: the hub may receive even a private
+	// leak before the caller finishes enqueueing the rest of the batch.
 	before := len(hub.framesSnapshot())
+	offer()
 	s.forwardMUDcastGMCP("Char.Vitals", `{"hp":1,"maxhp":2,"mp":3,"maxmp":4,"mv":5,"maxmv":6}`)
 	waitUntilMUDcast(t, "Char.Vitals fence at the hub", func() bool {
 		frames := hub.framesSnapshot()
@@ -198,9 +201,10 @@ func TestMUDcastPrivateRoomWithholdsRoomViewAndInfo(t *testing.T) {
 	}
 
 	// Control: in the public room, the view and Room.Info are streamed.
-	show(1001, "PUBLIC_A")
-	s.forwardMUDcastGMCP("Room.Info", fmt.Sprintf(info, 1001, "PUBLIC_A"))
-	frames := mudcastFramesBeforeFence(t, s, hub)
+	frames := mudcastFramesBeforeFence(t, s, hub, func() {
+		show(1001, "PUBLIC_A")
+		s.forwardMUDcastGMCP("Room.Info", fmt.Sprintf(info, 1001, "PUBLIC_A"))
+	})
 	if !framesContain(frames, "PUBLIC_A") {
 		t.Errorf("public room did not reach the stream: %q", framesText(frames))
 	}
@@ -210,20 +214,22 @@ func TestMUDcastPrivateRoomWithholdsRoomViewAndInfo(t *testing.T) {
 
 	// In the house: the house is not streamed, and neither is a look back
 	// out, while the stream itself is still live (the fence arrived).
-	stand(1002)
-	show(1002, "HOUSE_B")
-	s.forwardMUDcastGMCP("Room.Info", fmt.Sprintf(info, 1002, "HOUSE_B"))
-	show(1001, "PUBLIC_C")
-	frames = mudcastFramesBeforeFence(t, s, hub)
+	frames = mudcastFramesBeforeFence(t, s, hub, func() {
+		stand(1002)
+		show(1002, "HOUSE_B")
+		s.forwardMUDcastGMCP("Room.Info", fmt.Sprintf(info, 1002, "HOUSE_B"))
+		show(1001, "PUBLIC_C")
+	})
 	assertFramesWithheld(t, frames, "HOUSE_B", "PUBLIC_C", "Room.Info", `"num":1002`)
 
 	// Outside again: a view of the house is withheld by the room it shows.
 	// A view whose room the world does not name (the fence rooms other
 	// tests use) is left to the broadcaster's location, which is public.
-	stand(1001)
-	show(1002, "HOUSE_D")
-	show(123, "PUBLIC_E")
-	frames = mudcastFramesBeforeFence(t, s, hub)
+	frames = mudcastFramesBeforeFence(t, s, hub, func() {
+		stand(1001)
+		show(1002, "HOUSE_D")
+		show(123, "PUBLIC_E")
+	})
 	assertFramesWithheld(t, frames, "HOUSE_D")
 	if !framesContain(frames, "PUBLIC_E") {
 		t.Errorf("view of an unknown room from a public location withheld: %q", framesText(frames))
@@ -257,8 +263,13 @@ func TestMUDcastPrivateRoomWithholdsEveryEvent(t *testing.T) {
 		o.AuthoredLine(s.player, "social", "You grin at "+tag+".\r\n")
 	}
 
-	offer("PUBLIC")
-	frames := mudcastFramesBeforeFence(t, s, hub)
+	frames := mudcastFramesBeforeFence(t, s, hub, func() {
+		offer("PUBLIC")
+		// Force the early delivery that used to fall outside the window.
+		waitUntilMUDcast(t, "first public output before fence", func() bool {
+			return framesContain(hub.framesSnapshot(), "PUBLIC combat")
+		})
+	})
 	for _, marker := range categories {
 		if !framesContain(frames, "PUBLIC "+marker) {
 			t.Errorf("control: %s did not reach the stream from a public room: %q", marker, framesText(frames))
@@ -270,14 +281,16 @@ func TestMUDcastPrivateRoomWithholdsEveryEvent(t *testing.T) {
 		}
 	}
 
-	s.player.SetRoom(1002)
-	offer("PRIVATE")
-	frames = mudcastFramesBeforeFence(t, s, hub)
+	frames = mudcastFramesBeforeFence(t, s, hub, func() {
+		s.player.SetRoom(1002)
+		offer("PRIVATE")
+	})
 	assertFramesWithheld(t, frames, "PRIVATE", "You are using:", "V >")
 
-	s.player.SetRoom(1001)
-	offer("AGAIN")
-	frames = mudcastFramesBeforeFence(t, s, hub)
+	frames = mudcastFramesBeforeFence(t, s, hub, func() {
+		s.player.SetRoom(1001)
+		offer("AGAIN")
+	})
 	for _, marker := range []string{"AGAIN combat", "AGAIN prompt", "AGAIN equipment", "AGAIN socials", "AGAIN score", "AGAIN say_self", "AGAIN spoken", "grin at AGAIN", "You are using:"} {
 		if !framesContain(frames, marker) {
 			t.Errorf("after leaving: %q did not reach the stream: %q", marker, framesText(frames))

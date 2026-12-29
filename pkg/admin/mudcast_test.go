@@ -94,6 +94,11 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := logger.Close(); err != nil {
+			t.Errorf("close audit log: %v", err)
+		}
+	})
 	store := &fakeMUDcastStore{policy: mudcastDefault, configured: true, live: 2, pairing: 1}
 	handler, err := NewRouter(newOLCTestWorld(t), logger, NewLogBuffer(10), database, nil, WithMUDcastPolicy(store))
 	if err != nil {
