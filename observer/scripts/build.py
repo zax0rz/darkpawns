@@ -20,10 +20,24 @@ WEB = ROOT / "frontend"
 SOURCE = ROOT / "packaging"
 OUT = ROOT / "out"
 BIN = ROOT / "bin"
-ICON = ROOT.parent / "website/static/icon-512.png"
 APP = "Dark Pawns Observer"
 COMMAND = "dark-pawns-observer"
 DOMAIN = "org.darkpawns.Observer"
+ICONS = SOURCE / "icons"
+LINUX_ICONS = ICONS / "hicolor"
+LINUX_ICON = LINUX_ICONS / "512x512" / "apps" / (DOMAIN + ".png")
+WINDOWS_ICO = ICONS / "windows" / "pawn.ico"
+MACOS_ICON = ICONS / "macos" / "icon-1024.png"
+MACOS_ICNS = ICONS / "macos" / "pawn.icns"
+HICOLOR_FILES = (
+    "32x32/apps/" + DOMAIN + ".png",
+    "48x48/apps/" + DOMAIN + ".png",
+    "64x64/apps/" + DOMAIN + ".png",
+    "128x128/apps/" + DOMAIN + ".png",
+    "256x256/apps/" + DOMAIN + ".png",
+    "512x512/apps/" + DOMAIN + ".png",
+    "scalable/apps/" + DOMAIN + ".svg",
+)
 HOST = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}[platform.system()]
 os.environ["GOEXPERIMENT"] = "nojsonv2"
 
@@ -96,17 +110,22 @@ def notices(destination, tags, env):
 
 
 def linux(stage, out, version, arch, epoch):
-    shutil.copy(ICON, stage / (DOMAIN + ".png"))
+    for rel in HICOLOR_FILES:
+        dest = stage / "icons" / "hicolor" / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(LINUX_ICONS / rel, dest)
     shutil.copy(SOURCE / (DOMAIN + ".desktop"), stage)
     shutil.copy(SOURCE / "install.sh", stage)
     base = stage.parent / "deb"
-    for path, dest in [
+    entries = [
         (COMMAND, "usr/bin/" + COMMAND),
         (DOMAIN + ".desktop", "usr/share/applications/" + DOMAIN + ".desktop"),
-        (DOMAIN + ".png", "usr/share/icons/hicolor/512x512/apps/" + DOMAIN + ".png"),
         ("START.txt", "usr/share/doc/" + COMMAND + "/START.txt"),
         ("NOTICES.txt", "usr/share/doc/" + COMMAND + "/copyright"),
-    ]:
+    ]
+    for rel in HICOLOR_FILES:
+        entries.append(("icons/hicolor/" + rel, "usr/share/icons/hicolor/" + rel))
+    for path, dest in entries:
         to = base / dest
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(stage / path, to)
@@ -139,12 +158,12 @@ def linux(stage, out, version, arch, epoch):
         subprocess.run(["gzip", "-n", "-c", tar], stdout=dest, check=True)
 
 
-def windows(stage, out, temporary, epoch):
+def windows(stage, out, epoch):
     with zipfile.ZipFile(out + ".zip", "w", compression=zipfile.ZIP_DEFLATED) as zipout:
         for file in sorted(stage.iterdir()):
             info = zipfile.ZipInfo(file.name, time.gmtime(epoch)[:6])
             zipout.writestr(info, file.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-    shutil.copy(temporary / "pawn.ico", stage)
+    shutil.copy(WINDOWS_ICO, stage / "pawn.ico")
     shutil.copy(SOURCE / "installer.nsi", stage)
     for item in stage.iterdir():
         os.utime(item, (epoch, epoch))
@@ -152,14 +171,14 @@ def windows(stage, out, temporary, epoch):
     shutil.copy(stage / "DarkPawnsObserverInstall.exe", out + "-setup.exe")
 
 
-def darwin(stage, out, temporary, version, epoch):
+def darwin(stage, out, version, epoch):
     bundle = stage / (APP + ".app") / "Contents"
     res = bundle / "Resources"
     res.mkdir(parents=True)
     mac = bundle / "MacOS"
     mac.mkdir()
     shutil.move(stage / COMMAND, mac / COMMAND)
-    shutil.copy(temporary / "pawn.icns", res)
+    shutil.copy(MACOS_ICNS, res / "pawn.icns")
     shutil.copy(stage / "NOTICES.txt", res)
     (bundle / "Info.plist").write_bytes(
         plistlib.dumps(
@@ -260,7 +279,15 @@ def main():
     dest = BIN / target / arch / executable
     dest.parent.mkdir(parents=True, exist_ok=True)
     run(shutil.which("npm"), "run", "build", cwd=WEB)
-    shutil.copy(ICON, WEB / "dist/pawn.png")
+    required_icons = [MACOS_ICON, MACOS_ICNS] if target == "darwin" else (
+        [LINUX_ICON, WINDOWS_ICO] if target == "windows" else [LINUX_ICONS / rel for rel in HICOLOR_FILES]
+    )
+    for required in required_icons:
+        if not required.is_file():
+            raise SystemExit(
+                f"Missing generated icon {required}. Run python3 scripts/generate_icons.py first."
+            )
+    shutil.copy(MACOS_ICON if target == "darwin" else LINUX_ICON, WEB / "dist/pawn.png")
     env = dict(
         os.environ,
         GOOS=target,
@@ -271,18 +298,6 @@ def main():
         env["MACOSX_DEPLOYMENT_TARGET"] = "12.0"
     with tempfile.TemporaryDirectory(prefix="observer-") as folder:
         temporary = Path(folder)
-        if target in ("windows", "darwin"):
-            run(
-                "wails3",
-                "generate",
-                "icons",
-                "-input",
-                ICON,
-                "-windowsfilename",
-                temporary / "pawn.ico",
-                "-macfilename",
-                temporary / "pawn.icns",
-            )
         resource = ROOT / f"observer_windows_{arch}.syso"
         if resource.exists():
             raise SystemExit(
@@ -308,7 +323,7 @@ def main():
                     "-arch",
                     arch,
                     "-icon",
-                    temporary / "pawn.ico",
+                    WINDOWS_ICO,
                     "-manifest",
                     manifest,
                     "-out",
@@ -346,9 +361,9 @@ def main():
         if target == "linux":
             linux(stage, out, build, arch, epoch)
         elif target == "windows":
-            windows(stage, out, temporary, epoch)
+            windows(stage, out, epoch)
         else:
-            darwin(stage, out, temporary, version, epoch)
+            darwin(stage, out, version, epoch)
         with (OUT / (name + ".sha256")).open("w", newline="\n") as sums:
             for path in sorted(OUT.glob(name + "*")):
                 if path.suffix in {".zip", ".exe", ".dmg", ".gz", ".deb"}:

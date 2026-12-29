@@ -253,6 +253,15 @@ The chosen move in the serif, what came of it, then the odds. Each option is a w
 ### The bar
 The character's state in the serif: "Pippin is home", "Pippin is out", "Pippin is stuck". Only "is stuck" turns red. "May be done" is a question, not trouble. The question and field sit to the right, with the main button at the end.
 
+### The app icon
+The Dark Pawns mark from the website: a cream pawn (#EFE7D6) on flat oxblood (#A8201A). These are the printed mark's own colors, a hair away from the app's `red` and `ink`. One icon serves both shades, because the red block carries it on light and dark desktops alike.
+
+- **Linux:** a rounded tile, 104 of 128 units wide with 16 unit corners and a clear margin. Six sizes from 32 to 512, and an SVG.
+- **Windows:** the same tile, from 16 to 256.
+- **macOS:** the full square, without a margin or rounded corners.
+
+The pawn reads clearly from 24 pixels up. At 16 its collar and base blur together, and the pale figure on red does the work. Do not add detail, a gradient or a shadow. `scripts/generate_icons.py` draws every file, so change the script and run it again rather than editing a picture.
+
 ### Native menus
 File, Edit and View, with their usual shortcuts. A menu item and a button run the same code. Nothing about a run can be done only from a menu.
 
