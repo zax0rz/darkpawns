@@ -3150,7 +3150,7 @@
     ]
    },
    "candidate": {
-    "text": "You are using:\r\n<worn on body>       a paper tunic\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (glowing)\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "text": "You are using:\r\n<worn on body>       a paper tunic\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (\u001b[37mglowing\u001b[0m)\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
     "rows": [
      [
       {
@@ -3178,7 +3178,15 @@
      ],
      [
       {
-       "text": "<wielded>            a wooden foil (glowing)",
+       "text": "<wielded>            a wooden foil (",
+       "color": "default"
+      },
+      {
+       "text": "glowing",
+       "color": "white"
+      },
+      {
+       "text": ")",
        "color": "default"
       }
      ],
@@ -3219,11 +3227,6 @@
     },
     {
      "kind": "missing-text",
-     "reference_row": 4,
-     "candidate_row": 4
-    },
-    {
-     "kind": "color",
      "reference_row": 4,
      "candidate_row": 4
     }
@@ -3304,7 +3307,7 @@
     ]
    },
    "candidate": {
-    "text": "You are using:\r\n<worn on body>       a paper tunic\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (glowing)\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "text": "You are using:\r\n<worn on body>       a paper tunic\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (\u001b[37mglowing\u001b[0m)\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
     "rows": [
      [
       {
@@ -3332,7 +3335,15 @@
      ],
      [
       {
-       "text": "<wielded>            a wooden foil (glowing)",
+       "text": "<wielded>            a wooden foil (",
+       "color": "default"
+      },
+      {
+       "text": "glowing",
+       "color": "white"
+      },
+      {
+       "text": ")",
        "color": "default"
       }
      ],
@@ -3372,11 +3383,6 @@
     },
     {
      "kind": "missing-text",
-     "reference_row": 4,
-     "candidate_row": 4
-    },
-    {
-     "kind": "color",
      "reference_row": 4,
      "candidate_row": 4
     }

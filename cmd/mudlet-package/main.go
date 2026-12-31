@@ -132,7 +132,10 @@ func Build(root string) ([]byte, error) {
 	writeElement(&b, 3, "script", "DarkPawns.command(matches[2])")
 	writeElement(&b, 3, "command", "")
 	writeElement(&b, 3, "packageName", "")
-	writeElement(&b, 3, "regex", `^dp(?:\s+(.*\S))?\s*$`)
+	// Any case of "dp" ([dD][pP], no regex flag needed) reaches the Lua
+	// side, which lowercases its own copy; the captured argument keeps
+	// its case, so titles stay exact. A longer word still goes to the game.
+	writeElement(&b, 3, "regex", `^[dD][pP](?:\s+(.*\S))?\s*$`)
 	b.WriteString("\t\t</Alias>\n\t</AliasPackage>\n")
 	b.WriteString("\t<ActionPackage />\n\t<ScriptPackage>\n")
 	b.WriteString("\t\t<ScriptGroup isActive=\"yes\" isFolder=\"yes\">\n")

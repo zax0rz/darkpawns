@@ -481,14 +481,14 @@ func writeMUDcastPolicyFile(path string, p MUDcastPolicy) error {
 // Blank lines are left out here; a lane that needs them rendered as the game
 // sent them (the prompt's, before its line) captures styled text instead.
 func (s *Session) captureMUDcastEvent(player *game.Player, category, text string) {
-	s.captureMUDcastRendered(player, category, text, func() (string, bool) { return mudcastEventText(category, text) })
+	s.captureMUDcastRendered(player, category, text, func() (string, bool) { return mudcastEventText(text) })
 }
 
 // captureMUDcastStyled is captureMUDcastEvent for text a presentation
 // helper has already sanitized and painted (mudcast_present.go and the
 // stat surfaces): the same gates, through the same body, and the text is
 // published as the helper wrote it, leading spaces, padding and blank lines
-// included, instead of trimmed and repainted in the category's colour.
+// included, instead of trimmed line by line.
 //
 // It is not taken on trust. The helper's word that its only escapes are the
 // palette's is checked again at the last point before the queue
@@ -591,6 +591,10 @@ var mudcastPalette = map[string]bool{
 	screen.KGRN: true,
 	screen.KYEL: true,
 	screen.KCYN: true,
+	// show_obj_to_char's "blue glow" and "glowing" (src/act.informative.c:
+	// 132-164), on the stream's equipment listing.
+	screen.KBLU: true,
+	screen.KWHT: true,
 }
 
 // mudcastTrustedStreamText reports whether text is fit for the queue as it
@@ -618,40 +622,18 @@ func mudcastTrustedStreamText(text string) bool {
 	return true
 }
 
-// mudcastEventSGR is the stream's colour for each painted event category.
-// A category missing from it paints nothing: the game shows prompt and
-// score unpainted, and an invented colour would not be the game's. The rest
-// follow the room view's palette for what they describe: equipment like the
-// item list, speech and socials like the character list, and plain combat
-// text (a direct captureMUDcastEvent call) in the palette's red. Combat as
-// the game delivers it is painted per line by mudcastStyleCombat instead.
-// All are C's own bytes (src/screen.h:32-38 by way of pkg/screen), in the
-// same SGR 30-37 family as mudcastInkSGR, and each is in mudcastPalette.
-var mudcastEventSGR = map[string]string{
-	MUDcastEventCombat:    screen.KRED,
-	MUDcastEventEquipment: screen.KGRN,
-	// Carried items, like worn ones, in the room view's colour for items.
-	MUDcastEventInventory: screen.KGRN,
-	MUDcastEventSocials:   screen.KYEL,
-	MUDcastEventSaySelf:   screen.KYEL,
-}
-
-// mudcastEventText renders an event as stream-pane text: each line
-// sanitized, trimmed, painted in its category's colour and closed with
-// CRLF. Empty lines are left out. ok is false when the result would exceed
-// mudcastEventMaxBytes.
-func mudcastEventText(category, text string) (out string, ok bool) {
-	sgr, painted := mudcastEventSGR[category]
+// mudcastEventText renders a plain event as stream-pane text: each line
+// sanitized, trimmed and closed with CRLF, in the pane's default colour. No
+// category has a colour of its own: the only colours on the stream are the
+// ones the game gives a line, and a lane that has some renders styled text
+// (captureMUDcastStyled). Empty lines are left out. ok is false when the
+// result would exceed mudcastEventMaxBytes.
+func mudcastEventText(text string) (out string, ok bool) {
 	var b strings.Builder
 	for line := range strings.SplitSeq(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n") {
 		line = strings.TrimSpace(mudcastSanitize(line))
 		if line == "" {
 			continue
-		}
-		if painted {
-			// mudcastInkLine's shape (colour, text, reset) with this
-			// lane's own constant: the only escapes are the two.
-			line = sgr + line + mudcastInkReset
 		}
 		b.WriteString(line)
 		b.WriteString("\r\n")

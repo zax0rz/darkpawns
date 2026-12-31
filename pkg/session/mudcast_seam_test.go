@@ -492,10 +492,10 @@ func TestCaptureMUDcastStyledRefusesWhatIsNotThePalettes(t *testing.T) {
 	}
 
 	for name, text := range map[string]string{
-		"a game colour the palette lacks":   "a\x1b[34mb",
+		"a game colour the palette lacks":   "a\x1b[35mb",
 		"a dim colour":                      "\x1b[2;31mx\x1b[0m",
 		"a black foreground":                "\x1b[30mx",
-		"a white foreground":                "\x1b[37mx\x1b[0m",
+		"a bright foreground":               "\x1b[97mx\x1b[0m",
 		"intensity":                         "\x1b[1;31mx\x1b[0m",
 		"bold alone":                        "\x1b[1mx\x1b[0m",
 		"a background":                      "\x1b[44mx\x1b[0m",
@@ -531,7 +531,7 @@ func TestCaptureMUDcastStyledRefusesWhatIsNotThePalettes(t *testing.T) {
 	// The plain funnel's own output is always the palette's: the same
 	// hostile bytes through captureMUDcastEvent come out sanitized.
 	s.captureMUDcastEvent(s.player, MUDcastEventCombat, "\x1b]52;c;ZXhmaWxl\x07\x1b[44mBob\x1b[0m\x07\x9b says hi")
-	if got, want := waitMUDcastOutput(t, hub), screen.KRED+"Bob says hi"+screen.KNRM+"\r\n"; got != want {
+	if got, want := waitMUDcastOutput(t, hub), "Bob says hi\r\n"; got != want {
 		t.Fatalf("plain funnel: frame = %q, want %q", got, want)
 	}
 }
@@ -568,9 +568,8 @@ func TestMUDcastLanesPaintWithThePaletteOnly(t *testing.T) {
 		}
 		tokens = append(tokens, sgr)
 	}
-	for _, sgr := range mudcastEventSGR {
-		tokens = append(tokens, sgr)
-	}
+	// The equipment listing's glow words (game.ObjectGlowAnnotationsStyled).
+	tokens = append(tokens, screen.KBLU, screen.KYEL, screen.KWHT)
 	for _, sgr := range mudcastToneSGR {
 		if sgr != "" {
 			tokens = append(tokens, sgr)
@@ -603,7 +602,7 @@ func TestMUDcastLanesPaintWithThePaletteOnly(t *testing.T) {
 	victim.player.SetHP(20)
 	combat.DamMessage(24, attacker.player, victim.player, 0)
 	combat.ApplySurvivingVictimDefaultArm(attacker.player, victim.player, 1, combat.PosFighting)
-	sword := game.NewObjectInstance(&parser.Obj{VNum: 99001, Keywords: "sword", ShortDesc: "a crude sword"}, -1)
+	sword := game.NewObjectInstance(&parser.Obj{VNum: 99001, Keywords: "sword", ShortDesc: "a crude sword", ExtraFlags: [4]int{1 << detailFlagGlow}}, -1)
 	if err := attacker.player.Equipment.SetSlot(game.SlotWield, sword); err != nil {
 		t.Fatal(err)
 	}

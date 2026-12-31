@@ -24,21 +24,23 @@
 -- pkg/session/gmcp.go (HandleGMCP dispatch) and the strictly typed capture
 -- in pkg/session/mudcast_capture.go + forwardMUDcastGMCP.
 --
--- What viewers receive is typed data only (see askLive for the exact
--- preview this package shows). There is NO ordinary line channel: beyond
--- the categories chosen with "dp share" (frozen at review and sent as
--- "sharing", which the server may only narrow), no printed game text is
--- forwarded -- no other player's speech, public channel, party chat,
--- command input or unclassified text.
+-- What viewers receive is typed data only (see askLive for the concise
+-- plain-language preview this package shows). There is NO ordinary line
+-- channel: beyond the categories chosen with "dp share" (frozen at review
+-- and sent as "sharing", which the server may only narrow), no printed
+-- game text is forwarded -- no other player's speech, public channel,
+-- party chat, command input or unclassified text.
 -- Five of those categories start off and have to be asked for by name
 -- ("dp share inventory on", and the same for consume, movement, trade and
--- autoloot): they are newer than the rest, so a player who never heard of
--- them never asks for them, and the server must allow each one too. The
--- server names an item only by its world name, never by a name a player gave
--- it, and sends nothing about it but that name. Equipment is the one
--- named-item lane that sends more: a named item keeps the glow tag the
--- player sees after its name -- (blue glow), (yellow glow) or (glowing) --
--- while an unseen or unnameable item is "Something." with no tag.
+-- autoloot, or all five at once with "dp share gameplay"): they are newer
+-- than the rest, so a player who never heard of them never asks for them,
+-- and the server must allow each one too. The server names an item only
+-- by its world name, never by a name a player gave it, and sends nothing
+-- about it but that name. Equipment is the one named-item lane that sends
+-- more: a named item keeps the glow tag the player sees after its name --
+-- (blue glow), (yellow glow) or (glowing) -- while an unseen or
+-- unnameable item is "Something." with no tag. The full bounds for every
+-- category live in "dp share details"; the concise views point there.
 -- The room view carries colour, but only the server's own fixed codes for
 -- the room name, occupants and items (askLive states them); every code in
 -- the game text itself is stripped before it can reach the stream.
@@ -71,43 +73,50 @@ local mudcast = DarkPawns.mudcast
 -- what the game printed, and sends less than the player's own screen shows
 -- (not what a mouthful did, not a door's name, not prices or the purse, not
 -- coins or whose corpse).
--- Printed rows fit 80 columns: "about" is line 1, the optional "more" an
--- indented continuation, then the change command. Split a long "about"
--- across about/more rather than shortening it, so no qualifier is lost.
+-- Printed detail rows fit 80 columns: "about" is line 1, the optional
+-- "more" an indented continuation, then the change command. Split a long
+-- "about" across about/more rather than shortening it, so no qualifier is
+-- lost. The concise views use "label" only; "food" is a friendlier alias
+-- for the consume choice and always reports back under its real key.
 local shareCategories = {
-  { key = "combat", values = { "on", "off" }, default = "on",
+  { key = "combat", label = "Combat", values = { "on", "off" }, default = "on",
     about = "hits, misses, wounds, deaths, XP and automatic gold awards" },
-  { key = "prompt", values = { "on", "off" }, default = "on",
+  { key = "prompt", label = "Prompt", values = { "on", "off" }, default = "on",
     about = "your game prompt (vitals and combat condition),",
     more = "never the input line" },
-  { key = "equipment", values = { "on", "off" }, default = "on",
+  { key = "equipment", label = "Equipment", values = { "on", "off" }, default = "on",
     about = "visible equipment, glow tags you see on it, if any",
     more = "(blue glow), (yellow glow), (glowing) after a named item's name" },
-  { key = "inventory", values = { "off", "on" }, default = "off",
+  { key = "inventory", label = "Inventory", values = { "off", "on" }, default = "off",
     about = "items you carry when you type inventory, game names only",
     more = "never their contents, weight or anything written on them" },
-  { key = "consume", values = { "off", "on" }, default = "off",
+  { key = "consume", label = "Food and drink", values = { "off", "on" }, default = "off", alias = "food",
     about = "that you ate, tasted, drank or sipped, by item game name",
     more = "never what it held or what it did to you" },
-  { key = "movement", values = { "off", "on" }, default = "off",
+  { key = "movement", label = "Movement", values = { "off", "on" }, default = "off",
     about = "a typed move that did not happen, door state by direction",
     more = "no way, need a boat, too exhausted; never a door's name" },
-  { key = "trade", values = { "off", "on" }, default = "off",
+  { key = "trade", label = "Trade", values = { "off", "on" }, default = "off",
     about = "what you buy and what a shop lists, by game name",
     more = "never prices, your purse or the shopkeeper's words" },
-  { key = "autoloot", values = { "off", "on" }, default = "off",
+  { key = "autoloot", label = "Auto-loot", values = { "off", "on" }, default = "off",
     about = "items your auto-loot takes after a kill, by game name",
     more = "never coins or whose corpse" },
-  { key = "socials", values = { "on", "off" }, default = "on",
+  { key = "socials", label = "Socials", values = { "on", "off" }, default = "on",
     about = "direct built-in socials only,",
     more = "no server aliases or freeform emotes" },
-  { key = "score", values = { "standard", "off", "full" }, default = "standard",
+  { key = "score", label = "Score", values = { "standard", "off", "full" }, default = "standard",
     about = "standard: class, level, combat stats, XP and progress;",
     more = "full adds wealth and clan details" },
-  { key = "say", values = { "mine", "off" }, default = "mine",
+  { key = "say", label = "Own speech", values = { "mine", "off" }, default = "mine",
     about = "mine: your character's room speech,",
     more = "excluding forced commands and server aliases" },
 }
+
+-- The five extra gameplay choices, in the order "dp share gameplay"
+-- lists them. Setting them together never touches any other choice.
+local gameplayKeys = { "inventory", "consume", "movement", "trade", "autoloot" }
+local shareAliases = { food = "consume" }
 
 local function shareCategory(key)
   for _, c in ipairs(shareCategories) do
@@ -184,56 +193,129 @@ local function wireSharing()
   }
 end
 
-local function echoSharing()
+-- One plain line, no leading blank line unless asked for. Every concise
+-- and review line goes through here so the prefix and width stay uniform.
+local function echoLine(text, leadingBlank)
+  cecho((leadingBlank and "\n" or "") .. "<ansi_white>" .. text .. "<reset>\n")
+end
+
+local function showValue(key)
+  return (mudcast.sharing[key] or ""):upper()
+end
+
+-- The full explanations, kept verbatim for "dp share details". Splitting
+-- a long "about" across about/more keeps every qualifier at 80 columns.
+local function echoSharingDetails()
   for _, c in ipairs(shareCategories) do
     cecho(string.format("<ansi_white>    %s: %s -- %s<reset>\n",
       c.key, mudcast.sharing[c.key], c.about))
     if c.more then
       cecho(string.format("<ansi_white>      %s<reset>\n", c.more))
     end
-    cecho(string.format("<ansi_white>      change: <yellow>dp share %s %s<ansi_white><reset>\n",
-      c.key, table.concat(c.values, "|")))
+    local change = "dp share " .. c.key .. " " .. table.concat(c.values, "|")
+    if c.alias then
+      change = change .. " (dp share " .. c.alias .. " " .. table.concat(c.values, "|") .. ")"
+    end
+    cecho(string.format("<ansi_white>      change: <yellow>%s<ansi_white><reset>\n", change))
   end
 end
 
--- "dp share": show, change or reset the saved preferences. Sends nothing.
+-- Grouped actual states in four short lines: the everyday choices, the
+-- five gameplay extras, then score and own speech on their own line so
+-- a gameplay change can never be mistaken for changing them.
+local function echoSharingConcise()
+  echoLine(string.format("[MUDcast] Combat %s, Prompt %s, Equipment %s, Socials %s.",
+    showValue("combat"), showValue("prompt"), showValue("equipment"), showValue("socials")))
+  echoLine(string.format("[MUDcast] Gameplay: Inventory %s, Food and drink %s.",
+    showValue("inventory"), showValue("consume")))
+  echoLine(string.format("[MUDcast] Movement %s, Trade %s, Auto-loot %s.",
+    showValue("movement"), showValue("trade"), showValue("autoloot")))
+  echoLine(string.format("[MUDcast] Score %s. Own speech %s.",
+    showValue("score"), showValue("say")))
+end
+
+-- The one specific line a single change prints, e.g.
+-- "[MUDcast] Food and drink (consume): ON for next stream."
+local function echoShareChange(category, leadingBlank)
+  echoLine(string.format("[MUDcast] %s (%s): %s for next stream.",
+    category.label, category.key, showValue(category.key)), leadingBlank)
+end
+
+-- Warnings every saved change still owes: a failed save, a cancelled
+-- pending review, and a requested stream left unchanged. Viewing (bare
+-- "dp share" or "dp share details") owes none of these and sends none.
+local function afterShareChange(saved)
+  if not saved then
+    echoLine("[MUDcast] Could not save them to this profile; they last only")
+    echoLine("[MUDcast] until Mudlet or the package reloads.")
+  end
+  if mudcast.pending then
+    mudcast.clearPending()
+    echoLine("[MUDcast] Your earlier review is cancelled. Type dp live to review again.")
+  end
+  if mudcast.state == "live" or mudcast.pairing then
+    echoLine("[MUDcast] The stream already requested is NOT changed.")
+    echoLine("[MUDcast] Use dp blackout or dp stop now if you need less shared.")
+  end
+end
+
+local function refuseShare()
+  echoLine("[MUDcast] Not a sharing setting; nothing changed.", true)
+  echoLine("[MUDcast] Type dp share to see choices, or dp share details for help.")
+end
+
+-- "dp share": show, change or reset the saved preferences. Sends nothing
+-- and never sends game commands; only saved changes cancel a pending
+-- review. Bare and "details" only look. A single change, "gameplay"
+-- (all five extras, bare means on) and "reset" save, then report.
 function mudcast.share(argument)
-  local args = (argument or ""):lower()
+  local args = ((argument or ""):lower()):gsub("^%s+", ""):gsub("%s+$", "")
   if args == "" then
-    cecho("\n<ansi_white>[ MUDcast ] Sharing preferences for your next stream:<reset>\n")
-    echoSharing()
-    cecho("<ansi_white>    <yellow>dp share reset<ansi_white> restores the defaults.<reset>\n")
+    echoLine("[MUDcast] Sharing for your next stream:", true)
+    echoSharingConcise()
+    echoLine("[MUDcast] Type dp share details for full explanations.")
+    return
+  end
+  if args == "details" then
+    echoLine("[MUDcast] Sharing choices in detail:", true)
+    echoSharingDetails()
+    echoLine("[MUDcast] Type dp share reset to restore the defaults.")
     return
   end
   if args == "reset" then
     for _, c in ipairs(shareCategories) do
       mudcast.sharing[c.key] = c.default
     end
-  else
-    local key, value = args:match("^(%S+) (%S+)$")
-    local category = key and shareCategory(key)
-    if not category or not allowedValue(category, value) then
-      cecho("\n<ansi_white>[ MUDcast ] Not a sharing setting; nothing changed.<reset>\n")
-      cecho("<ansi_white>[ MUDcast ] Type <yellow>dp share<ansi_white> to see the choices.<reset>\n")
-      return
+    local saved = saveSharing()
+    echoLine("[MUDcast] Sharing reset to defaults for next stream.", true)
+    afterShareChange(saved)
+    return
+  end
+  if args == "gameplay" or args == "gameplay on" or args == "gameplay off" then
+    local value = (args == "gameplay off") and "off" or "on"
+    for _, key in ipairs(gameplayKeys) do
+      mudcast.sharing[key] = value
     end
-    mudcast.sharing[key] = value
+    local saved = saveSharing()
+    echoLine("[MUDcast] Gameplay choices for next stream:", true)
+    for _, key in ipairs(gameplayKeys) do
+      echoShareChange(shareCategory(key))
+    end
+    echoLine("[MUDcast] Other choices unchanged.")
+    afterShareChange(saved)
+    return
   end
+  local key, value = args:match("^(%S+) (%S+)$")
+  local canonical = key and (shareAliases[key] or key)
+  local category = canonical and shareCategory(canonical)
+  if not category or not allowedValue(category, value) then
+    refuseShare()
+    return
+  end
+  mudcast.sharing[canonical] = value
   local saved = saveSharing()
-  cecho("\n<ansi_white>[ MUDcast ] Sharing preferences updated:<reset>\n")
-  echoSharing()
-  if not saved then
-    cecho("<ansi_white>[ MUDcast ] Could not save them to this profile;<reset>\n")
-    cecho("<ansi_white>[ MUDcast ] they last only until Mudlet or the package reloads.<reset>\n")
-  end
-  if mudcast.pending then
-    mudcast.clearPending()
-    cecho("<ansi_white>[ MUDcast ] Your earlier review is cancelled; type <yellow>dp live<ansi_white> to review again.<reset>\n")
-  end
-  if mudcast.state == "live" or mudcast.pairing then
-    cecho("<ansi_white>[ MUDcast ] The stream already requested is NOT changed.<reset>\n")
-    cecho("<ansi_white>[ MUDcast ] Use <yellow>dp blackout<ansi_white> or <yellow>dp stop<ansi_white> now if you need less shared.<reset>\n")
-  end
+  echoShareChange(category, true)
+  afterShareChange(saved)
 end
 
 -- Mudlet merges GMCP tables, so a "sharing" report left in the cache would
@@ -250,7 +332,9 @@ end
 -- a missing or unrecognised one is "not reported", never assumed.
 local function echoGranted(granted)
   if type(granted) ~= "table" then
-    cecho("<ansi_white>[ MUDcast ] The server did NOT confirm a sharing scope. Do not assume your <yellow>dp share<ansi_white> settings were applied; use <yellow>dp blackout<ansi_white> or <yellow>dp stop<ansi_white> if that matters.<reset>\n")
+    cecho("<ansi_white>[ MUDcast ] The server did NOT confirm a sharing scope.<reset>\n")
+    cecho("<ansi_white>[ MUDcast ] Do not assume your <yellow>dp share<ansi_white> settings were applied;<reset>\n")
+    cecho("<ansi_white>[ MUDcast ] use <yellow>dp blackout<ansi_white> or <yellow>dp stop<ansi_white> if that matters.<reset>\n")
     return
   end
   cecho("<ansi_white>[ MUDcast ] Sharing granted by the server for this stream:<reset>\n")
@@ -287,64 +371,123 @@ function mudcast.clearPending()
   mudcast.pendingSharing = nil
 end
 
--- Step 1 of going live: explain the typed stream honestly and arm the
--- exact options. Sends nothing to the server.
+-- Step 1 of going live: explain the stream honestly in plain language
+-- (no wire names, no change-command dump), arm the exact options, and
+-- point to "dp share details" for the full bounds. Every printed line
+-- fits 80 columns. Sends nothing to the server.
 function mudcast.askLive(title, allowClips, announceDiscord)
   if mudcast.state == "live" then
-    cecho("\n<ansi_white>[ MUDcast ] Already live. Type <yellow>dp stop<ansi_white> before starting a new stream.<reset>\n")
+    echoLine("[MUDcast] Already live. Type dp stop before starting a new stream.", true)
     return
   end
   if mudcast.pairing then
-    cecho("\n<ansi_white>[ MUDcast ] Pairing already in progress: enter the code at the hub, or type <yellow>dp stop<ansi_white> to cancel.<reset>\n")
+    echoLine("[MUDcast] Pairing already in progress: enter the code at the hub, or", true)
+    echoLine("[MUDcast] type dp stop to cancel.")
     return
   end
   local clips = allowClips == true
   local announce = announceDiscord == true
-  mudcast.pendingTitle = title or ""
+  -- Arm exactly the title the preview shows. The preview must strip
+  -- <> and controls (cecho would act on them), so strip here, at arming
+  -- time: a title such as "a<b>c" previews, confirms and sends as "abc",
+  -- never as the raw typed string the player never saw approved.
+  mudcast.pendingTitle = escCecho(title or "")
   mudcast.pendingAllowClips = clips
   mudcast.pendingAnnounceDiscord = announce
   mudcast.pendingSharing = wireSharing()
   mudcast.pending = true
-  cecho("\n<ansi_white>[ MUDcast ] Go live? Nothing has been sent yet.<reset>\n")
-  cecho("<ansi_white>[ MUDcast ] If you confirm, the server streams only typed data to the MUDcast hub after its enforced delay (the effective delay is shown once live):<reset>\n")
-  cecho("<ansi_white>  Included: a typed room view (room name, description, exits and visible occupants/items as shown to you), Char.Vitals, Char.Status (name, level, race and class only -- no gold), Char.Combat, and Room.Info. The map mask suppresses the room view and Room.Info; blackout suppresses everything.<reset>\n")
-  cecho("<ansi_white>  Colour in the room view: only the server's own fixed colour codes -- cyan room name, yellow occupants, green items, reset after every line; the description stays plain. No colour code or other terminal code from the game text itself is streamed.<reset>\n")
-  cecho("<ansi_white>  Also requested, with these sharing settings (sent only if you confirm):<reset>\n")
-  echoSharing()
-  cecho("<ansi_white>  The server may share less than this under its own policy, and reports what it granted when the stream goes live. If no report arrives, this package says so: do not assume these settings were applied. Turning a category off does not remove the room view or typed data listed above.<reset>\n")
-  cecho("<ansi_white>  Never requested: other players' and mobiles' speech, public<reset>\n")
-  cecho("<ansi_white>  channels (gossip, shout, holler, auction, grats, newbie),<reset>\n")
-  cecho("<ansi_white>  tells, replies, whispers, asks, party/group and clan chat,<reset>\n")
-  cecho("<ansi_white>  quest chat, wiznet, mail and notes, freeform emotes and<reset>\n")
-  cecho("<ansi_white>  thoughts, logins, passwords and character creation, editor<reset>\n")
-  cecho("<ansi_white>  and admin text, snoop feeds, your command input, any other<reset>\n")
-  cecho("<ansi_white>  game text, output for a switched body, and every other GMCP<reset>\n")
-  cecho("<ansi_white>  package (Comm.Channel.Text, Group.Info, Char.Items,<reset>\n")
-  cecho("<ansi_white>  Room.Entities and the rest).<reset>\n")
-  cecho("<ansi_white>  This package never asks for party chat and never handles passwords or hub credentials: you approve on the hub site itself.<reset>\n")
+  echoLine("[MUDcast] Go live? Nothing has been sent yet.", true)
   if mudcast.pendingTitle ~= "" then
-    cecho(string.format("<ansi_white>[ MUDcast ] Title (sent only if you confirm): %s<reset>\n", escCecho(mudcast.pendingTitle)))
+    -- A title of any length stays exact and inside 80 columns.
+    local rest = escCecho(mudcast.pendingTitle)
+    local first = true
+    while true do
+      local prefix = first and "[MUDcast] Title: " or "[MUDcast] "
+      local budget = 80 - #prefix
+      if #rest <= budget then
+        echoLine(prefix .. rest)
+        break
+      end
+      local chunk = rest:sub(1, budget)
+      local space = chunk:match("^.*()%s")
+      if space and space > 2 then
+        echoLine(prefix .. rest:sub(1, space - 1))
+        rest = rest:sub(space + 1)
+      else
+        echoLine(prefix .. chunk)
+        rest = rest:sub(budget + 1)
+      end
+      first = false
+    end
   else
-    cecho("<ansi_white>[ MUDcast ] Title (sent only if you confirm): (empty -- the server uses a default from your character name)<reset>\n")
+    echoLine("[MUDcast] Title: (none) -- the server will use a default")
+    echoLine("[MUDcast] from your character name.")
   end
-  if clips then
-    cecho("<ansi_white>[ MUDcast ] Clips: on -- confirm sends allow_clips:true, so viewers may save clips from the delayed stream.<reset>\n")
+  echoLine("[MUDcast] If you confirm, viewers see this only after the enforced")
+  echoLine("[MUDcast] delay (shown once live): the room as shown to you, your")
+  echoLine("[MUDcast] health, mana and movement, your name, level, race and class,")
+  echoLine("[MUDcast] your combat condition, and room information.")
+  echoLine("[MUDcast] Room colours are the server's fixed colours only. No game")
+  echoLine("[MUDcast] text colours or codes are streamed. dp mask hides the room")
+  echoLine("[MUDcast] view; dp blackout hides everything.")
+  echoLine("[MUDcast] The server may share less than this. When live, we will")
+  echoLine("[MUDcast] show what it actually granted. If no report arrives, do")
+  echoLine("[MUDcast] not assume your choices were applied. Turning a choice off")
+  echoLine("[MUDcast] does not remove the room view or basics above.")
+  echoLine("[MUDcast] Sharing choices for this stream:")
+  echoSharingConcise()
+  if mudcast.sharing.score == "full" then
+    echoLine("[MUDcast] Score FULL also lets viewers see wealth and clan details.")
+  elseif mudcast.sharing.score == "standard" then
+    echoLine("[MUDcast] Score STANDARD: viewers see class, level, combat stats, XP and")
+    echoLine("[MUDcast] progress. FULL would also show wealth and clan details.")
   else
-    cecho("<ansi_white>[ MUDcast ] Clips: off -- confirm sends allow_clips:false, so viewers cannot save clips from this stream.<reset>\n")
+    echoLine("[MUDcast] Score OFF: viewers cannot see your score.")
+  end
+  if mudcast.sharing.say == "mine" then
+    echoLine("[MUDcast] Own speech MINE: viewers see what your character says aloud.")
+  else
+    echoLine("[MUDcast] Own speech OFF: viewers cannot see your room speech.")
+  end
+  if mudcast.sharing.equipment == "on" then
+    echoLine("[MUDcast] Equipment may show a glow tag you can see on a named item.")
+  end
+  if mudcast.sharing.inventory == "on" or mudcast.sharing.consume == "on"
+    or mudcast.sharing.trade == "on" or mudcast.sharing.autoloot == "on" then
+    echoLine("[MUDcast] Item choices share game names only, never contents or prices.")
+  end
+  echoLine("[MUDcast] Never included: anyone else's speech, public channels, tells,")
+  echoLine("[MUDcast] replies, whispers, asks, party, clan or quest chat, wiznet, mail")
+  echoLine("[MUDcast] and notes, freeform emotes and thoughts, logins, passwords,")
+  echoLine("[MUDcast] character creation, editor and admin text, snoop feeds, your")
+  echoLine("[MUDcast] typed commands, any other game text, switched-body output, or")
+  echoLine("[MUDcast] any other data.")
+  if clips then
+    echoLine("[MUDcast] Clips: ON -- viewers may save clips from the delayed stream.")
+  else
+    echoLine("[MUDcast] Clips: OFF -- viewers cannot save clips from this stream.")
   end
   if announce then
-    cecho("<ansi_white>[ MUDcast ] Discord announce: on -- confirm sends announce_discord:true. If the server operator has enabled Discord go-live announcements, the server may post one line -- your public character name and the hub watch link -- once this stream is publicly watchable. Never the title, a room, or anything from the stream. This choice is for this stream only and is not saved.<reset>\n")
+    echoLine("[MUDcast] Discord announcement: ON, this stream only, not saved. If the")
+    echoLine("[MUDcast] server operator has enabled announcements, it may post your")
+    echoLine("[MUDcast] character name and watch link when watchable -- never your")
+    echoLine("[MUDcast] title, a room, or anything from the stream.")
   else
-    cecho("<ansi_white>[ MUDcast ] Discord announce: off -- confirm sends announce_discord:false, so this stream is never announced on Discord.<reset>\n")
+    echoLine("[MUDcast] Discord announcement: OFF -- this stream is never announced.")
   end
-  cecho("<ansi_white>[ MUDcast ] Type <yellow>dp live confirm<reset><ansi_white> to request a pairing code with exactly these options. Changing the title, clips, Discord announce or sharing needs a fresh <yellow>dp live<reset><ansi_white> review first.<reset>\n")
+  echoLine("[MUDcast] No passwords or hub credentials are asked for. You approve on")
+  echoLine("[MUDcast] the hub website itself, never in this package.")
+  echoLine("[MUDcast] Type dp share details for full explanations.")
+  echoLine("[MUDcast] Type dp live confirm for a pairing code with exactly these")
+  echoLine("[MUDcast] choices. Changing anything needs a fresh dp live review.")
 end
 
 -- Step 2 of going live: send the single pairing request carrying ONLY the
--- reviewed options -- the title exactly as typed (case preserved by the
--- caller), the explicit clips and Discord-announce booleans and the
--- sharing frozen at review. No delay override, no party-chat flag and
--- never a game command.
+-- reviewed options -- the title exactly as previewed and armed in step 1
+-- (case preserved; <> and controls already stripped there, so the sent
+-- title is the approved one), the explicit clips and Discord-announce
+-- booleans and the sharing frozen at review. No delay override, no
+-- party-chat flag and never a game command.
 function mudcast.live(title, allowClips, announceDiscord)
   local clips = allowClips == true
   local announce = announceDiscord == true
@@ -358,7 +501,7 @@ function mudcast.live(title, allowClips, announceDiscord)
   mudcast.pairing = true
   mudcast.allowClips = clips
   mudcast.announceDiscord = announce
-  cecho(string.format("\n<ansi_white>[ MUDcast ] Requesting pairing code... (clips: %s, Discord announce: %s)<reset>\n", clips and "on" or "off", announce and "on" or "off"))
+  cecho(string.format("\n<ansi_white>[MUDcast] Requesting pairing code... (clips: %s, Discord announce: %s)<reset>\n", clips and "on" or "off", announce and "on" or "off"))
   sendGMCP("MUDcast.Pair " .. yajl.to_string({ title = title or "", allow_clips = clips, announce_discord = announce, sharing = sharing }))
 end
 

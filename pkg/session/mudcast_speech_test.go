@@ -448,7 +448,9 @@ func TestMUDcastSpeechOwnLinesReachTheStream(t *testing.T) {
 		if err := json.Unmarshal(f.Data, &text); err != nil {
 			t.Fatalf("decode output frame: %v", err)
 		}
-		if mudcastSanitize(text) != want {
+		// Byte for byte what the game sends its player: do_say and
+		// do_action paint nothing, so neither does the stream.
+		if text != want {
 			t.Fatalf("stream text = %q, want %q", text, want)
 		}
 	}

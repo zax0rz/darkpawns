@@ -9,7 +9,6 @@ import (
 	mudcast "github.com/mudcast/mudcast/sdk/go"
 	"github.com/zax0rz/darkpawns/pkg/game"
 	"github.com/zax0rz/darkpawns/pkg/parser"
-	"github.com/zax0rz/darkpawns/pkg/screen"
 )
 
 // Typed inventory for a stream (mudcast_inventory.go). Everything here is
@@ -127,29 +126,9 @@ const inventoryFixtureStreamText = "You are carrying:\r\n" +
 	"  1   a leather backpack\r\n" +
 	"  1   a piece of parchment\r\n"
 
-// inventoryFixtureFrame is inventoryFixtureStreamText as the hub receives
-// it: captureMUDcastEvent trims each line, so the Num column's leading pad
-// never leaves, and paints each line in the policy lane's colour for
-// carried items (mudcastEventText).
-const inventoryFixtureFrame = "\x1b[32mYou are carrying:\x1b[0m\r\n" +
-	"\x1b[32m2   a loaf of bread\x1b[0m\r\n" +
-	"\x1b[32m1   a red potion\x1b[0m\r\n" +
-	"\x1b[32m1   Something.\x1b[0m\r\n" +
-	"\x1b[32m1   Something.\x1b[0m\r\n" +
-	"\x1b[32m1   Something.\x1b[0m\r\n" +
-	"\x1b[32m1   Something.\x1b[0m\r\n" +
-	"\x1b[32m1   a leather backpack\x1b[0m\r\n" +
-	"\x1b[32m1   a piece of parchment\x1b[0m\r\n"
-
-// paintedInventoryText is a few lines as captureMUDcastEvent sends them:
-// each trimmed, painted in the colour for carried items, closed, CRLF.
-func paintedInventoryText(text string) string {
-	var b strings.Builder
-	for line := range strings.SplitSeq(strings.TrimSuffix(text, "\r\n"), "\r\n") {
-		b.WriteString(screen.KGRN + strings.TrimSpace(line) + mudcastInkReset + "\r\n")
-	}
-	return b.String()
-}
+// inventoryFixtureFrame is what the hub receives: the layout as it stands,
+// the Num column's pad kept and no colour, as do_inventory sends none.
+const inventoryFixtureFrame = inventoryFixtureStreamText
 
 // assertInventoryFixtureReachesPlayer fails unless playerText, the player's
 // own inventory, shows the hazards the stream must withhold and names the
@@ -606,7 +585,7 @@ func TestMUDcastInventoryCommandStreamsAndLeavesPlayerBytesAlone(t *testing.T) {
 		t.Fatalf("stream inventory = %q, want %q", got, inventoryFixtureFrame)
 	}
 	assertStreamCarriesNoFixtureMarker(t, got, "from the command")
-	for _, stream := range []string{"You are carrying:\r\n   1", "   2   a loaf of bread\r\n"} {
+	for _, stream := range []string{"You are carrying:\r\n  2   ", "  2   a loaf of bread\r\n"} {
 		if strings.Contains(before, stream) {
 			t.Errorf("the player was sent the stream's text %q", stream)
 		}
@@ -668,7 +647,7 @@ func TestMUDcastInventoryReadOnlyWhenGranted(t *testing.T) {
 	if len(asked) != 1 || asked[0] != s.player {
 		t.Fatalf("granted: the projection was consulted for %+v, want once for the stream's own character", asked)
 	}
-	if got, want := waitMUDcastOutput(t, hub), paintedInventoryText("You are carrying:\r\nNothing.\r\n"); got != want {
+	if got, want := waitMUDcastOutput(t, hub), "You are carrying:\r\nNothing.\r\n"; got != want {
 		t.Fatalf("stream inventory = %q, want %q", got, want)
 	}
 }

@@ -16,8 +16,8 @@ import (
 //
 // The layout must keep to:
 //
-//   - plain text. No colour and no other escape sequence: the policy lane
-//     paints every line (mudcastEventText) and strips whatever else is here.
+//   - plain text. No colour and no other escape sequence: do_inventory paints
+//     nothing, and mudcastInventoryStyled strips whatever else is here.
 //   - one line per entry, each ending in CRLF, and no text other than the
 //     entries and the fixed strings written here. The player wrote none of
 //     it, so none of it is a place for anything read from the game.
@@ -29,9 +29,11 @@ import (
 // announce a weight the stream does not carry. The game's "Nothing." ends an
 // empty list (list_obj_to_char, :286).
 //
-// The policy lane trims each line before it is sent (mudcastEventText), so
-// the column's leading pad never reaches a viewer; the count and the three
-// spaces after it do.
+// mudcastInventoryStyled is the layout as it is published: the pane's default
+// colour, with the Num column's leading pad kept, so counts stay aligned.
+func mudcastInventoryStyled(entries []mudcastInventoryEntry) mudcastStyledText {
+	return mudcastStyleLines("", mudcastInventoryText(entries))
+}
 
 // mudcastInventoryText lays out the stream's inventory.
 func mudcastInventoryText(entries []mudcastInventoryEntry) string {

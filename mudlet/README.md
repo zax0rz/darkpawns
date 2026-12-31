@@ -71,8 +71,11 @@ already understands `n`/`e`/`s`/`w`/`u`/`d` and abbreviated commands such as
 | `dp clear chat` | clear the chat window |
 | `dp tab <chat\|room\|gear>` | switch the lower dock tab |
 | `dp map` | load the whole world map (replaces this profile's map) |
-| `dp share` | see or change what a MUDcast stream may include (sends nothing) |
-| `dp live [title]` | review typed MUDcast streaming, title, clips and Discord announce (both off by default); sends nothing |
+| `dp share` | grouped sharing choices for the next stream (sends nothing) |
+| `dp share details` | full explanations for every sharing choice (sends nothing) |
+| `dp share gameplay [on\|off]` | Inventory, Food and drink, Movement, Trade and Auto-loot on/off together (bare `gameplay` = on); lists each change, leaves other choices unchanged |
+| `dp share reset` | restore sharing defaults |
+| `dp live [title]` | concise plain-language review of streaming, title, clips and Discord announce (both off by default); sends nothing |
 | `dp live clips [on\|off] [title]` | review with clips on/off (bare `clips` = on); sends nothing |
 | `dp live discord [on\|off] [title]` | review with a Discord go-live announcement on/off, for this stream only (bare `discord` = on, off by default); sends nothing |
 | `dp live confirm` | send only the reviewed title + clips and Discord-announce choices; request a pairing code (GMCP only) |
@@ -92,9 +95,13 @@ streams until you confirm:
    `dp live discord [on|off] [title]` (bare `discord` means on). The
    `clips` and `discord` options combine, in either order — for example
    `dp live clips on discord on [title]`; `announce` spells the same
-   choice as `discord`. The package explains the typed stream below,
-   shows the exact title, clips on/off, Discord announce on/off and
-   sharing settings it would send, and arms those reviewed options.
+   choice as `discord`. The package explains the stream concisely and
+   in plain language (no wire names), wrapped at 80 columns: the exact
+   title, the grouped sharing choices it would send, what full score
+   and your own speech would let viewers see, what is never included,
+   clips on/off, the conditional Discord announcement, and the
+   enforced delay — plus how to see full explanations (`dp share
+   details`) or confirm. It arms exactly those reviewed options.
    Nothing is sent to the server.
 2. Type `dp live confirm`. The package sends one out-of-band `MUDcast.Pair`
    GMCP request carrying only the reviewed options: the title, explicit
@@ -144,7 +151,17 @@ mask suppresses the room view and `Room.Info`; blackout suppresses
 everything.
 
 Beyond that typed data, `dp share` chooses what else may be streamed. It
-sends nothing; the choices are saved in your Mudlet profile.
+sends nothing; the choices are saved in your Mudlet profile. Bare
+`dp share` prints the grouped choices in a few short lines, and
+`dp share details` prints the full explanation (including every bound
+below) for each choice. Changing one choice prints one specific line
+and no menu — for example, `dp share food on` (the friendly alias for
+`consume`) prints `[MUDcast] Food and drink (consume): ON for next
+stream.` `dp share gameplay`, `dp share gameplay on` or
+`dp share gameplay off` sets Inventory, Food and drink, Movement,
+Trade and Auto-loot together in one command, lists each of the five,
+and leaves every other choice unchanged — including score and your
+own speech, which are never quietly widened.
 
 | Setting | Choices (default first) | Covers |
 |---|---|---|

@@ -16,9 +16,9 @@ import (
 // The category is "inventory" (MUDcastEventInventory). It is off in the
 // first-run policy and off in the Mudlet package's defaults, and a stream
 // carries it only when the operator's policy and the player's own request
-// both say so (MUDcastPolicy.Narrow). captureMUDcastEvent then applies the
+// both say so (MUDcastPolicy.Narrow). captureMUDcastStyled then applies the
 // gates every event passes: own non-switched body, mask neither map nor
-// blackout, not in a private room, sanitized, one trusted colour.
+// blackout, not in a private room, checked against the palette.
 //
 // Why an item is named by its prototype and not as the player sees it.
 // GetShortDesc is not a world string: several parts of the game rewrite one
@@ -75,12 +75,12 @@ const mudcastInventoryUnnamed = "Something."
 // Unless the stream is live for p as the session's own, non-switched
 // character and its frozen scope was granted the inventory category, nothing
 // is enumerated: with the category off, the default, this reads no item at
-// all. captureMUDcastEvent repeats the scope check and applies the rest.
+// all. captureMUDcastStyled repeats the scope check and applies the rest.
 func (s *Session) captureMUDcastStatsInventory(p *game.Player) {
 	if !s.mudcastStatsOwnBody(p) || !s.mudcastStreamAllows(mudcastStatsCatInventory) {
 		return
 	}
-	s.captureMUDcastEvent(p, mudcastStatsCatInventory, mudcastInventoryText(mudcastInventoryProjectionOf(p)))
+	s.captureMUDcastStyled(p, mudcastStatsCatInventory, mudcastInventoryStyled(mudcastInventoryProjectionOf(p)))
 }
 
 // mudcastInventoryProjectionOf is the projection captureMUDcastStatsInventory

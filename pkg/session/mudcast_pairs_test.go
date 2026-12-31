@@ -401,13 +401,13 @@ func pairFightScene(seat int) func(*pairStage) (string, string) {
 func pairEquipmentText(st *pairStage) string {
 	s := st.seats[0]
 	p := s.player
-	return mudcastStatsEquipmentText(p) + mudcastStatsPromptStyled(p, presentFramed(s)).text
+	return mudcastStatsEquipmentStyled(p).text + mudcastStatsPromptStyled(p, presentFramed(s)).text
 }
 
 func pairInventoryText(st *pairStage) string {
 	s := st.seats[0]
 	p := s.player
-	return mudcastInventoryText(mudcastInventoryProjection(p)) + mudcastStatsPromptStyled(p, presentFramed(s)).text
+	return mudcastInventoryStyled(mudcastInventoryProjection(p)).text + mudcastStatsPromptStyled(p, presentFramed(s)).text
 }
 
 // pairLook types "look" and renders the view the game built for the same room.
@@ -486,11 +486,10 @@ var pairScenes = []pairScene{
 			}
 			return st.typed("equipment"), pairEquipmentText(st)
 		},
-		// The glow is the candidate's now. The game paints the glow words
-		// at complete colour; the helper's text is unpainted, for the
-		// capture lane to paint (color).
-		spaced:  []string{"color", "missing-text"},
-		compact: []string{"color", "missing-text"},
+		// The glow is the candidate's, in the game's colour. "(humming)"
+		// and "(covered)" are not granted to the stream (missing-text).
+		spaced:  []string{"missing-text"},
+		compact: []string{"missing-text"},
 	},
 	{
 		id: "inventory-empty", surface: "inventory",

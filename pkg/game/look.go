@@ -1504,18 +1504,31 @@ func coloredObjectVisibleFlags(ch combat.Combatant, object *ObjectInstance) stri
 // caller that has not established CAN_SEE_OBJ must not call it: the
 // annotations would then describe an object the viewer cannot see.
 func ObjectGlowAnnotations(viewer combat.Combatant, object *ObjectInstance) string {
+	return objectGlows(viewer, object, false)
+}
+
+// ObjectGlowAnnotationsStyled is ObjectGlowAnnotations with the glow words in
+// the colours show_obj_to_char gives a viewer at complete colour (KBLU, KYEL,
+// KWHT, reset before the closing paren), whatever the viewer's own colour
+// level. The same CAN_SEE_OBJ rule applies.
+func ObjectGlowAnnotationsStyled(viewer combat.Combatant, object *ObjectInstance) string {
+	return objectGlows(viewer, object, true)
+}
+
+// objectGlows renders both of the above.
+func objectGlows(viewer combat.Combatant, object *ObjectInstance, colorize bool) string {
 	if object == nil {
 		return ""
 	}
 	var flags []string
 	if object.HasExtraFlag(0, itemExtraBless) && observationBodyAffected(viewer, affDetectAlign) {
-		flags = append(flags, "(blue glow)")
+		flags = append(flags, glowAnnotation("\x1b[34m", "blue glow", colorize)) // KBLU
 	}
 	if object.HasExtraFlag(0, itemExtraMagic) && observationBodyAffected(viewer, affDetectMagic) {
-		flags = append(flags, "(yellow glow)")
+		flags = append(flags, glowAnnotation("\x1b[33m", "yellow glow", colorize)) // KYEL
 	}
 	if object.HasExtraFlag(0, itemExtraGlow) {
-		flags = append(flags, "(glowing)")
+		flags = append(flags, glowAnnotation("\x1b[37m", "glowing", colorize)) // KWHT
 	}
 	if len(flags) == 0 {
 		return ""
