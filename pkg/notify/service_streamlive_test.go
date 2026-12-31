@@ -564,8 +564,16 @@ func TestStreamLiveConsentPersistence(t *testing.T) {
 		t.Fatalf("settings file does not record the consent under its own key: %s", data)
 	}
 
-	s := testService(t)
-	s.path = path
+	// The webhook is saved from the console: with one from the environment a
+	// restart withdraws the consent (load_streamlive_test.go).
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := Credentials{URL: "https://discord.com/api/webhooks/123/saved-synthetic"}
+	if err := s.SaveCredentials(Discord, s.View().Config.Revision, &saved); err != nil {
+		t.Fatal(err)
+	}
 	c = s.View().Config
 	c.Discord = Destination{Enabled: true}
 	c.AnnounceStreamLive = true
@@ -576,12 +584,11 @@ func TestStreamLiveConsentPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded.ready = func(string) bool { return true }
 	if !loaded.View().Config.AnnounceStreamLive || !loaded.StreamLiveEnabled() {
 		t.Fatal("consent did not survive a reload of the settings file")
 	}
-	if loaded.View().Config.Revision != 2 {
-		t.Fatalf("reloaded revision = %d, want 2", loaded.View().Config.Revision)
+	if loaded.View().Config.Revision != 3 {
+		t.Fatalf("reloaded revision = %d, want 3", loaded.View().Config.Revision)
 	}
 }
 

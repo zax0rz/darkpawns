@@ -199,7 +199,11 @@ hub's watch link. Never the title, a room, or anything from the stream.
   **Announce new streams**. The switch leaves unrelated alerts alone.
   Pausing the destination, replacing its webhook or removing its credentials
   turns announcements off. The consent belongs to the destination, not to
-  one webhook: after a replacement, turn the switch on again.
+  one webhook: after a replacement, turn the switch on again. A webhook
+  from `DP_NOTIFY_DISCORD_WEBHOOK` does not keep the consent across a
+  restart: each startup turns announcements off, because the environment
+  can change the webhook between runs. To keep the consent across
+  restarts, save the webhook under **Staff tools → Notifications** instead.
 - In the Dark Pawns Mudlet package 1.7.0, use `dp live discord on [title]` to
   request an announcement for this broadcast only. Review the choices before
   `dp live confirm`. Older packages never request an announcement.

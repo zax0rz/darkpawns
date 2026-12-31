@@ -65,7 +65,9 @@ type Config struct {
 	// withdrawn when that destination is paused, and when its credentials
 	// are removed or replaced (SaveCredentials), and it comes back only
 	// through a save that sets it: a stale body is refused, and a file
-	// written by the withdrawal cannot restore it on a restart.
+	// written by the withdrawal cannot restore it on a restart. A restart
+	// withdraws it as well unless the Discord webhook is the saved one
+	// (New): one from the environment may have changed between runs.
 	AnnounceStreamLive bool `json:"announce_stream_live"`
 }
 type Status struct {
@@ -128,6 +130,8 @@ type Service struct {
 
 // New loads settings; malformed files fail closed instead of silently enabling
 // defaults or discarding an operator's selections. Credentials are loaded from encrypted storage or legacy environment settings.
+// A saved consent to stream announcements is withdrawn here, in the file,
+// unless the Discord webhook it would use is saved in that file.
 func New(path string) (*Service, error) {
 	s := &Service{path: filepath.Clean(path), cfg: Config{Revision: 1, GossipNotice: true, Pushover: Destination{Events: []string{}}, Discord: Destination{Events: []string{}}}, status: map[string]Status{}, workers: map[string]*worker{}}
 	stored := diskConfig{GossipNotice: true}
@@ -146,6 +150,26 @@ func New(path string) (*Service, error) {
 	s.vault, err = newCredentialVault(s.path, stored.Credentials)
 	if err != nil {
 		return nil, err
+	}
+	// A saved consent was given to the webhook in place when it was saved.
+	// Only a webhook saved from the console is known to be that one after a
+	// restart: one from the environment may have been edited between runs,
+	// and a missing one carries nothing. So with the Discord webhook not
+	// saved, the consent is withdrawn at load, in the file, at a new
+	// revision: a body written before the restart is refused now and after
+	// the next one. Nothing else in the file moves, and a file that holds
+	// no consent is not touched. The withdrawal is written before the
+	// server serves; a file that cannot be written fails the load, as a
+	// malformed one does.
+	if s.cfg.AnnounceStreamLive && s.vault.snapshot.Load().sources[Discord] != "admin" {
+		withdrawn := s.cfg
+		withdrawn.AnnounceStreamLive = false
+		withdrawn.Revision++
+		if err := s.persist(withdrawn, s.vault.encrypted); err != nil {
+			return nil, fmt.Errorf("withdraw consent to stream announcements: %w", err)
+		}
+		slog.Info("Stream announcement consent withdrawn at startup", "reason", "the Discord webhook is not saved in the settings file")
+		s.cfg = withdrawn
 	}
 	s.send = credentialSender(s.vault.snapshot.Load())
 	s.ready = func(id string) bool { return validCredentials(id, s.vault.snapshot.Load().values[id]) }

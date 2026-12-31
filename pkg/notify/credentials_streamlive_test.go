@@ -292,6 +292,70 @@ func TestStreamLiveConsentUnchangedWhenCredentialSaveFails(t *testing.T) {
 	}
 }
 
+// A destination can be left enabled with the consent on and no usable
+// credentials: the file kept both while the webhook came from the
+// environment, and the environment then stopped providing it. The restart
+// withdraws the consent and writes that (load_streamlive_test.go), so the
+// destination is left enabled and unproven and nothing is announced.
+// Saving new credentials does not arm it either: that changes the
+// credentials, so it withdraws like any other, and the operator is asked
+// once more.
+func TestStreamLiveConsentAsksAgainWhenCredentialsAreRestored(t *testing.T) {
+	emptyEnv(t)
+	t.Setenv("DP_NOTIFY_DISCORD_WEBHOOK", firstWebhook.URL)
+	path := filepath.Join(t.TempDir(), "notifications.json")
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.View().Config
+	c.Discord = Destination{Enabled: true}
+	c.AnnounceStreamLive = true
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	given := s.View().Config
+
+	// The environment stops providing the webhook, and the server restarts.
+	t.Setenv("DP_NOTIFY_DISCORD_WEBHOOK", "")
+	s, err = New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.View()
+	if before.Status[Discord].Ready || !before.Config.Discord.Enabled || before.Config.AnnounceStreamLive || before.Config.Revision != given.Revision+1 || s.StreamLiveEnabled() {
+		t.Fatalf("not in the state this test assumes (enabled, consent withdrawn by the restart, no usable credentials): %+v %+v", before.Config, before.Status[Discord])
+	}
+	if storedConfig(t, path).AnnounceStreamLive {
+		t.Fatal("the restart did not write the withdrawal to the settings file")
+	}
+	if err := s.Save(given); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a body written before the restart: %v, want ErrConflict", err)
+	}
+	if s.PublishStreamLive("Walker", streamLiveWatchLink) {
+		t.Fatal("announced without usable credentials")
+	}
+
+	if err := s.SaveCredentials(Discord, before.Config.Revision, &secondWebhook); err != nil {
+		t.Fatal(err)
+	}
+	after := s.View()
+	want := before.Config
+	want.Revision++
+	want.AnnounceStreamLive = false
+	if got := jsonOf(t, after.Config); got != jsonOf(t, want) || after.Status[Discord].Ready != true || s.StreamLiveEnabled() {
+		t.Fatalf("restoring the credentials armed the consent again, or moved something else:\n %s\nwant\n %s\nStreamLiveEnabled %v", got, jsonOf(t, want), s.StreamLiveEnabled())
+	}
+	fresh := s.View().Config
+	fresh.AnnounceStreamLive = true
+	if err := s.Save(fresh); err != nil {
+		t.Fatalf("a fresh opt-in at the current revision: %v", err)
+	}
+	if !s.StreamLiveEnabled() {
+		t.Fatal("the fresh opt-in was not saved")
+	}
+}
+
 // End to end through the delivery worker, with a fake transport: nothing is
 // sent anywhere. From the moment the webhook is replaced, Discord receives
 // nothing from a stream: not the announcement queued under the old webhook,

@@ -100,7 +100,9 @@ It turns on only when the **Discord alerts** destination on
 never enables that destination itself. Pausing the destination, replacing its
 webhook or removing its credentials turns announcements off, so a new webhook
 needs the switch turned on again. Turning it on leaves the channel's other
-alert subscriptions unchanged.
+alert subscriptions unchanged. A restart turns announcements off as well
+while the webhook comes from the server environment, so save the webhook on
+the Notifications page to keep the consent across restarts.
 
 An announcement still needs two more yeses: the broadcaster must request it
 for that stream (`dp live discord on` in the Dark Pawns Mudlet package
