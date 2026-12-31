@@ -192,6 +192,8 @@ func (v *credentialVault) seal(id string, c Credentials) (string, error) {
 
 // SaveCredentials replaces a complete provider credential set. Removing it also
 // disables that destination, preserves event choices, and suppresses env fallback.
+// Removing the Discord credentials also withdraws consent to stream announcements,
+// which that destination carries: the flag cannot outlive the channel.
 // Disk/encryption operations never hold the game publisher's mutex.
 func (s *Service) SaveCredentials(id string, revision int64, c *Credentials) error {
 	if id != Pushover && id != Discord && id != Heartbeat && id != Gossip {
@@ -228,6 +230,7 @@ func (s *Service) SaveCredentials(id string, revision int64, c *Credentials) err
 			cfg.Pushover.Enabled = false
 		case Discord:
 			cfg.Discord.Enabled = false
+			cfg.AnnounceStreamLive = false
 		case Gossip:
 			cfg.Gossip = false
 		case Heartbeat:

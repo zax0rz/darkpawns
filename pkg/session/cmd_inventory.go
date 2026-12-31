@@ -169,6 +169,12 @@ func (s *Session) SaveToStore(p *game.Player, why string, loadRoom int) game.Sav
 func cmdInventoryBody(ctx command.ExecutionContext, _ []string) error {
 	if ctx.World != nil && ctx.Body != nil {
 		ctx.World.DoInventory(ctx.Body)
+		// Structural MUDcast capture: the same carried items as typed
+		// entries, for a stream granted the inventory category
+		// (mudcast_inventory.go). The player's bytes above are unchanged.
+		if p, ok := ctx.Body.(*game.Player); ok {
+			commandSessionFromContext(ctx).captureMUDcastStatsInventory(p)
+		}
 	}
 	return nil
 }

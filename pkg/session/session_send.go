@@ -454,10 +454,12 @@ func (s *Session) sendPromptNow() {
 	if s.player != nil {
 		flags = s.player.GetFlags()
 	}
-	// Share the game's flush decision with the stream prompt.
+	// Whether this flush carried output, and so whether the player gets the
+	// frame above: the one decision the stream prompt is framed by too.
 	flushed := s.outputSincePrompt.Swap(0) > 0
-	if flushed && (!editing || playing) &&
-		flags&(1<<uint(game.PrfCompact)) == 0 {
+	blankLine := flushed && (!editing || playing) &&
+		flags&(1<<uint(game.PrfCompact)) == 0
+	if blankLine {
 		text = "\r\n" + text
 	}
 	s.sendPromptText(text)
@@ -467,9 +469,12 @@ func (s *Session) sendPromptNow() {
 	// Structural MUDcast capture: vitals and combat condition as one line,
 	// only for a prompt the player was actually shown after output that
 	// included something the stream carried, and never from an editor's
-	// prompt. The player's bytes above are unchanged.
+	// prompt; framed as the game framed it, blank line only when the player
+	// got one. A stream with a scope that withheld the prompt gets that blank
+	// line alone (mudcast_stats.go); a legacy room-only stream gets nothing.
+	// The player's bytes above are unchanged.
 	if streamPrompt && flushed && !editing {
-		s.captureMUDcastStatsPrompt(s.player)
+		s.captureMUDcastPromptFlush(s.player, blankLine)
 	}
 }
 

@@ -125,7 +125,11 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 
 	// The notification-settings gate: a credential, the CSRF header, and the
 	// admin role re-read from storage.
-	body := `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false}`
+	body := `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false,"inventory":false,"consume":false,"movement":false,"trade":false,"autoloot":false}`
+	// What a console built before the inventory field sends: no key for it.
+	preInventory := `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false}`
+	// What a console built before the everyday categories sends.
+	preEveryday := `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false,"inventory":false}`
 	for _, tc := range []struct {
 		token string
 		csrf  bool
@@ -164,12 +168,12 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 	if string(view["live"]) != "2" || string(view["pairing"]) != "1" || string(view["configured"]) != "true" {
 		t.Fatalf("status fields %s", out.Body.String())
 	}
-	if fmt.Sprint(sortedKeysAny(policy)) != "[channels combat delay_sec enabled equipment prompt say score socials]" || policy["delay_sec"] != float64(30) || policy["say"] != "mine" || policy["channels"] != false {
+	if fmt.Sprint(sortedKeysAny(policy)) != "[autoloot channels combat consume delay_sec enabled equipment inventory movement prompt say score socials trade]" || policy["delay_sec"] != float64(30) || policy["say"] != "mine" || policy["channels"] != false || policy["inventory"] != false || policy["consume"] != false || policy["movement"] != false || policy["trade"] != false || policy["autoloot"] != false {
 		t.Fatalf("policy %v", policy)
 	}
 
 	// Locked while a stream is pending or live: nothing reaches the store.
-	changed := `{"enabled":true,"delay_sec":0,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"full","say":"everyone","channels":true}`
+	changed := `{"enabled":true,"delay_sec":0,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"full","say":"everyone","channels":true,"inventory":true,"consume":true,"movement":true,"trade":true,"autoloot":true}`
 	out = request("PUT", "/admin/mudcast", changed, admin, true)
 	if out.Code != 409 || !strings.Contains(out.Body.String(), "Stop pending and live MUDcast streams") {
 		t.Fatalf("live save %d %s", out.Code, out.Body.String())
@@ -191,7 +195,7 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 		t.Fatalf("save %d %s", out.Code, out.Body.String())
 	}
 	got := store.saved()
-	if len(got) != 1 || got[0] != (MUDcastPolicy{Enabled: true, Combat: true, Prompt: true, Equipment: true, Socials: true, Score: "full", Say: "everyone", Channels: true}) {
+	if len(got) != 1 || got[0] != (MUDcastPolicy{Enabled: true, Combat: true, Prompt: true, Equipment: true, Socials: true, Score: "full", Say: "everyone", Channels: true, Inventory: true, Consume: true, Movement: true, Trade: true, Autoloot: true}) {
 		t.Fatalf("store received %+v", got)
 	}
 	var saved MUDcastView
@@ -248,16 +252,27 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 	// outside 0..3600, a wrong type, an oversized body, another method.
 	before := len(store.saved())
 	for name, bad := range map[string]string{
-		"missing":      `{"enabled":true,"delay_sec":30}`,
-		"unknown":      `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false,"note":"secret-marker"}`,
-		"score":        strings.Replace(body, `"score":"standard"`, `"score":"secret-marker"`, 1),
-		"say":          strings.Replace(body, `"say":"mine"`, `"say":"secret-marker"`, 1),
-		"delay low":    strings.Replace(body, `"delay_sec":30`, `"delay_sec":-1`, 1),
-		"delay high":   strings.Replace(body, `"delay_sec":30`, `"delay_sec":3601`, 1),
-		"delay type":   strings.Replace(body, `"delay_sec":30`, `"delay_sec":"30"`, 1),
-		"enabled type": strings.Replace(body, `"enabled":true`, `"enabled":"secret-marker"`, 1),
-		"not json":     `secret-marker`,
-		"oversized":    `{"enabled":true,"delay_sec":30,"junk":"` + strings.Repeat("x", 2048) + `"}`,
+		"missing": `{"enabled":true,"delay_sec":30}`,
+		"unknown": `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false,"inventory":false,"consume":false,"movement":false,"trade":false,"autoloot":false,"note":"secret-marker"}`,
+		// A console from before the inventory field: nothing saved, so the
+		// category cannot be switched off by a form that never showed it.
+		"no inventory key": preInventory,
+		// A console from before the everyday categories: same refusal, so
+		// none of them can be switched off by a form that never showed it.
+		"no everyday keys": preEveryday,
+		"inventory type":   strings.Replace(body, `"inventory":false`, `"inventory":"secret-marker"`, 1),
+		"consume type":     strings.Replace(body, `"consume":false`, `"consume":"secret-marker"`, 1),
+		"movement type":    strings.Replace(body, `"movement":false`, `"movement":1`, 1),
+		"trade type":       strings.Replace(body, `"trade":false`, `"trade":null`, 1),
+		"autoloot type":    strings.Replace(body, `"autoloot":false`, `"autoloot":"on"`, 1),
+		"score":            strings.Replace(body, `"score":"standard"`, `"score":"secret-marker"`, 1),
+		"say":              strings.Replace(body, `"say":"mine"`, `"say":"secret-marker"`, 1),
+		"delay low":        strings.Replace(body, `"delay_sec":30`, `"delay_sec":-1`, 1),
+		"delay high":       strings.Replace(body, `"delay_sec":30`, `"delay_sec":3601`, 1),
+		"delay type":       strings.Replace(body, `"delay_sec":30`, `"delay_sec":"30"`, 1),
+		"enabled type":     strings.Replace(body, `"enabled":true`, `"enabled":"secret-marker"`, 1),
+		"not json":         `secret-marker`,
+		"oversized":        `{"enabled":true,"delay_sec":30,"junk":"` + strings.Repeat("x", 2048) + `"}`,
 	} {
 		out := request("PUT", "/admin/mudcast", bad, admin, true)
 		want := http.StatusUnprocessableEntity
@@ -282,7 +297,7 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 		t.Fatalf("refused bodies reached the store: %d saves", got)
 	}
 
-	// The audit trail names the action and the nine fields, never free text.
+	// The audit trail names the action and the fourteen fields, never free text.
 	raw, err := os.ReadFile(auditPath)
 	if err != nil {
 		t.Fatal(err)
@@ -290,7 +305,7 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 	trail := string(raw)
 	for _, want := range []string{
 		`"action":"mudcast.policy.save"`,
-		`"details":"enabled=true delay_sec=0 combat=true prompt=true equipment=true socials=true score=full say=everyone channels=true"`,
+		`"details":"enabled=true delay_sec=0 combat=true prompt=true equipment=true socials=true score=full say=everyone channels=true inventory=true consume=true movement=true trade=true autoloot=true"`,
 		`"details":"refused: a stream is pending or live"`,
 		`"details":"refused: the policy store rejected the change"`,
 	} {
@@ -298,6 +313,8 @@ func TestMUDcastPolicyAPI(t *testing.T) {
 			t.Fatalf("audit trail lacks %s:\n%s", want, trail)
 		}
 	}
+	// Nothing about a refused field, the everyday ones included: a rejected
+	// value is shown to the submitting admin only, never audited.
 	if strings.Contains(trail, "secret-marker") || strings.Count(trail, `"action":"mudcast.policy.save"`) != 9 || strings.Count(trail, `"details":"refused:`) != 7 {
 		t.Fatalf("audit trail captured text or wrong count (want 9 events, 7 refused):\n%s", trail)
 	}
@@ -328,7 +345,7 @@ func TestMUDcastPolicyWithoutStore(t *testing.T) {
 		t.Fatalf("mudcast operations not documented: %+v", item)
 	}
 	// The published contract (the console's generated types and the website
-	// reference derive from it): nine required keys, no others, bounded delay.
+	// reference derive from it): fourteen required keys, no others, bounded delay.
 	schema := router.api.OpenAPI().Paths["/admin/mudcast"].Put.RequestBody.Content["application/json"].Schema
 	if schema.Ref != "" {
 		schema = router.api.OpenAPI().Components.Schemas.SchemaFromRef(schema.Ref)
@@ -339,12 +356,12 @@ func TestMUDcastPolicyWithoutStore(t *testing.T) {
 		}
 		return fmt.Sprint(*v)
 	}
-	if schema == nil || schema.Type != "object" || schema.AdditionalProperties != false || fmt.Sprint(schema.Required) != "[enabled delay_sec combat prompt equipment socials score say channels]" || bound(schema.Properties["delay_sec"].Minimum) != "0" || bound(schema.Properties["delay_sec"].Maximum) != "3600" || fmt.Sprint(schema.Properties["say"].Enum) != `[off mine everyone]` || fmt.Sprint(schema.Properties["score"].Enum) != `[off standard full]` || len(schema.Properties) != 9 {
+	if schema == nil || schema.Type != "object" || schema.AdditionalProperties != false || fmt.Sprint(schema.Required) != "[enabled delay_sec combat prompt equipment socials score say channels inventory consume movement trade autoloot]" || bound(schema.Properties["delay_sec"].Minimum) != "0" || bound(schema.Properties["delay_sec"].Maximum) != "3600" || fmt.Sprint(schema.Properties["say"].Enum) != `[off mine everyone]` || fmt.Sprint(schema.Properties["score"].Enum) != `[off standard full]` || schema.Properties["inventory"].Type != "boolean" || schema.Properties["consume"].Type != "boolean" || schema.Properties["movement"].Type != "boolean" || schema.Properties["trade"].Type != "boolean" || schema.Properties["autoloot"].Type != "boolean" || len(schema.Properties) != 14 {
 		t.Fatalf("documented body schema: %+v", schema)
 	}
 	admin := generateTestToken(t, "admin")
 	// A valid body, so the 503 is the missing store and not body validation.
-	valid := `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false}`
+	valid := `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false,"inventory":false,"consume":false,"movement":false,"trade":false,"autoloot":false}`
 	for _, method := range []string{"GET", "PUT"} {
 		req := httptest.NewRequest(method, "/admin/mudcast", strings.NewReader(valid))
 		req.Header.Set("X-Requested-With", "darkpawns-admin")

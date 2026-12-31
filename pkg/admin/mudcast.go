@@ -30,6 +30,17 @@ type MUDcastPolicy struct {
 	Score     string `json:"score" enum:"off,standard,full"`
 	Say       string `json:"say" enum:"off,mine,everyone"`
 	Channels  bool   `json:"channels"`
+	// Inventory is the broadcaster's carried items by name, when they check
+	// (pkg/session/mudcast_inventory.go). Required like every field: a
+	// console built before it existed sends a body without the key, and that
+	// is refused rather than read as a change.
+	Inventory bool `json:"inventory"`
+	// The everyday categories (pkg/session/mudcast_everyday.go), off in the
+	// server's first-run settings and required here for the same reason.
+	Consume  bool `json:"consume"`
+	Movement bool `json:"movement"`
+	Trade    bool `json:"trade"`
+	Autoloot bool `json:"autoloot"`
 
 	// The blank field is Huma's struct-level tag: a body carrying any other
 	// key is refused. It states what this registry also defaults to, so the
@@ -98,7 +109,7 @@ func registerMUDcast(api huma.API, database *db.DB, logger *audit.AuditLogger, s
 	// The body is the policy object itself. Huma refuses a missing field, an
 	// unknown key, a value outside its enum and a delay outside 0..3600
 	// before this runs, so the store and the audit trail only ever see the
-	// nine contract fields. A refusal shows the submitting admin their own
+	// fourteen contract fields. A refusal shows the submitting admin their own
 	// rejected value, as every typed operation here does; nothing is stored.
 	huma.Register(api, huma.Operation{OperationID: "save-mudcast-policy", Method: http.MethodPut, Path: "/admin/mudcast", Summary: "Set what a player's broadcast may include (HIGOD)", MaxBodyBytes: 1024, Middlewares: huma.Middlewares{gate}}, func(ctx context.Context, in *struct{ Body MUDcastPolicy }) (*mudcastOutput, error) {
 		if store == nil {
@@ -130,11 +141,11 @@ func registerMUDcast(api huma.API, database *db.DB, logger *audit.AuditLogger, s
 	})
 }
 
-// mudcastPolicySummary is the audit detail: the nine validated fields, none
-// of which can carry text.
+// mudcastPolicySummary is the audit detail: the fourteen validated fields,
+// none of which can carry text.
 func mudcastPolicySummary(p MUDcastPolicy) string {
-	return fmt.Sprintf("enabled=%t delay_sec=%d combat=%t prompt=%t equipment=%t socials=%t score=%s say=%s channels=%t",
-		p.Enabled, p.DelaySec, p.Combat, p.Prompt, p.Equipment, p.Socials, p.Score, p.Say, p.Channels)
+	return fmt.Sprintf("enabled=%t delay_sec=%d combat=%t prompt=%t equipment=%t socials=%t score=%s say=%s channels=%t inventory=%t consume=%t movement=%t trade=%t autoloot=%t",
+		p.Enabled, p.DelaySec, p.Combat, p.Prompt, p.Equipment, p.Socials, p.Score, p.Say, p.Channels, p.Inventory, p.Consume, p.Movement, p.Trade, p.Autoloot)
 }
 
 func mudcastError(err error) error {

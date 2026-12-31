@@ -1,5 +1,7 @@
 // Package notify delivers opt-in operational notifications outside the game loop.
 // Structured events carry only public character names and levels, never mudlog text.
+// A go-live announcement additionally carries the hub's public watch link
+// (streamlive.go).
 package notify
 
 import (
@@ -8,8 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,6 +53,14 @@ type Config struct {
 	Heartbeat    bool        `json:"heartbeat"`
 	Gossip       bool        `json:"gossip"`
 	GossipNotice bool        `json:"gossip_notice"`
+	// AnnounceStreamLive is the operator's explicit consent to post one
+	// go-live announcement per MUDcast stream to the Discord destination.
+	// It is off unless set, and on its own routes nothing: the Discord
+	// destination must also be enabled with ready credentials, and the
+	// stream must carry the broadcaster's own opt-in (pkg/session). An
+	// absent key is off, so a settings file from before this field exists
+	// announces nothing, and an older server ignores the key.
+	AnnounceStreamLive bool `json:"announce_stream_live"`
 }
 type Status struct {
 	Queued uint64 `json:"queued"`
@@ -63,6 +71,12 @@ type Status struct {
 	LastFailure *time.Time `json:"last_failure"`
 	LastError   string     `json:"last_error"`
 	Dropped     uint64     `json:"dropped"`
+	// StreamLive counts go-live announcements queued to this destination;
+	// StreamLiveSuppressed counts those refused as a repeat (the same
+	// stream again, or the same character inside the cooldown). Both make
+	// the duplicate guard visible instead of assumed.
+	StreamLive           uint64 `json:"stream_live,omitempty"`
+	StreamLiveSuppressed uint64 `json:"stream_live_suppressed,omitempty"`
 }
 type View struct {
 	Config Config            `json:"config"`
@@ -101,6 +115,9 @@ type Service struct {
 	workers map[string]*worker
 	send    func(context.Context, string, string) error
 	ready   func(string) bool
+
+	// streamLive is the go-live repeat guard (streamlive.go), guarded by mu.
+	streamLive streamLiveGuard
 }
 
 // New loads settings; malformed files fail closed instead of silently enabling
@@ -189,6 +206,14 @@ func (s *Service) Save(c Config) error {
 		if enabled && !s.ready(id) {
 			return ErrNotReady
 		}
+	}
+	// Consent to stream announcements is not a subscription: it is refused
+	// while the destination that would carry it is off or unproven, so the
+	// switch on the console never reads as armed while nothing could be
+	// sent. Turning the destination off later still wins; the delivery
+	// worker drops what it did not deliver.
+	if c.AnnounceStreamLive && (!c.Discord.Enabled || !s.ready(Discord)) {
+		return ErrStreamLiveUnavailable
 	}
 	c.Revision++
 	if err := s.persist(c, s.vault.encrypted); err != nil {
@@ -387,65 +412,6 @@ func (s *Service) runWorker(ctx context.Context, id string, w *worker) {
 			s.mu.Unlock()
 		}
 	}
-}
-
-// PublishStreamLive announces a live MUDcast stream to the Discord #mudlog
-// destination when enabled and ready. It performs no disk or network I/O and
-// never blocks the caller. This is an explicit announce primitive only: the
-// server wiring does not call it, because announcing at connect time would
-// reveal stream metadata before the delayed publication horizon (t_pub).
-// Callers must ensure that horizon has passed before calling. The URL must
-// use https outside loopback and must not carry credentials, a query, or a
-// fragment.
-func (s *Service) PublishStreamLive(player, liveURL string) {
-	if s == nil {
-		return
-	}
-	name := sanitizePlayerName(player)
-	if name == "" {
-		return
-	}
-	target, ok := validStreamLiveURL(liveURL)
-	if !ok {
-		return
-	}
-	message := fmt.Sprintf("%s is now live on Dark Pawns: %s", name, target)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cfg.Discord.Enabled && s.ready(Discord) {
-		_ = s.enqueue(Discord, job{message: message, revision: s.cfg.Revision})
-	}
-}
-
-func validStreamLiveURL(raw string) (string, bool) {
-	s := strings.TrimSpace(raw)
-	if s == "" || len(s) > 512 {
-		return "", false
-	}
-	for _, r := range s {
-		if r <= ' ' || r == 0x7f {
-			return "", false
-		}
-	}
-	u, err := url.Parse(s)
-	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" {
-		return "", false
-	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "https" && (scheme != "http" || !isLoopbackStreamHost(u.Hostname())) {
-		return "", false
-	}
-	u.Scheme = scheme
-	return u.String(), true
-}
-
-func isLoopbackStreamHost(host string) bool {
-	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	if name == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(name)
-	return ip != nil && ip.IsLoopback()
 }
 
 func sanitizePlayerName(player string) string {

@@ -36,16 +36,40 @@ func splitArg(arg string) (string, string) {
 	return parts[0], strings.TrimSpace(parts[1])
 }
 
+// actorIsAbsent reports whether ch is no body at all: a nil Actor, or an Actor
+// holding a typed nil pointer. A nil *Player or *MobInstance stored in the
+// interface is not == nil, so a plain nil test is defeated and the first
+// field read on it dereferences nil (canSeeObject's holy light). No caller
+// passes one today; a visibility predicate answers, and never takes the
+// caller down with it.
+func actorIsAbsent(ch Actor) bool {
+	switch body := ch.(type) {
+	case nil:
+		return true
+	case *Player:
+		return body == nil
+	case *MobInstance:
+		return body == nil
+	}
+	return false
+}
+
 // ChCanSee is the exported CAN_SEE char check for session-layer feeds
-// (agents must see the room exactly as the mortal sees it, R4).
-func ChCanSee(ch *Player, target any) bool { return chCanSee(ch, target) }
+// (agents must see the room exactly as the mortal sees it, R4). No player
+// sees nothing.
+func ChCanSee(ch *Player, target any) bool {
+	if ch == nil {
+		return false
+	}
+	return chCanSee(ch, target)
+}
 
 func chCanSee(ch *Player, target any) bool {
 	return !ch.IsAffected(affBlind)
 }
 
 func chCanSeeObj(ch Actor, obj *ObjectInstance) bool {
-	if ch == nil || obj == nil {
+	if actorIsAbsent(ch) || obj == nil {
 		return false
 	}
 	// C's CAN_SEE_OBJ grants no level-based bypass; visibility comes from
@@ -54,7 +78,13 @@ func chCanSeeObj(ch Actor, obj *ObjectInstance) bool {
 }
 
 // ChCanSeeInDark is the exported dark-vision check (infravision/immortal).
-func ChCanSeeInDark(ch *Player) bool { return chCanSeeInDark(ch) }
+// No player has no dark vision.
+func ChCanSeeInDark(ch *Player) bool {
+	if ch == nil {
+		return false
+	}
+	return chCanSeeInDark(ch)
+}
 
 func chCanSeeInDark(ch Actor) bool {
 	// CAN_SEE_IN_DARK(ch) is exactly AFF_INFRAVISION or PRF_HOLYLIGHT

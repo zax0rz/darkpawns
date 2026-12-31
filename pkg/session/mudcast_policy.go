@@ -34,6 +34,22 @@ type MUDcastPolicy struct {
 	Score     string `json:"score"`
 	Say       string `json:"say"`
 	Channels  bool   `json:"channels"`
+	// Inventory is the owner's carried items, by name, when they check
+	// (mudcast_inventory.go). Unlike the categories above it is off in the
+	// first-run policy: it was not part of what an operator or a player
+	// agreed to before it existed, so both have to turn it on.
+	Inventory bool `json:"inventory"`
+	// The everyday categories (mudcast_everyday.go) follow the same rule as
+	// Inventory: added after the fact, so off in the first-run policy and
+	// granted only when the operator's policy and the player's request both
+	// say so. Consume: the broadcaster's own eat, taste, drink and sip.
+	// Movement: doors the broadcaster meets and moves that do not happen.
+	// Trade: what the broadcaster buys and what a shop lists for them.
+	// Autoloot: what the broadcaster's auto-loot takes after a kill.
+	Consume  bool `json:"consume"`
+	Movement bool `json:"movement"`
+	Trade    bool `json:"trade"`
+	Autoloot bool `json:"autoloot"`
 }
 
 // MUDcastSharing is the per-stream scope: the same fields as MUDcastPolicy
@@ -49,6 +65,17 @@ type MUDcastSharing struct {
 	Score     string `json:"score"`
 	Say       string `json:"say"`
 	Channels  bool   `json:"channels"`
+	// Inventory is absent from a pair request sent by a client that predates
+	// it, and a missing bool decodes to false: an old client never asks for
+	// it and is never granted it.
+	Inventory bool `json:"inventory"`
+	// The everyday categories, absent from a pair request sent by a client
+	// that predates them: a missing bool decodes to false, so an old client
+	// never asks for them and is never granted them.
+	Consume  bool `json:"consume"`
+	Movement bool `json:"movement"`
+	Trade    bool `json:"trade"`
+	Autoloot bool `json:"autoloot"`
 }
 
 const (
@@ -67,6 +94,11 @@ const (
 	MUDcastEventCombat    = "combat"
 	MUDcastEventPrompt    = "prompt"
 	MUDcastEventEquipment = "equipment"
+	MUDcastEventInventory = "inventory"
+	MUDcastEventConsume   = "consume"
+	MUDcastEventMovement  = "movement"
+	MUDcastEventTrade     = "trade"
+	MUDcastEventAutoloot  = "autoloot"
 	MUDcastEventSocials   = "socials"
 	MUDcastEventScore     = "score"
 	MUDcastEventScoreFull = "score_full" // extra fields only
@@ -86,7 +118,10 @@ var (
 
 // DefaultMUDcastPolicy is the first-run policy: adventure, combat, prompt,
 // equipment, socials and standard score on, the caster's own say only, no
-// channels, a 30 second floor, streaming enabled.
+// channels, no inventory, a 30 second floor, streaming enabled. Inventory is
+// left to the zero value on purpose: a category added after the fact starts
+// off, for operators as for players. The everyday categories (consume,
+// movement, trade, autoloot) follow it.
 func DefaultMUDcastPolicy() MUDcastPolicy {
 	return MUDcastPolicy{
 		Enabled:   true,
@@ -147,6 +182,11 @@ func (p MUDcastPolicy) Narrow(req MUDcastSharing) MUDcastSharing {
 		Score:     mudcastNarrowRank(mudcastScoreRank, MUDcastScoreOff, p.Score, req.Score),
 		Say:       say,
 		Channels:  false,
+		Inventory: p.Inventory && req.Inventory,
+		Consume:   p.Consume && req.Consume,
+		Movement:  p.Movement && req.Movement,
+		Trade:     p.Trade && req.Trade,
+		Autoloot:  p.Autoloot && req.Autoloot,
 	}
 }
 
@@ -176,6 +216,16 @@ func (sh MUDcastSharing) allows(category string) bool {
 		return sh.Prompt
 	case MUDcastEventEquipment:
 		return sh.Equipment
+	case MUDcastEventInventory:
+		return sh.Inventory
+	case MUDcastEventConsume:
+		return sh.Consume
+	case MUDcastEventMovement:
+		return sh.Movement
+	case MUDcastEventTrade:
+		return sh.Trade
+	case MUDcastEventAutoloot:
+		return sh.Autoloot
 	case MUDcastEventSocials:
 		return sh.Socials
 	case MUDcastEventScore:
@@ -412,9 +462,11 @@ func writeMUDcastPolicyFile(path string, p MUDcastPolicy) error {
 }
 
 // captureMUDcastEvent enqueues one typed event line set for the stream. The
-// callers are the game's own typed narration lanes (combat, prompt,
-// equipment, socials, score, say); none passes player input or freeform
-// command output, and this function cannot tell one from the other.
+// callers are the game's own typed narration lanes (speech, socials, score,
+// inventory) and the tests; the combat, prompt and equipment lanes hand over
+// text a presentation helper has already rendered, through
+// captureMUDcastStyled. None passes player input or freeform command output,
+// and this function cannot tell one from the other.
 //
 // The gates, all of which must pass, are those of captureMUDcastRoomView
 // plus the stream's scope: a stream is live; the session plays its own,
@@ -424,32 +476,51 @@ func writeMUDcastPolicyFile(path string, p MUDcastPolicy) error {
 // (MUDcastSharing) permits it. A stream started without a sharing object
 // has the zero scope and sends no event.
 //
-// Every line is sanitized (mudcastSanitize) and may carry one colour, from
-// the stream's own palette by category, never from the text.
+// Every line is sanitized (mudcastSanitize), trimmed, and may carry one
+// colour, from the stream's own palette by category, never from the text.
+// Blank lines are left out here; a lane that needs them rendered as the game
+// sent them (the prompt's, before its line) captures styled text instead.
 func (s *Session) captureMUDcastEvent(player *game.Player, category, text string) {
-	if s == nil || player == nil || text == "" || !s.mudcast.active.Load() {
+	s.captureMUDcastRendered(player, category, text, func() (string, bool) { return mudcastEventText(category, text) })
+}
+
+// captureMUDcastStyled is captureMUDcastEvent for text a presentation
+// helper has already sanitized and painted (mudcast_present.go and the
+// stat surfaces): the same gates, through the same body, and the text is
+// published as the helper wrote it, leading spaces, padding and blank lines
+// included, instead of trimmed and repainted in the category's colour.
+//
+// It is not taken on trust. The helper's word that its only escapes are the
+// palette's is checked again at the last point before the queue
+// (mudcastTrustedStreamText), and a text that carries any other escape
+// sequence or control byte is dropped whole. A helper that forgets to
+// sanitize therefore withholds its line; it cannot pass raw terminal control
+// to a viewer.
+func (s *Session) captureMUDcastStyled(player *game.Player, category string, styled mudcastStyledText) {
+	s.captureMUDcastRendered(player, category, styled.text, func() (string, bool) {
+		return styled.text, len(styled.text) <= mudcastEventMaxBytes
+	})
+}
+
+// captureMUDcastRendered is the one gate and funnel every event passes
+// through, whatever renders it: captureMUDcastEvent for plain text and
+// captureMUDcastStyled for a presentation helper's output. render runs only
+// after every gate has passed, and returns the frame's text and whether it
+// is one frame's worth (mudcastEventMaxBytes).
+func (s *Session) captureMUDcastRendered(player *game.Player, category, text string, render func() (string, bool)) {
+	if s == nil || player == nil || text == "" || !s.mudcastEventGate(player) {
 		return
 	}
-	if body := s.mudcastBodySnapshot(); !body.playing || body.switched || player != body.owner {
+	if !s.mudcastStreamAllows(category) {
 		return
 	}
-	if mask := s.mudcastMask(); mask == mudcast.MaskMap || mask == mudcast.MaskBlackout {
-		return
-	}
-	// A private room publishes no event, whatever the category
-	// (mudcast_location.go).
-	if s.mudcastPrivateLocation(player) {
-		return
-	}
-	s.mudcast.mu.Lock()
-	allowed := s.mudcast.sharing.allows(category)
-	s.mudcast.mu.Unlock()
-	if !allowed {
-		return
-	}
-	out, ok := mudcastEventText(category, text)
+	out, ok := render()
 	if !ok {
 		slog.Warn("MUDcast event dropped: too long for one frame", "player", s.playerName, "category", category)
+		return
+	}
+	if !mudcastTrustedStreamText(out) {
+		slog.Warn("MUDcast event dropped: an escape sequence or control byte outside the stream palette", "player", s.playerName, "category", category)
 		return
 	}
 	if out == "" {
@@ -458,20 +529,109 @@ func (s *Session) captureMUDcastEvent(player *game.Player, category, text string
 	s.enqueueMUDcast(mudcastEmitItem{kind: mudcastEmitText, text: out, isPrompt: category == MUDcastEventPrompt})
 }
 
+// mudcastEventGate is the part of the event gate that no category can
+// waive: a stream is live, the session is playing its own non-switched
+// character and player is that character, the mask is neither map nor
+// blackout, and the broadcaster is not in a private room
+// (mudcast_location.go). An event then still needs its category in the
+// stream's frozen scope (MUDcastSharing); the stream's own framing below
+// carries nothing of any category and needs only this.
+func (s *Session) mudcastEventGate(player *game.Player) bool {
+	if s == nil || player == nil || !s.mudcast.active.Load() {
+		return false
+	}
+	if body := s.mudcastBodySnapshot(); !body.playing || body.switched || player != body.owner {
+		return false
+	}
+	if mask := s.mudcastMask(); mask == mudcast.MaskMap || mask == mudcast.MaskBlackout {
+		return false
+	}
+	// A private room publishes no event, whatever the category.
+	return !s.mudcastPrivateLocation(player)
+}
+
+// mudcastRoundBreak is process_output's blank line between a flush's text and
+// its prompt (src/comm.c:1630-1632), which the game adds unless the player
+// plays compact.
+const mudcastRoundBreak = "\r\n"
+
+// captureMUDcastRoundBreak streams that blank line for a prompt pass the
+// game framed with one, on a stream whose scope withheld the prompt itself
+// (captureMUDcastPromptFlush, mudcast_stats.go, is the one caller, and it
+// offers the line to a scoped stream only: a legacy room-only pairing is
+// left as it was). The call site has already established that this flush
+// carried text the stream published: without it no line is offered, exactly
+// as no stream prompt is. The line is the stream's own framing, so it holds
+// to mudcastEventGate and to no category, and it is queued as prompt text,
+// so it arms no further prompt of its own.
+func (s *Session) captureMUDcastRoundBreak(player *game.Player, framed bool) {
+	if s == nil || player == nil || !framed {
+		return
+	}
+	if !s.mudcastEventGate(player) {
+		return
+	}
+	s.enqueueMUDcast(mudcastEmitItem{kind: mudcastEmitText, text: mudcastRoundBreak, isPrompt: true})
+}
+
 // mudcastEventMaxBytes bounds one event's stream text. A longer event is
 // dropped whole rather than cut mid-line.
 const mudcastEventMaxBytes = 16 << 10
+
+// mudcastPalette is every escape sequence the stream may carry: reset and
+// the basic foreground colours the game itself uses, C's own bytes
+// (src/screen.h:32-38 by way of pkg/screen), of the same safe SGR family as
+// mudcastInkSGR: a plain CSI, numeric parameters, final byte m. Every token
+// a lane paints with is one of these (TestMUDcastLanesPaintWithThePaletteOnly
+// holds each lane's table to it). A lane that needs another colour adds it
+// here, deliberately, and writes down why.
+var mudcastPalette = map[string]bool{
+	screen.KNRM: true,
+	screen.KRED: true,
+	screen.KGRN: true,
+	screen.KYEL: true,
+	screen.KCYN: true,
+}
+
+// mudcastTrustedStreamText reports whether text is fit for the queue as it
+// stands: it carries no escape sequence but the palette's own tokens, and no
+// control byte but tab, line feed and carriage return. It is the check a
+// styled text passes at the last point before publication, so that a
+// presentation helper which let a stored string's own escapes through
+// withholds the whole frame instead of relaying them.
+func mudcastTrustedStreamText(text string) bool {
+	for i := 0; i < len(text); {
+		c := text[i]
+		if c == mudcastESC {
+			n := mudcastEscSeqLen(text[i:])
+			if !mudcastPalette[text[i:i+n]] {
+				return false
+			}
+			i += n
+			continue
+		}
+		if mudcastControlByte(c) {
+			return false
+		}
+		i++
+	}
+	return true
+}
 
 // mudcastEventSGR is the stream's colour for each painted event category.
 // A category missing from it paints nothing: the game shows prompt and
 // score unpainted, and an invented colour would not be the game's. The rest
 // follow the room view's palette for what they describe: equipment like the
-// item list, speech and socials like the character list, and narration of
-// harm in the palette's red. All four are C's own bytes (src/screen.h:32-38
-// by way of pkg/screen), in the same SGR 30-37 family as mudcastInkSGR.
+// item list, speech and socials like the character list, and plain combat
+// text (a direct captureMUDcastEvent call) in the palette's red. Combat as
+// the game delivers it is painted per line by mudcastStyleCombat instead.
+// All are C's own bytes (src/screen.h:32-38 by way of pkg/screen), in the
+// same SGR 30-37 family as mudcastInkSGR, and each is in mudcastPalette.
 var mudcastEventSGR = map[string]string{
 	MUDcastEventCombat:    screen.KRED,
 	MUDcastEventEquipment: screen.KGRN,
+	// Carried items, like worn ones, in the room view's colour for items.
+	MUDcastEventInventory: screen.KGRN,
 	MUDcastEventSocials:   screen.KYEL,
 	MUDcastEventSaySelf:   screen.KYEL,
 }

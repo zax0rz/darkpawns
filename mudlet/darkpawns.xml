@@ -15,7 +15,7 @@
 	<ActionPackage />
 	<ScriptPackage>
 		<ScriptGroup isActive="yes" isFolder="yes">
-			<name>Dark Pawns 1.6.0</name>
+			<name>Dark Pawns 1.7.0</name>
 			<packageName></packageName>
 			<script></script>
 			<eventHandlerList />
@@ -30,7 +30,7 @@
 -- chat window are drawn from data the server already sent alongside the text.
 
 DarkPawns = DarkPawns or {}
-DarkPawns.version = &#34;1.6.0&#34;
+DarkPawns.version = &#34;1.7.0&#34;
 DarkPawns.packageName = &#34;darkpawns&#34;
 
 -- Mudlet preinstalls its generic text mapper in every profile for a game it
@@ -1317,13 +1317,17 @@ DarkPawns.on(&#34;chat.text&#34;, &#34;gmcp.Comm.Channel.Text&#34;, chat.onText)
 -- Everything here is strictly out-of-band GMCP: the &#34;dp&#34; client aliases send
 -- MUDcast.* requests and never send game commands or alter game text.
 --
--- Going live is a reviewed two-step flow. &#34;dp live [title]&#34; and
--- &#34;dp live clips [on|off] [title]&#34; only explain the stream and arm the
--- exact options (title, clips on/off, sharing); nothing reaches the server.
+-- Going live is a reviewed two-step flow. &#34;dp live [title]&#34;,
+-- &#34;dp live clips [on|off] [title]&#34; and &#34;dp live discord [on|off] [title]&#34;
+-- (clips and discord combine, in either order) only explain the stream
+-- and arm the exact options (title, clips on/off, Discord announcement
+-- on/off, sharing); nothing reaches the server.
 -- &#34;dp live confirm&#34; then sends the one MUDcast.Pair GMCP request carrying
--- ONLY those reviewed options, including an explicit allow_clips boolean
--- (false unless clips were opted into at review time, so this package
--- never relies on any server default). A confirm naming different options
+-- ONLY those reviewed options, including explicit allow_clips and
+-- announce_discord booleans (each false unless opted into at review
+-- time, so this package never relies on any server default). The Discord
+-- choice is for this one stream only: it is never saved, and a plain
+-- &#34;dp live&#34; always previews it off. A confirm naming different options
 -- than the ones reviewed is rejected and re-previewed, never sent; a
 -- confirm with nothing pending is rejected outright. The server completes
 -- RFC 8628 device pairing with the hub and sends this client only the
@@ -1340,6 +1344,15 @@ DarkPawns.on(&#34;chat.text&#34;, &#34;gmcp.Comm.Channel.Text&#34;, chat.onText)
 -- &#34;sharing&#34;, which the server may only narrow), no printed game text is
 -- forwarded -- no other player&#39;s speech, public channel, party chat,
 -- command input or unclassified text.
+-- Five of those categories start off and have to be asked for by name
+-- (&#34;dp share inventory on&#34;, and the same for consume, movement, trade and
+-- autoloot): they are newer than the rest, so a player who never heard of
+-- them never asks for them, and the server must allow each one too. The
+-- server names an item only by its world name, never by a name a player gave
+-- it, and sends nothing about it but that name. Equipment is the one
+-- named-item lane that sends more: a named item keeps the glow tag the
+-- player sees after its name -- (blue glow), (yellow glow) or (glowing) --
+-- while an unseen or unnameable item is &#34;Something.&#34; with no tag.
 -- The room view carries colour, but only the server&#39;s own fixed codes for
 -- the room name, occupants and items (askLive states them); every code in
 -- the game text itself is stripped before it can reach the stream.
@@ -1354,8 +1367,10 @@ DarkPawns.mudcast = DarkPawns.mudcast or {
   pending = false,
   pendingTitle = nil,
   pendingAllowClips = false,
+  pendingAnnounceDiscord = false,
   pendingSharing = nil,
   allowClips = false,
+  announceDiscord = false,
 }
 local mudcast = DarkPawns.mudcast
 
@@ -1363,19 +1378,49 @@ local mudcast = DarkPawns.mudcast
 -- apart from consent (changing one never starts a stream) and saved in the
 -- profile directory as plain key=value lines, parsed here and never run.
 -- Public channels are not offered and always sent as false.
+-- Five categories, inventory and the four everyday ones (consume, movement,
+-- trade, autoloot), have the default off: they were added after the others,
+-- and nobody agreed to them by not saying anything. An everyday line is
+-- typed from the game&#39;s own state at the moment of the act, never read from
+-- what the game printed, and sends less than the player&#39;s own screen shows
+-- (not what a mouthful did, not a door&#39;s name, not prices or the purse, not
+-- coins or whose corpse).
+-- Printed rows fit 80 columns: &#34;about&#34; is line 1, the optional &#34;more&#34; an
+-- indented continuation, then the change command. Split a long &#34;about&#34;
+-- across about/more rather than shortening it, so no qualifier is lost.
 local shareCategories = {
   { key = &#34;combat&#34;, values = { &#34;on&#34;, &#34;off&#34; }, default = &#34;on&#34;,
     about = &#34;hits, misses, wounds, deaths, XP and automatic gold awards&#34; },
   { key = &#34;prompt&#34;, values = { &#34;on&#34;, &#34;off&#34; }, default = &#34;on&#34;,
-    about = &#34;your game prompt (vitals and combat condition), never the input line&#34; },
+    about = &#34;your game prompt (vitals and combat condition),&#34;,
+    more = &#34;never the input line&#34; },
   { key = &#34;equipment&#34;, values = { &#34;on&#34;, &#34;off&#34; }, default = &#34;on&#34;,
-    about = &#34;visible equipment&#34; },
+    about = &#34;visible equipment, glow tags you see on it, if any&#34;,
+    more = &#34;(blue glow), (yellow glow), (glowing) after a named item&#39;s name&#34; },
+  { key = &#34;inventory&#34;, values = { &#34;off&#34;, &#34;on&#34; }, default = &#34;off&#34;,
+    about = &#34;items you carry when you type inventory, game names only&#34;,
+    more = &#34;never their contents, weight or anything written on them&#34; },
+  { key = &#34;consume&#34;, values = { &#34;off&#34;, &#34;on&#34; }, default = &#34;off&#34;,
+    about = &#34;that you ate, tasted, drank or sipped, by item game name&#34;,
+    more = &#34;never what it held or what it did to you&#34; },
+  { key = &#34;movement&#34;, values = { &#34;off&#34;, &#34;on&#34; }, default = &#34;off&#34;,
+    about = &#34;a typed move that did not happen, door state by direction&#34;,
+    more = &#34;no way, need a boat, too exhausted; never a door&#39;s name&#34; },
+  { key = &#34;trade&#34;, values = { &#34;off&#34;, &#34;on&#34; }, default = &#34;off&#34;,
+    about = &#34;what you buy and what a shop lists, by game name&#34;,
+    more = &#34;never prices, your purse or the shopkeeper&#39;s words&#34; },
+  { key = &#34;autoloot&#34;, values = { &#34;off&#34;, &#34;on&#34; }, default = &#34;off&#34;,
+    about = &#34;items your auto-loot takes after a kill, by game name&#34;,
+    more = &#34;never coins or whose corpse&#34; },
   { key = &#34;socials&#34;, values = { &#34;on&#34;, &#34;off&#34; }, default = &#34;on&#34;,
-    about = &#34;direct built-in socials only, no server aliases or freeform emotes&#34; },
-  { key = &#34;score&#34;, values = { &#34;off&#34;, &#34;standard&#34;, &#34;full&#34; }, default = &#34;standard&#34;,
-    about = &#34;standard: class, level, combat stats, XP and progress; full adds wealth and clan details&#34; },
-  { key = &#34;say&#34;, values = { &#34;off&#34;, &#34;mine&#34; }, default = &#34;mine&#34;,
-    about = &#34;mine: your character&#39;s room speech, excluding forced commands and server aliases&#34; },
+    about = &#34;direct built-in socials only,&#34;,
+    more = &#34;no server aliases or freeform emotes&#34; },
+  { key = &#34;score&#34;, values = { &#34;standard&#34;, &#34;off&#34;, &#34;full&#34; }, default = &#34;standard&#34;,
+    about = &#34;standard: class, level, combat stats, XP and progress;&#34;,
+    more = &#34;full adds wealth and clan details&#34; },
+  { key = &#34;say&#34;, values = { &#34;mine&#34;, &#34;off&#34; }, default = &#34;mine&#34;,
+    about = &#34;mine: your character&#39;s room speech,&#34;,
+    more = &#34;excluding forced commands and server aliases&#34; },
 }
 
 local function shareCategory(key)
@@ -1441,6 +1486,11 @@ local function wireSharing()
     combat = p.combat == &#34;on&#34;,
     prompt = p.prompt == &#34;on&#34;,
     equipment = p.equipment == &#34;on&#34;,
+    inventory = p.inventory == &#34;on&#34;,
+    consume = p.consume == &#34;on&#34;,
+    movement = p.movement == &#34;on&#34;,
+    trade = p.trade == &#34;on&#34;,
+    autoloot = p.autoloot == &#34;on&#34;,
     socials = p.socials == &#34;on&#34;,
     score = p.score,
     say = p.say,
@@ -1450,8 +1500,13 @@ end
 
 local function echoSharing()
   for _, c in ipairs(shareCategories) do
-    cecho(string.format(&#34;&lt;ansi_white&gt;    %s: %s -- %s (change: &lt;yellow&gt;dp share %s %s&lt;ansi_white&gt;)&lt;reset&gt;\n&#34;,
-      c.key, mudcast.sharing[c.key], c.about, c.key, table.concat(c.values, &#34;|&#34;)))
+    cecho(string.format(&#34;&lt;ansi_white&gt;    %s: %s -- %s&lt;reset&gt;\n&#34;,
+      c.key, mudcast.sharing[c.key], c.about))
+    if c.more then
+      cecho(string.format(&#34;&lt;ansi_white&gt;      %s&lt;reset&gt;\n&#34;, c.more))
+    end
+    cecho(string.format(&#34;&lt;ansi_white&gt;      change: &lt;yellow&gt;dp share %s %s&lt;ansi_white&gt;&lt;reset&gt;\n&#34;,
+      c.key, table.concat(c.values, &#34;|&#34;)))
   end
 end
 
@@ -1472,7 +1527,8 @@ function mudcast.share(argument)
     local key, value = args:match(&#34;^(%S+) (%S+)$&#34;)
     local category = key and shareCategory(key)
     if not category or not allowedValue(category, value) then
-      cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Not a sharing setting; nothing changed. Type &lt;yellow&gt;dp share&lt;ansi_white&gt; to see the choices.&lt;reset&gt;\n&#34;)
+      cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Not a sharing setting; nothing changed.&lt;reset&gt;\n&#34;)
+      cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Type &lt;yellow&gt;dp share&lt;ansi_white&gt; to see the choices.&lt;reset&gt;\n&#34;)
       return
     end
     mudcast.sharing[key] = value
@@ -1481,14 +1537,16 @@ function mudcast.share(argument)
   cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Sharing preferences updated:&lt;reset&gt;\n&#34;)
   echoSharing()
   if not saved then
-    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Could not save them to this profile; they last only until Mudlet or the package reloads.&lt;reset&gt;\n&#34;)
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Could not save them to this profile;&lt;reset&gt;\n&#34;)
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] they last only until Mudlet or the package reloads.&lt;reset&gt;\n&#34;)
   end
   if mudcast.pending then
     mudcast.clearPending()
     cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Your earlier review is cancelled; type &lt;yellow&gt;dp live&lt;ansi_white&gt; to review again.&lt;reset&gt;\n&#34;)
   end
   if mudcast.state == &#34;live&#34; or mudcast.pairing then
-    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] The stream already requested is NOT changed. Use &lt;yellow&gt;dp blackout&lt;ansi_white&gt; or &lt;yellow&gt;dp stop&lt;ansi_white&gt; now if you need less shared.&lt;reset&gt;\n&#34;)
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] The stream already requested is NOT changed.&lt;reset&gt;\n&#34;)
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Use &lt;yellow&gt;dp blackout&lt;ansi_white&gt; or &lt;yellow&gt;dp stop&lt;ansi_white&gt; now if you need less shared.&lt;reset&gt;\n&#34;)
   end
 end
 
@@ -1539,12 +1597,13 @@ function mudcast.clearPending()
   mudcast.pending = false
   mudcast.pendingTitle = nil
   mudcast.pendingAllowClips = false
+  mudcast.pendingAnnounceDiscord = false
   mudcast.pendingSharing = nil
 end
 
 -- Step 1 of going live: explain the typed stream honestly and arm the
 -- exact options. Sends nothing to the server.
-function mudcast.askLive(title, allowClips)
+function mudcast.askLive(title, allowClips, announceDiscord)
   if mudcast.state == &#34;live&#34; then
     cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Already live. Type &lt;yellow&gt;dp stop&lt;ansi_white&gt; before starting a new stream.&lt;reset&gt;\n&#34;)
     return
@@ -1554,8 +1613,10 @@ function mudcast.askLive(title, allowClips)
     return
   end
   local clips = allowClips == true
+  local announce = announceDiscord == true
   mudcast.pendingTitle = title or &#34;&#34;
   mudcast.pendingAllowClips = clips
+  mudcast.pendingAnnounceDiscord = announce
   mudcast.pendingSharing = wireSharing()
   mudcast.pending = true
   cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Go live? Nothing has been sent yet.&lt;reset&gt;\n&#34;)
@@ -1565,7 +1626,15 @@ function mudcast.askLive(title, allowClips)
   cecho(&#34;&lt;ansi_white&gt;  Also requested, with these sharing settings (sent only if you confirm):&lt;reset&gt;\n&#34;)
   echoSharing()
   cecho(&#34;&lt;ansi_white&gt;  The server may share less than this under its own policy, and reports what it granted when the stream goes live. If no report arrives, this package says so: do not assume these settings were applied. Turning a category off does not remove the room view or typed data listed above.&lt;reset&gt;\n&#34;)
-  cecho(&#34;&lt;ansi_white&gt;  Never requested: other players&#39; speech, public channels (gossip, shout, holler, auction, grats, newbie), tells, whispers, asks, party/group and clan chat, wiznet, mail and notes, freeform emotes, login and passwords, editor and admin text, your command input, any other game text, and every other GMCP package (Comm.Channel.Text, Group.Info, Char.Items, Room.Entities and the rest).&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  Never requested: other players&#39; and mobiles&#39; speech, public&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  channels (gossip, shout, holler, auction, grats, newbie),&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  tells, replies, whispers, asks, party/group and clan chat,&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  quest chat, wiznet, mail and notes, freeform emotes and&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  thoughts, logins, passwords and character creation, editor&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  and admin text, snoop feeds, your command input, any other&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  game text, output for a switched body, and every other GMCP&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  package (Comm.Channel.Text, Group.Info, Char.Items,&lt;reset&gt;\n&#34;)
+  cecho(&#34;&lt;ansi_white&gt;  Room.Entities and the rest).&lt;reset&gt;\n&#34;)
   cecho(&#34;&lt;ansi_white&gt;  This package never asks for party chat and never handles passwords or hub credentials: you approve on the hub site itself.&lt;reset&gt;\n&#34;)
   if mudcast.pendingTitle ~= &#34;&#34; then
     cecho(string.format(&#34;&lt;ansi_white&gt;[ MUDcast ] Title (sent only if you confirm): %s&lt;reset&gt;\n&#34;, escCecho(mudcast.pendingTitle)))
@@ -1577,15 +1646,22 @@ function mudcast.askLive(title, allowClips)
   else
     cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Clips: off -- confirm sends allow_clips:false, so viewers cannot save clips from this stream.&lt;reset&gt;\n&#34;)
   end
-  cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Type &lt;yellow&gt;dp live confirm&lt;reset&gt;&lt;ansi_white&gt; to request a pairing code with exactly these options. Changing the title, clips or sharing needs a fresh &lt;yellow&gt;dp live&lt;reset&gt;&lt;ansi_white&gt; review first.&lt;reset&gt;\n&#34;)
+  if announce then
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Discord announce: on -- confirm sends announce_discord:true. If the server operator has enabled Discord go-live announcements, the server may post one line -- your public character name and the hub watch link -- once this stream is publicly watchable. Never the title, a room, or anything from the stream. This choice is for this stream only and is not saved.&lt;reset&gt;\n&#34;)
+  else
+    cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Discord announce: off -- confirm sends announce_discord:false, so this stream is never announced on Discord.&lt;reset&gt;\n&#34;)
+  end
+  cecho(&#34;&lt;ansi_white&gt;[ MUDcast ] Type &lt;yellow&gt;dp live confirm&lt;reset&gt;&lt;ansi_white&gt; to request a pairing code with exactly these options. Changing the title, clips, Discord announce or sharing needs a fresh &lt;yellow&gt;dp live&lt;reset&gt;&lt;ansi_white&gt; review first.&lt;reset&gt;\n&#34;)
 end
 
 -- Step 2 of going live: send the single pairing request carrying ONLY the
 -- reviewed options -- the title exactly as typed (case preserved by the
--- caller), the explicit clips boolean and the sharing frozen at review. No
--- delay override, no party-chat flag and never a game command.
-function mudcast.live(title, allowClips)
+-- caller), the explicit clips and Discord-announce booleans and the
+-- sharing frozen at review. No delay override, no party-chat flag and
+-- never a game command.
+function mudcast.live(title, allowClips, announceDiscord)
   local clips = allowClips == true
+  local announce = announceDiscord == true
   local sharing = mudcast.pendingSharing
   if not sharing then
     cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Nothing reviewed, so nothing was sent. Type &lt;yellow&gt;dp live&lt;ansi_white&gt; first.&lt;reset&gt;\n&#34;)
@@ -1595,8 +1671,9 @@ function mudcast.live(title, allowClips)
   forgetSharingReport()
   mudcast.pairing = true
   mudcast.allowClips = clips
-  cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Requesting pairing code... (clips: %s)&lt;reset&gt;\n&#34;, clips and &#34;on&#34; or &#34;off&#34;))
-  sendGMCP(&#34;MUDcast.Pair &#34; .. yajl.to_string({ title = title or &#34;&#34;, allow_clips = clips, sharing = sharing }))
+  mudcast.announceDiscord = announce
+  cecho(string.format(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Requesting pairing code... (clips: %s, Discord announce: %s)&lt;reset&gt;\n&#34;, clips and &#34;on&#34; or &#34;off&#34;, announce and &#34;on&#34; or &#34;off&#34;))
+  sendGMCP(&#34;MUDcast.Pair &#34; .. yajl.to_string({ title = title or &#34;&#34;, allow_clips = clips, announce_discord = announce, sharing = sharing }))
 end
 
 -- Named setMask so it does not collide with the mudcast.mask state string.
@@ -1624,6 +1701,7 @@ end
 function mudcast.stop()
   mudcast.pairing = false
   mudcast.allowClips = false
+  mudcast.announceDiscord = false
   mudcast.clearPending()
   sendGMCP(&#34;MUDcast.Stop {}&#34;)
 end
@@ -1747,6 +1825,7 @@ function mudcast.onStatus()
     mudcast.mask = &#34;none&#34;
     mudcast.effectiveDelay = 0
     mudcast.allowClips = false
+    mudcast.announceDiscord = false
   end
 
   if mudcast.state == &#34;live&#34; or mudcast.state == &#34;stopped&#34; or mudcast.state == &#34;ended&#34; then
@@ -1813,6 +1892,7 @@ function mudcast.onConnection()
   mudcast.clearPending()
   mudcast.pairing = false
   mudcast.allowClips = false
+  mudcast.announceDiscord = false
   mudcast.state = &#34;stopped&#34;
   mudcast.mask = &#34;none&#34;
   mudcast.url = &#34;&#34;
@@ -1841,6 +1921,58 @@ DarkPawns.on(&#34;mudcast.disconnect&#34;, &#34;sysDisconnectEvent&#34;, mudcast
 -- that shadowed one would change what the game hears. &#34;dp&#34; only manages the
 -- package itself and out-of-band GMCP controls (such as MUDcast).
 
+-- One leading &#34;dp live&#34; option: a bare keyword opts in, &#34;keyword on/off&#34;
+-- spells the choice explicitly, and the title may follow either form.
+-- Returns the remaining title (raw and lower), the choice, and whether
+-- the keyword was consumed.
+local function consumeLiveOption(rest, restLower, keyword)
+  if restLower == keyword then
+    return &#34;&#34;, &#34;&#34;, true, true
+  end
+  if restLower:sub(1, #keyword + 1) ~= keyword .. &#34; &#34; then
+    return rest, restLower, nil, false
+  end
+  local after = rest:sub(#keyword + 2)
+  local afterLower = restLower:sub(#keyword + 2)
+  if afterLower == &#34;on&#34; then
+    return &#34;&#34;, &#34;&#34;, true, true
+  elseif afterLower == &#34;off&#34; then
+    return &#34;&#34;, &#34;&#34;, false, true
+  elseif afterLower:sub(1, 3) == &#34;on &#34; then
+    return after:sub(4), afterLower:sub(4), true, true
+  elseif afterLower:sub(1, 4) == &#34;off &#34; then
+    return after:sub(5), afterLower:sub(5), false, true
+  end
+  return after, afterLower, true, true
+end
+
+-- The options after &#34;dp live&#34;: clips and the Discord announcement, in
+-- either order and combined. Both default off, and a repeated option&#39;s
+-- last spelling wins. The title keeps its case from the raw input.
+local function parseLiveOptions(rest, restLower)
+  local clips, announce = false, false
+  while rest ~= &#34;&#34; do
+    local nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, &#34;clips&#34;)
+    if used then
+      clips = value
+    else
+      nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, &#34;discord&#34;)
+      if not used then
+        nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, &#34;announce_discord&#34;)
+      end
+      if not used then
+        nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, &#34;announce&#34;)
+      end
+      if not used then
+        break
+      end
+      announce = value
+    end
+    rest, restLower = nextRest, nextLower
+  end
+  return rest, clips, announce
+end
+
 function DarkPawns.command(argument)
   local raw = (argument or &#34;&#34;):gsub(&#34;^%s+&#34;, &#34;&#34;):gsub(&#34;%s+$&#34;, &#34;&#34;):gsub(&#34;%s+&#34;, &#34; &#34;)
   local lower = raw:lower()
@@ -1868,33 +2000,15 @@ function DarkPawns.command(argument)
   elseif lower:sub(1, 6) == &#34;share &#34; then
     DarkPawns.mudcast.share(raw:sub(7))
   elseif lower == &#34;live&#34; then
-    -- Consent step: explain the typed stream and arm title + clips (off
-    -- by default); sends nothing.
-    DarkPawns.mudcast.askLive(&#34;&#34;, false)
-  elseif lower == &#34;live clips&#34; then
-    DarkPawns.mudcast.askLive(&#34;&#34;, true)
-  elseif lower:sub(1, 11) == &#34;live clips &#34; then
-    -- &#34;live clips &#34; is 11 chars. Bare &#34;clips&#34; opts in; &#34;clips on/off&#34;
-    -- spells the same choice explicitly. Title keeps its case from raw.
-    local rest = raw:sub(12)
-    local restLower = lower:sub(12)
-    if restLower == &#34;on&#34; then
-      DarkPawns.mudcast.askLive(&#34;&#34;, true)
-    elseif restLower == &#34;off&#34; then
-      DarkPawns.mudcast.askLive(&#34;&#34;, false)
-    elseif restLower:sub(1, 3) == &#34;on &#34; then
-      DarkPawns.mudcast.askLive(raw:sub(15), true)
-    elseif restLower:sub(1, 4) == &#34;off &#34; then
-      DarkPawns.mudcast.askLive(raw:sub(16), false)
-    else
-      DarkPawns.mudcast.askLive(rest, true)
-    end
+    -- Consent step: explain the typed stream and arm title + clips +
+    -- Discord announce (both off by default); sends nothing.
+    DarkPawns.mudcast.askLive(&#34;&#34;, false, false)
   elseif lower == &#34;live confirm&#34; then
     if DarkPawns.mudcast.pending then
-      -- Send ONLY the previously reviewed title + clips choice.
-      DarkPawns.mudcast.live(DarkPawns.mudcast.pendingTitle or &#34;&#34;, DarkPawns.mudcast.pendingAllowClips == true)
+      -- Send ONLY the previously reviewed title + clips + Discord choices.
+      DarkPawns.mudcast.live(DarkPawns.mudcast.pendingTitle or &#34;&#34;, DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     else
-      cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Nothing to confirm: no reviewed stream is pending, so nothing was sent. Type &lt;yellow&gt;dp live [title]&lt;reset&gt;&lt;ansi_white&gt; (or &lt;yellow&gt;dp live clips [title]&lt;reset&gt;&lt;ansi_white&gt; for clips) to review it first.&lt;reset&gt;\n&#34;)
+      cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Nothing to confirm: no reviewed stream is pending, so nothing was sent. Type &lt;yellow&gt;dp live [title]&lt;reset&gt;&lt;ansi_white&gt; (or &lt;yellow&gt;dp live clips [title]&lt;reset&gt;&lt;ansi_white&gt; for clips, &lt;yellow&gt;dp live discord [title]&lt;reset&gt;&lt;ansi_white&gt; for a Discord announcement) to review it first.&lt;reset&gt;\n&#34;)
     end
   elseif lower:sub(1, 13) == &#34;live confirm &#34; then
     -- Confirm-with-title sends only when it exactly matches the reviewed
@@ -1902,16 +2016,19 @@ function DarkPawns.command(argument)
     -- nothing is sent -- and re-previewed for a fresh review.
     local wanted = raw:sub(14)
     if DarkPawns.mudcast.pending and wanted == (DarkPawns.mudcast.pendingTitle or &#34;&#34;) then
-      DarkPawns.mudcast.live(wanted, DarkPawns.mudcast.pendingAllowClips == true)
+      DarkPawns.mudcast.live(wanted, DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     elseif DarkPawns.mudcast.pending then
       cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Title changed since review -- nothing was sent. Review the new options, then confirm:&lt;reset&gt;\n&#34;)
-      DarkPawns.mudcast.askLive(wanted, DarkPawns.mudcast.pendingAllowClips == true)
+      DarkPawns.mudcast.askLive(wanted, DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     else
       cecho(&#34;\n&lt;ansi_white&gt;[ MUDcast ] Nothing reviewed yet -- nothing was sent. Review these options first, then confirm:&lt;reset&gt;\n&#34;)
-      DarkPawns.mudcast.askLive(wanted, false)
+      DarkPawns.mudcast.askLive(wanted, false, false)
     end
   elseif lower:sub(1, 5) == &#34;live &#34; then
-    DarkPawns.mudcast.askLive(raw:sub(6), false)
+    -- Optional leading clips/discord options (either order, combined);
+    -- the rest is the title, case preserved from raw. Both default off.
+    local title, clips, announce = parseLiveOptions(raw:sub(6), lower:sub(6))
+    DarkPawns.mudcast.askLive(title, clips, announce)
   elseif lower == &#34;mask&#34; then
     if DarkPawns.mudcast.mask == &#34;map&#34; then
       DarkPawns.mudcast.setMask(&#34;none&#34;)
@@ -1936,22 +2053,31 @@ function DarkPawns.command(argument)
     DarkPawns.mudcast.stop()
   else
     cecho(string.format(&#34;\n&lt;ansi_white&gt;[ Dark Pawns %s ]&lt;reset&gt;\n&#34;, DarkPawns.version))
-    cecho(&#34;  &lt;yellow&gt;dp hide&lt;reset&gt;   - hide the dock\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp show&lt;reset&gt;   - bring it back\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp clear&lt;reset&gt;  - clear the main window (the game&#39;s clear can&#39;t in Mudlet)\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp clear chat&lt;reset&gt; - clear the chat window\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp tab &lt;chat|room|gear&gt;&lt;reset&gt; - switch the lower dock tab\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp map&lt;reset&gt;    - load the world map (replaces this profile&#39;s map)\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp share&lt;reset&gt;  - see or change what a MUDcast stream may include (sends nothing)\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp live [title]&lt;reset&gt; - review typed MUDcast streaming, title and clips (sends nothing; clips off)\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp live clips [on|off] [title]&lt;reset&gt; - review with clips on/off (bare clips = on; sends nothing)\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp live confirm&lt;reset&gt; - send only the reviewed title, clips and sharing choices, request a pairing code (GMCP only)\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp mask&lt;reset&gt;   - suppress room view and map data in the MUDcast stream\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp blackout&lt;reset&gt; - black out everything in the MUDcast stream\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp unmask&lt;reset&gt; - clear the MUDcast mask\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp panic&lt;reset&gt;  - purge MUDcast delay buffer and black out\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp clip [title]&lt;reset&gt; - request a MUDcast clip (saved only if the hub acks)\n&#34;)
-    cecho(&#34;  &lt;yellow&gt;dp stop&lt;reset&gt;   - stop the MUDcast stream\n&#34;)
+    cecho(&#34;  Live reviews send nothing; clips and Discord announce start off.\n&#34;)
+    -- One dash column for every row, and no printed line over 80 visible
+    -- columns: the command field is padded to the longest command.
+    local helpRows = {
+      { &#34;dp hide&#34;, &#34;hide the dock&#34; },
+      { &#34;dp show&#34;, &#34;bring it back&#34; },
+      { &#34;dp clear&#34;, &#34;clear the main window&#34; },
+      { &#34;dp clear chat&#34;, &#34;clear the chat window&#34; },
+      { &#34;dp tab &lt;chat|room|gear&gt;&#34;, &#34;switch the lower dock tab&#34; },
+      { &#34;dp map&#34;, &#34;load world map (replaces hand-made)&#34; },
+      { &#34;dp share&#34;, &#34;see/change MUDcast sharing; sends nothing&#34; },
+      { &#34;dp live [title]&#34;, &#34;review a live stream; sends nothing&#34; },
+      { &#34;dp live clips [on|off] [title]&#34;, &#34;review with clips on/off (bare = on)&#34; },
+      { &#34;dp live discord [on|off] [title]&#34;, &#34;review Discord announce on/off (bare = on)&#34; },
+      { &#34;dp live confirm&#34;, &#34;send reviewed options, request pairing code&#34; },
+      { &#34;dp mask&#34;, &#34;suppress room view/map in the stream&#34; },
+      { &#34;dp blackout&#34;, &#34;black out everything when live&#34; },
+      { &#34;dp unmask&#34;, &#34;clear the MUDcast mask&#34; },
+      { &#34;dp panic&#34;, &#34;purge the delay buffer and black out&#34; },
+      { &#34;dp clip [title]&#34;, &#34;request a clip; hub ack saves it&#34; },
+      { &#34;dp stop&#34;, &#34;stop the MUDcast stream&#34; },
+    }
+    for _, row in ipairs(helpRows) do
+      cecho(string.format(&#34;  &lt;yellow&gt;%-32s&lt;reset&gt; - %s\n&#34;, row[1], row[2]))
+    end
     cecho(&#34;  Double-click a room on the map to walk there.\n&#34;)
   end
 end

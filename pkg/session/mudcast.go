@@ -36,7 +36,10 @@ var mudcastAckTimeout = 10 * time.Second
 
 // MUDcastConfig configures server-initiated GMCP MUDcast 1 streaming
 // (RFC 8628 device pairing + structural privacy output tee).
-// An empty HubURL disables MUDcast.
+// An empty HubURL disables MUDcast. There is deliberately no go-live
+// callback: a stream that has just connected is not yet public, and the
+// only announcement path is the evidence-gated watcher in
+// mudcast_announce.go.
 type MUDcastConfig struct {
 	HubURL      string
 	PublicURL   string
@@ -48,7 +51,6 @@ type MUDcastConfig struct {
 	Domain      string
 	SigningKey  string
 	SigningKID  string
-	OnGoLive    func(charName, title, watchURL string)
 	HTTPClient  *http.Client
 }
 
@@ -191,6 +193,14 @@ type mudcastState struct {
 	// under. Guarded by mu.
 	promptArm      uint64
 	promptArmSince time.Time
+	// liveAt is when the hub accepted this stream, on the server clock; the
+	// announcement watcher's horizon counts from it. announceBlocked is set
+	// when the stream blacked out (panic or blackout mask) and clears only
+	// with the stream. announceDone is closed by the stream's announcement
+	// watcher when it exits. All guarded by mu.
+	liveAt          time.Time
+	announceBlocked bool
+	announceDone    chan struct{}
 }
 
 type (
@@ -203,6 +213,13 @@ type (
 		DelaySec   int             `json:"delay_sec"`
 		AllowClips *bool           `json:"allow_clips"`
 		Sharing    *MUDcastSharing `json:"sharing"`
+		// AnnounceDiscord is the broadcaster's opt-in to one go-live
+		// announcement on the server's Discord once the stream is publicly
+		// watchable. It is the broadcaster's yes; the operator's is the
+		// notification routing, and neither implies the other. Absent, as on
+		// every client that predates it, or false: the stream is never
+		// announced.
+		AnnounceDiscord *bool `json:"announce_discord"`
 	}
 	mudcastPairCode struct {
 		Code              string `json:"code"`
@@ -338,6 +355,9 @@ func (s *Session) handleMUDcastPair(payload string) {
 	if req.AllowClips != nil {
 		allowClips = *req.AllowClips
 	}
+	// The announcement opt-in is read like clips: off unless the client
+	// says yes for this stream. The server never infers it.
+	announceDiscord := req.AnnounceDiscord != nil && *req.AnnounceDiscord
 	reqDelay := max(req.DelaySec, 0)
 
 	charName := body.owner.GetName()
@@ -394,6 +414,7 @@ func (s *Session) handleMUDcastPair(payload string) {
 		delaySec:   delaySec,
 		floor:      floor,
 		allowClips: allowClips,
+		announce:   announceDiscord,
 		sharing:    sharing,
 	}
 
@@ -452,7 +473,10 @@ type mudcastPollParams struct {
 	// floor is the policy-frozen least delay (see handleMUDcastPair).
 	floor      int
 	allowClips bool
-	sharing    *MUDcastSharing // nil: legacy room-only scope
+	// announce is the broadcaster's opt-in to a Discord go-live
+	// announcement for this stream (pair payload announce_discord).
+	announce bool
+	sharing  *MUDcastSharing // nil: legacy room-only scope
 }
 
 func derefMUDcastSharing(s *MUDcastSharing) MUDcastSharing {
@@ -717,6 +741,10 @@ func (s *Session) pollMUDcastDevice(
 		s.mudcast.panicCh = panicCh
 		s.mudcast.ackCh = ackCh
 		s.mudcast.suppress.Store(false)
+		liveAt := time.Now()
+		s.mudcast.liveAt = liveAt
+		s.mudcast.announceBlocked = false
+		s.mudcast.announceDone = nil
 		// Do not let a policy save observe half of the pairing-to-live
 		// transition. The session lock is always taken before the policy lock.
 		mudcastPolicies.mu.Lock()
@@ -727,6 +755,14 @@ func (s *Session) pollMUDcastDevice(
 
 		go s.runMUDcastEmitLoop(emitCtx, gen, prod, emitQueue, panicCh, ackCh, emitDone, tok.StreamID, cfg.PublicURL, welcome.WatchURL, welcome.EffectiveDelay)
 
+		// Nothing is posted because a stream connected: the watcher waits out
+		// the delay and requires the hub's public directory to list the stream
+		// before one announcement can be queued (mudcast_announce.go). It is
+		// attached before the player reads the stream as live, so whether this
+		// stream has a watcher is settled by the time anything observes the
+		// stream at all.
+		s.startMUDcastAnnounce(cfg, gen, params, tok.StreamID, welcome.WatchURL, liveAt)
+
 		s.sendMUDcastGMCP("MUDcast.Status", mudcastStatus{
 			State:             "live",
 			URL:               welcome.WatchURL,
@@ -735,7 +771,6 @@ func (s *Session) pollMUDcastDevice(
 			Mask:              mudcast.MaskNone,
 			Sharing:           params.sharing,
 		})
-		invokeMUDcastGoLive(cfg.OnGoLive, params.charName, params.title, welcome.WatchURL)
 		return
 	}
 }
@@ -778,18 +813,6 @@ func buildMUDcastAttestation(cfg MUDcastConfig, charName, broadcasterType string
 		return nil, err
 	}
 	return att, nil
-}
-
-func invokeMUDcastGoLive(fn func(charName, title, watchURL string), charName, title, watchURL string) {
-	if fn == nil {
-		return
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			slog.Warn("MUDcast OnGoLive hook panicked", "player", charName, "panic", r)
-		}
-	}()
-	fn(charName, title, watchURL)
 }
 
 func (s *Session) mudcastEpoch() uint64 {
@@ -1090,6 +1113,11 @@ func (s *Session) handleMUDcastMask(payload string) {
 		return
 	}
 	confirmed := s.mudcast.mask
+	if mode == mudcast.MaskBlackout {
+		// A blackout ends this stream's chance of an announcement, for
+		// good: unmasking later does not restore it.
+		s.mudcast.announceBlocked = true
+	}
 	// Local suppress engages immediately (fail closed): nothing publishes
 	// under the old mask while the change is unacked. It clears only on
 	// the hub's "s" ack for a non-blackout mask. The epoch bump (plus
@@ -1133,7 +1161,8 @@ func (s *Session) handleMUDcastPanic(payload string) {
 	}
 	// Prompt local blackout first: suppress and drop everything buffered
 	// before the hub purge is even attempted, so no queued frame can beat
-	// the panic to publication.
+	// the panic to publication. The announcement is over for this stream.
+	s.mudcast.announceBlocked = true
 	s.mudcast.suppress.Store(true)
 	s.mudcast.mask = mudcast.MaskBlackout
 	s.mudcast.maskEpoch++
@@ -1285,6 +1314,9 @@ func (s *Session) stopMUDcastInternal(reason string) {
 	s.mudcast.panicCh = nil
 	s.mudcast.ackCh = nil
 	s.mudcast.sharing = MUDcastSharing{}
+	s.mudcast.liveAt = time.Time{}
+	s.mudcast.announceBlocked = false
+	s.mudcast.announceDone = nil
 	s.mudcast.suppress.Store(true)
 	s.mudcast.setLive(false)
 	if emitQueue != nil {

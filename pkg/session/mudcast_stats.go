@@ -11,10 +11,15 @@ import (
 // Native stat surfaces for a MUDcast stream: the broadcaster's own score,
 // prompt and equipment, restated for viewers from the same typed fields the
 // game prints. Nothing here reads the player's output buffer. Each surface
-// builds its text from character fields and hands it to captureMUDcastEvent
-// (the policy lane: sanitize, trusted colours, policy AND per-stream opt-in,
-// mask). The text is plain: it carries no escape sequence, so the only
-// colour a viewer can receive is one that lane adds itself.
+// builds its text from character fields and hands it to the capture lane
+// (the policy lane: own body, trusted colours, policy AND per-stream opt-in,
+// mask, private room). The score is plain text for captureMUDcastEvent, which
+// sanitizes, trims and repaints it. The prompt and the equipment are rendered
+// by the presentation helpers (mudcast_present.go) and captured through
+// captureMUDcastStyled as they were rendered: the prompt carries the game's
+// own colour for each vital and the blank line the game put before it, and
+// the equipment keeps do_equipment's spacing. Either way the only escapes a
+// viewer can receive are the stream palette's, checked at the capture lane.
 //
 // What is deliberately never streamed, whichever category is on:
 //   - another body. A switched immortal's mobile, a borrowed body and a
@@ -26,6 +31,12 @@ import (
 //   - player-authored free text. The title (a free string shown by who) is
 //     left out of the stream's rank line, and the custom prompt layout is
 //     never echoed: the stream prompt is built from vitals only.
+//   - a name the game wrote into an item at run time. A worn item is named
+//     by its prototype's short description, and only while nothing has
+//     rewritten the instance's name (mudcastStatsEquipmentName): the mold
+//     skill's text, the name an item takes from its wearer, a script's or a
+//     builder's string, and every object made without a prototype are
+//     "Something.".
 //
 // Wealth and clan membership are their own category, "score_full", so the
 // standard "score" policy never carries them.
@@ -65,17 +76,58 @@ func (s *Session) captureMUDcastStatsEquipment(p *game.Player) {
 	if !s.mudcastStatsOwnBody(p) {
 		return
 	}
-	s.captureMUDcastEvent(p, mudcastStatsCatEquipment, mudcastStatsEquipmentText(p))
+	s.captureMUDcastStyled(p, mudcastStatsCatEquipment, mudcastStatsEquipmentStyled(p))
+}
+
+// captureMUDcastPromptFlush is the prompt pass's share of a flush: call it
+// when the player's own prompt pass flushed output that included something
+// the stream carried, so the stream never carries more prompts than the game
+// printed. It offers the stream prompt or, on a stream that was paired with
+// a scope and withheld the prompt, the blank line the game put before it and
+// nothing else (captureMUDcastRoundBreak): a combat-only stream keeps the
+// separation between rounds that the player's screen has, and learns no
+// vital. A legacy room-only pairing is offered nothing, as before
+// (mudcastScoped).
+//
+// framed is whether that pass put process_output's blank line between the
+// flushed text and the prompt (src/comm.c:1630-1632): it did unless the
+// player plays compact.
+func (s *Session) captureMUDcastPromptFlush(p *game.Player, framed bool) {
+	if !s.mudcastStreamAllows(mudcastStatsCatPrompt) {
+		if s.mudcastScoped() {
+			s.captureMUDcastRoundBreak(p, framed)
+		}
+		return
+	}
+	s.captureMUDcastStatsPrompt(p, framed)
+}
+
+// mudcastScoped reports whether the stream was paired with a sharing
+// object: a scope the player asked for, narrowed by the policy in force. The
+// zero scope is the legacy room-only pairing, which predates scopes; its
+// text is the room view alone, and it is what it was. It is the one place
+// the stream's own framing asks how the stream was paired: the blank line
+// belongs to streams that chose what to carry, not to a pairing that never
+// chose anything.
+func (s *Session) mudcastScoped() bool {
+	if s == nil {
+		return false
+	}
+	s.mudcast.mu.Lock()
+	defer s.mudcast.mu.Unlock()
+	return s.mudcast.sharing != (MUDcastSharing{})
 }
 
 // captureMUDcastStatsPrompt streams one prompt line built from p's vitals
-// and combat condition. Call it when the player's own prompt pass flushes
-// output, so the stream never carries more prompts than the game printed.
-func (s *Session) captureMUDcastStatsPrompt(p *game.Player) {
+// and combat condition, framed as the flush that showed it was: the blank
+// line first when framed, as on the player's screen, and not for a compact
+// player. It is the prompt category alone: with the category not in the
+// stream's scope nothing is published, here or anywhere else.
+func (s *Session) captureMUDcastStatsPrompt(p *game.Player, framed bool) {
 	if !s.mudcastStatsOwnBody(p) {
 		return
 	}
-	s.captureMUDcastEvent(p, mudcastStatsCatPrompt, mudcastStatsPromptText(p))
+	s.captureMUDcastStyled(p, mudcastStatsCatPrompt, mudcastStatsPromptStyled(p, framed))
 }
 
 // mudcastStatsEvent is one category's line block, handed to
@@ -226,38 +278,50 @@ func mudcastStatsScoreEvents(s *Session, p *game.Player) []mudcastStatsEvent {
 	return events
 }
 
-// mudcastStatsPromptText is make_prompt's vitals and combat fields as one
-// CRLF-terminated line (src/comm.c:1083-1147), built from p's typed values
-// with the game's own promptVital and promptCombatSegment, so the target and
-// tank conditions are the same coarse buckets and the same visibility-
-// resolved names the player reads. It is the same line whatever the
-// broadcaster's prompt preferences and infobar mode, and it never carries
-// make_prompt's wizinvis prefix, the AFK and INACTIVE markers, or any input.
-func mudcastStatsPromptText(p *game.Player) string {
+// mudcastStatsPromptStyled is make_prompt's vitals and combat fields
+// (src/comm.c:1083-1147), built from p's typed values with the game's own
+// promptVital and promptCombatSegment at full colour: numbers green, yellow
+// or red by the game's thresholds, target and tank conditions red, with the
+// same coarse buckets and visibility-resolved names the player reads. It is
+// the same line whatever the broadcaster's prompt preferences, colour level
+// and infobar mode, and it never carries make_prompt's wizinvis prefix, the
+// AFK and INACTIVE markers, or any input.
+//
+// framed is whether the prompt pass put process_output's blank line between
+// the flushed text and the prompt (src/comm.c:1630-1632). The stream keeps
+// that frame: the leading CRLF is there for a player who does not play
+// compact, as on the player's own screen, and absent for one who does. The
+// trailing CRLF is the one the game sends when more output interrupts the
+// prompt (src/comm.c:1637-1642).
+func mudcastStatsPromptStyled(p *game.Player, framed bool) mudcastStyledText {
 	if p == nil {
-		return ""
+		return mudcastStyledText{}
 	}
 	var b strings.Builder
-	b.WriteString(promptVital(p.GetHP(), p.GetMaxHP(), "H", false))
-	b.WriteString(promptVital(p.GetMana(), p.GetMaxMana(), "M", false))
-	b.WriteString(promptVital(p.GetMove(), p.GetMaxMove(), "V", false))
+	if framed {
+		b.WriteString("\r\n")
+	}
+	b.WriteString(promptVital(p.GetHP(), p.GetMaxHP(), "H", true))
+	b.WriteString(promptVital(p.GetMana(), p.GetMaxMana(), "M", true))
+	b.WriteString(promptVital(p.GetMove(), p.GetMaxMove(), "V", true))
 	if target := p.GetFightingBody(); target != nil {
-		name, _ := game.OneArgument(game.PersName(target, p))
+		name, _ := game.OneArgument(mudcastPromptName(target, p))
 		if len(name) > 0 && name[0] >= 'a' && name[0] <= 'z' {
 			name = string(name[0]-'a'+'A') + name[1:]
 		}
-		b.WriteString(promptCombatSegment(name, target, false))
+		b.WriteString(promptCombatSegment(name, target, true))
 		if tank := target.GetFightingBody(); tank != nil {
-			b.WriteString(promptCombatSegment(game.PersName(tank, p), tank, false))
+			b.WriteString(promptCombatSegment(mudcastPromptName(tank, p), tank, true))
 		}
 	}
-	return strings.TrimRight(b.String(), " ") + " >\r\n"
+	b.WriteString("> \r\n")
+	return mudcastStyledText{b.String()}
 }
 
 // mudcastStatsWearWhere is the fixed-width label do_equipment prints before
 // each item, by C WEAR_ position (src/constants.c; the same table as the
-// game layer's cWearWhere). Trailing spaces are load-bearing there; the
-// stream keeps the alignment and trims the line's end instead.
+// game layer's cWearWhere). Trailing spaces are load-bearing there: they put
+// every item name in the same column, and the stream keeps them.
 var mudcastStatsWearWhere = [...]string{
 	"<used as light>      ",
 	"<worn on finger>     ",
@@ -283,11 +347,25 @@ var mudcastStatsWearWhere = [...]string{
 	"<hovering near head> ",
 }
 
-// mudcastStatsEquipmentText renders do_equipment (src/act.informative.c:
-// 1470-1495) for the player's own body: C's WEAR_ order, the item the player
-// can see by its short description, "Something." otherwise. The equipment
-// flag annotations ((glowing), (covered), ...) are left out: the stream
-// names what is worn, not how the game decorates it.
+// mudcastStatsEquipmentText is do_equipment's listing (src/act.informative.c:
+// 1470-1495) for the player's own body, line by line as the game writes it:
+// C's WEAR_ order, the label, then the item; " Nothing." (the game's leading
+// space included) when nothing is worn.
+//
+// An item the player cannot see is the game's own "Something."
+// (src/act.informative.c:1488), one line each, and nothing more: its glow
+// would describe it. An item the player can see is named by
+// mudcastStatsEquipmentName — the rule the carried-items lane established
+// (mudcastInventoryName, mudcast_inventory.go): its prototype's short
+// description, and only while nothing has rewritten the instance's name —
+// and, when the stream may not name it, is "Something." as well: what the
+// player's own screen calls it is not the rule for what a name may say.
+//
+// A named item keeps the glow show_obj_to_char appends to it — (blue glow),
+// (yellow glow), (glowing), each as the player's own affects reveal it, in
+// C's order (game.ObjectGlowAnnotations). The other annotations are left
+// out: (invisible), (humming) and (covered) state an extra flag or how the
+// item is worn, and no lane has been granted them.
 func mudcastStatsEquipmentText(p *game.Player) string {
 	var b strings.Builder
 	b.WriteString("You are using:\r\n")
@@ -300,8 +378,14 @@ func mudcastStatsEquipmentText(p *game.Player) string {
 			}
 			found = true
 			b.WriteString(mudcastStatsWearWhere[slot])
-			if game.ChCanSeeObj(p, item) {
-				b.WriteString(strings.TrimRight(item.GetShortDesc(), " "))
+			// A named item is one the player can see: the gate is inside
+			// mudcastStatsEquipmentName, so the glow only ever follows a name
+			// the player reads.
+			if name, named := mudcastStatsEquipmentName(p, item); named {
+				// The name, then the glow the player reads after it
+				// (show_obj_to_char, src/act.informative.c:124-176).
+				b.WriteString(name)
+				b.WriteString(game.ObjectGlowAnnotations(p, item))
 			} else {
 				b.WriteString("Something.")
 			}
@@ -312,6 +396,53 @@ func mudcastStatsEquipmentText(p *game.Player) string {
 		b.WriteString(" Nothing.\r\n")
 	}
 	return b.String()
+}
+
+// mudcastStatsEquipmentStyled is the equipment listing as the stream prints
+// it: the text above, each line in the stream's colour for equipment and
+// closed before its line break, the label's padding and the leading space of
+// " Nothing." kept. The game's do_equipment paints nothing; the colour is
+// the stream's own, the one v1.0.5 gave this category.
+func mudcastStatsEquipmentStyled(p *game.Player) mudcastStyledText {
+	return mudcastStyleLines(mudcastEventSGR[mudcastStatsCatEquipment], mudcastStatsEquipmentText(p))
+}
+
+// mudcastStatsEquipmentName is the name the stream may give an item p wears,
+// and ok whether it may give one at all.
+//
+// do_equipment names an item the player can see by the instance's short
+// description as it stands, and that field is not world text: the mold skill
+// writes the player's own words into it; an item that takes its wearer's
+// name, a script's table_to_obj, a builder's string command and the making
+// of a severed head write their own; and money, corpses and mail are made
+// without a prototype. So the stream does not restate that field. Its one
+// name for an item is the one the inventory stream gives a carried item
+// (mudcastInventoryName): the prototype's short description, and only
+// while nothing has rewritten the instance's.
+//
+// ok is false for no player, for no item, for an item p cannot see — and then
+// the glow must not follow either (game.ObjectGlowAnnotations) — and for
+// every item mudcastInventoryName does not name. Nothing else is written in
+// the name's place: there is no fallback to the instance's own name,
+// whatever it holds.
+//
+// The name is returned as the world file stores it, not trimmed, so the
+// glow follows it at the game's spacing: a stored trailing space is the
+// game's double space. It can differ from mudcastInventoryName's trimmed
+// name by spaces and tabs only. A stored name with a line break or a
+// control byte at either end would not stay on one line, and is not named.
+func mudcastStatsEquipmentName(p *game.Player, item *game.ObjectInstance) (name string, ok bool) {
+	// The field the player reads is short_description as it stands: mode 1
+	// of show_obj_to_char copies it (src/act.informative.c:102-104).
+	// A gate must close, not fail: no player and no item are checked first,
+	// because game.ChCanSeeObj does not take a nil player.
+	if p == nil || item == nil || !game.ChCanSeeObj(p, item) {
+		return "", false
+	}
+	if _, named := mudcastInventoryName(item); !named || mudcastMultiline(item.Prototype.ShortDesc) {
+		return "", false
+	}
+	return item.Prototype.ShortDesc, true
 }
 
 // The three helpers below restate cmdScore's derived lines from the same

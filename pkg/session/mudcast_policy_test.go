@@ -114,15 +114,40 @@ func TestMUDcastPolicyDefaultsAndWireShape(t *testing.T) {
 	if got := DefaultMUDcastPolicy(); got != want {
 		t.Errorf("DefaultMUDcastPolicy() = %+v, want %+v", got, want)
 	}
+	if DefaultMUDcastPolicy().Inventory {
+		t.Error("the first-run policy has inventory on; a category added after the fact starts off")
+	}
+	for name, on := range everydayPolicyFields(DefaultMUDcastPolicy()) {
+		if on {
+			t.Errorf("the first-run policy has %s on; a category added after the fact starts off", name)
+		}
+	}
 	raw, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The order is encoding/json's: it is also the exact key set, and a new
 	// field fails here until this string says so.
-	const wire = `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false}`
+	const wire = `{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false,"inventory":false,"consume":false,"movement":false,"trade":false,"autoloot":false}`
 	if string(raw) != wire {
 		t.Errorf("policy JSON = %s, want %s", raw, wire)
+	}
+	// A policy file saved before the inventory category existed has no key
+	// for it, and must load with the category off.
+	var preInventory MUDcastPolicy
+	if err := json.Unmarshal([]byte(`{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false}`), &preInventory); err != nil || preInventory.Inventory {
+		t.Errorf("a policy file without an inventory key loaded as %+v, %v; want inventory off", preInventory, err)
+	}
+	// The same for a file saved after the inventory category but before the
+	// everyday ones: no key for them, and every one of them loads off.
+	var preEveryday MUDcastPolicy
+	if err := json.Unmarshal([]byte(`{"enabled":true,"delay_sec":30,"combat":true,"prompt":true,"equipment":true,"socials":true,"score":"standard","say":"mine","channels":false,"inventory":true}`), &preEveryday); err != nil {
+		t.Fatalf("a policy file without the everyday keys did not decode: %v", err)
+	}
+	for name, on := range everydayPolicyFields(preEveryday) {
+		if on {
+			t.Errorf("a policy file without a %s key loaded it on", name)
+		}
 	}
 	// A non-integer delay_sec is refused by the decoder rather than read as 0.
 	var fromZero MUDcastPolicy
@@ -130,11 +155,62 @@ func TestMUDcastPolicyDefaultsAndWireShape(t *testing.T) {
 		t.Error("policy with a non-integer delay_sec decoded, want error")
 	}
 	var zero MUDcastSharing
-	if raw, err := json.Marshal(zero); err != nil || string(raw) != `{"combat":false,"prompt":false,"equipment":false,"socials":false,"score":"","say":"","channels":false}` {
+	if raw, err := json.Marshal(zero); err != nil || string(raw) != `{"combat":false,"prompt":false,"equipment":false,"socials":false,"score":"","say":"","channels":false,"inventory":false,"consume":false,"movement":false,"trade":false,"autoloot":false}` {
 		t.Errorf("sharing JSON = %s, %v", raw, err)
 	}
 	if zero.allows(MUDcastEventCombat) {
 		t.Error("the zero sharing must allow nothing")
+	}
+	// The request of a client that predates the inventory category has no key
+	// for it. It decodes as handleMUDcastPair decodes it, and the scope it
+	// narrows to does not allow the category.
+	var oldClient mudcastPairRequest
+	if err := json.Unmarshal([]byte(policyTestSharing), &oldClient); err != nil || oldClient.Sharing == nil {
+		t.Fatalf("the old client's request did not decode: %+v, %v", oldClient, err)
+	}
+	if oldClient.Sharing.Inventory {
+		t.Errorf("an old client's request asks for inventory: %+v", oldClient.Sharing)
+	}
+	// Nor for any everyday category, whether the client predates inventory
+	// (the request above) or only the everyday ones.
+	var inventoryEraClient mudcastPairRequest
+	if err := json.Unmarshal([]byte(inventoryTestSharing), &inventoryEraClient); err != nil || inventoryEraClient.Sharing == nil {
+		t.Fatalf("the inventory-era client's request did not decode: %+v, %v", inventoryEraClient, err)
+	}
+	for _, old := range []*MUDcastSharing{oldClient.Sharing, inventoryEraClient.Sharing} {
+		if name, on := everydaySharingFieldsOn(old); on {
+			t.Errorf("a client that predates the everyday categories asks for %s: %+v", name, old)
+		}
+	}
+	var newEverydayClient mudcastPairRequest
+	if err := json.Unmarshal([]byte(everydayTestSharing), &newEverydayClient); err != nil || newEverydayClient.Sharing == nil {
+		t.Fatalf("the new client's request did not decode: %+v, %v", newEverydayClient, err)
+	}
+	if missing := everydaySharingFieldsOff(newEverydayClient.Sharing); missing != "" {
+		t.Errorf("the new client's request does not ask for %s: %+v", missing, newEverydayClient.Sharing)
+	}
+	// Even an operator who allows the category grants none of it to that
+	// request.
+	open := DefaultMUDcastPolicy()
+	open.Inventory = true
+	if open.Narrow(*oldClient.Sharing).Inventory {
+		t.Error("an operator allowing inventory granted it to a client that did not ask")
+	}
+	// Even an operator who allows all of them grants none to a client that
+	// did not ask.
+	openEveryday := DefaultMUDcastPolicy()
+	openEveryday.Inventory = true
+	setEverydayPolicyFields(&openEveryday, true)
+	for _, old := range []*MUDcastSharing{oldClient.Sharing, inventoryEraClient.Sharing} {
+		for name, on := range everydaySharingFields(openEveryday.Narrow(*old)) {
+			if on {
+				t.Errorf("an operator allowing %s granted it to a client that did not ask (%+v)", name, *old)
+			}
+		}
+	}
+	var newClient mudcastPairRequest
+	if err := json.Unmarshal([]byte(everydayTestSharing), &newClient); err != nil || !newClient.Sharing.Inventory {
+		t.Fatalf("the new client's request does not ask for inventory: %+v, %v", newClient.Sharing, err)
 	}
 }
 
@@ -172,10 +248,38 @@ func TestMUDcastPolicyNarrowOnlyNarrows(t *testing.T) {
 	for cat, wantOK := range map[string]bool{
 		MUDcastEventCombat: true, MUDcastEventPrompt: true, MUDcastEventEquipment: true,
 		MUDcastEventSocials: true, MUDcastEventScore: true, MUDcastEventScoreFull: true, MUDcastEventSaySelf: true,
-		MUDcastEventSayOther: false, MUDcastEventChannels: false, "say": false, "": false, "Score": false,
+		MUDcastEventSayOther: false, MUDcastEventChannels: false, MUDcastEventInventory: false, "say": false, "": false, "Score": false,
+		MUDcastEventConsume: false, MUDcastEventMovement: false, MUDcastEventTrade: false, MUDcastEventAutoloot: false,
 	} {
 		if got := everything.allows(cat); got != wantOK {
 			t.Errorf("everything.allows(%q) = %v, want %v", cat, got, wantOK)
+		}
+	}
+	// Inventory, which the request above does not ask for, is granted only
+	// when the policy and the request both say so, and then allowed. So is
+	// each everyday category.
+	for name, category := range everydayEventCategoriesByName() {
+		withCategory := DefaultMUDcastPolicy()
+		for _, tc := range []struct{ policy, request, want bool }{
+			{false, true, false}, {true, false, false}, {true, true, true},
+		} {
+			setEverydayPolicyField(&withCategory, name, tc.policy)
+			request := MUDcastSharing{}
+			setEverydaySharingField(&request, name, tc.request)
+			got := withCategory.Narrow(request)
+			if on := everydaySharingFields(got)[name]; on != tc.want || got.allows(category) != tc.want {
+				t.Errorf("Narrow %s with policy=%v request=%v = %v (allows %v), want %v", name, tc.policy, tc.request, on, got.allows(category), tc.want)
+			}
+		}
+	}
+	withInventory := DefaultMUDcastPolicy()
+	for _, tc := range []struct{ policy, request, want bool }{
+		{false, true, false}, {true, false, false}, {true, true, true},
+	} {
+		withInventory.Inventory = tc.policy
+		got := withInventory.Narrow(MUDcastSharing{Inventory: tc.request})
+		if got.Inventory != tc.want || got.allows(MUDcastEventInventory) != tc.want {
+			t.Errorf("Narrow with policy=%v request=%v = inventory %v (allows %v), want %v", tc.policy, tc.request, got.Inventory, got.allows(MUDcastEventInventory), tc.want)
 		}
 	}
 	standard := everything
@@ -409,6 +513,7 @@ func TestMUDcastLegacyPairStaysRoomOnly(t *testing.T) {
 	}
 	s.captureMUDcastEvent(s.player, MUDcastEventCombat, "You hit the rat.")
 	s.captureMUDcastEvent(s.player, MUDcastEventPrompt, "<100hp 50m 100mv>")
+	s.captureMUDcastStatsInventory(s.player)
 	// The room view is the legacy stream's whole text, unchanged.
 	captureTypedRoom(s)
 	if got := waitMUDcastOutput(t, hub); got != lifecycleRoomText {
@@ -482,7 +587,7 @@ func TestCaptureMUDcastEventScopeAndSafety(t *testing.T) {
 	// Refused by the stream's scope: the default policy grants standard
 	// score, so the extra fields are out; other people's speech and
 	// channels are out whatever the scope says; unknown names are out.
-	for _, cat := range []string{MUDcastEventScoreFull, MUDcastEventSayOther, MUDcastEventChannels, "tell", "", "Combat"} {
+	for _, cat := range []string{MUDcastEventScoreFull, MUDcastEventInventory, MUDcastEventConsume, MUDcastEventMovement, MUDcastEventTrade, MUDcastEventAutoloot, MUDcastEventSayOther, MUDcastEventChannels, "tell", "", "Combat"} {
 		s.captureMUDcastEvent(s.player, cat, "must not be published")
 	}
 	s.captureMUDcastEvent(s.player, MUDcastEventCombat, " \r\n\t ")

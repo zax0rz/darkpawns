@@ -30,6 +30,11 @@ func (mudcastAdminStore) CurrentMUDcastPolicy() (admin.MUDcastPolicy, error) {
 		Score:     p.Score,
 		Say:       p.Say,
 		Channels:  p.Channels,
+		Inventory: p.Inventory,
+		Consume:   p.Consume,
+		Movement:  p.Movement,
+		Trade:     p.Trade,
+		Autoloot:  p.Autoloot,
 	}, nil
 }
 
@@ -46,6 +51,11 @@ func (mudcastAdminStore) SaveMUDcastPolicy(p admin.MUDcastPolicy) error {
 		Score:     p.Score,
 		Say:       p.Say,
 		Channels:  p.Channels,
+		Inventory: p.Inventory,
+		Consume:   p.Consume,
+		Movement:  p.Movement,
+		Trade:     p.Trade,
+		Autoloot:  p.Autoloot,
 	})
 	switch {
 	case errors.Is(err, session.ErrMUDcastPolicyBusy):

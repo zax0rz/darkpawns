@@ -72,6 +72,15 @@ type SemanticEvent struct {
 
 // RoomView contains viewer-resolved room facts used by structured clients.
 // The WebSocket adapter preserves the existing StateData/RoomState schema.
+//
+// MobAuras and AutoExits are the details look_at_room shows that the lists
+// alone cannot restate. Each is recorded only where the game prints it for
+// this viewer, so restating the view cannot show more than the viewer was
+// shown; the WebSocket adapter does not translate either.
+//
+// ItemSources is not a detail but a provenance: Items lists every object the
+// viewer can see, by the line the game prints for it, as it always did; the
+// source beside each entry says whether that line is world text.
 type RoomView struct {
 	VNum        int
 	Name        string
@@ -81,6 +90,103 @@ type RoomView struct {
 	Players     []string
 	Mobs        []string
 	Items       []string
+	// ItemSources says, for the entry of Items at the same index, where that
+	// line's text came from (ItemTextSource). Both are filled together, one
+	// source per item, and a consumer that restates Items to somebody else
+	// asks ItemSource for each entry; an index with no recorded source
+	// answers ItemTextUnstated.
+	ItemSources []ItemTextSource
+	// MobAuras are the sanctuary lines the game sent after a listed mobile's
+	// own line. A player in the room gets no entry, whatever the player's
+	// affects.
+	MobAuras []MobAuraView
+	// AutoExits is do_auto_exits' list for this viewer when the viewer's
+	// autoexit preference is on, and the line was written; nil when it is
+	// off, and no exit line was written. It is not the room's Exits above,
+	// which list every exit with a destination, closed ones included.
+	AutoExits *AutoExitsView
+}
+
+// ItemTextSource is where a listed object's line came from.
+type ItemTextSource uint8
+
+const (
+	// ItemTextUnstated is the zero value: the view did not say. A restatement
+	// vouches for nothing it was not told, so an entry with no source is
+	// treated like one whose text is not world text.
+	ItemTextUnstated ItemTextSource = iota
+	// ItemTextWorld is the prototype's long description, the text only the
+	// world files author (pkg/parser/obj.go), as the player reads it: the
+	// object still shows its prototype's line and nothing rewrote it on the
+	// instance.
+	ItemTextWorld
+	// ItemTextRuntime is a line the game wrote on the object at run time
+	// (ObjectRuntimeState.LongDesc, which GetLongDesc answers with first).
+	// It is not world text, and some of it is somebody's: a corpse's line
+	// names who died (make_corpse, src/fight.c:284), a money pile's is an
+	// amount (create_money, src/handler.c:1454-1485), the mold skill's and
+	// the string command's are a player's or a builder's words, and a
+	// severed head's carries the corpse's name. It survives a save.
+	ItemTextRuntime
+)
+
+// ItemSource is the source of the line at index i of Items. An index the
+// view has no source for answers ItemTextUnstated, never a guess.
+func (v *RoomView) ItemSource(i int) ItemTextSource {
+	if v == nil || i < 0 || i >= len(v.ItemSources) {
+		return ItemTextUnstated
+	}
+	return v.ItemSources[i]
+}
+
+// itemTextSource says whether the line the viewer reads for item is its
+// prototype's own. GetLongDesc answers with the instance's long description
+// first and the prototype's only while that is empty, so the line is world
+// text exactly when a prototype exists and nothing was written on the
+// instance. An object made without a prototype is not world text either,
+// whatever line stands in for it.
+func itemTextSource(item *ObjectInstance) ItemTextSource {
+	if item == nil || item.Prototype == nil || item.Runtime.LongDesc != "" {
+		return ItemTextRuntime
+	}
+	return ItemTextWorld
+}
+
+// MobAuraView is one affect line list_one_char sends right after a listed
+// mobile's own line (src/act.informative.c:527-543, 613-625): the mobile it
+// follows, by index in RoomView.Mobs; the affect it states; and the line as
+// the game wrote it for this viewer.
+type MobAuraView struct {
+	Mob  int
+	Kind MobAuraKind
+	Text string
+}
+
+// MobAuraKind names the affect a MobAuraView states.
+type MobAuraKind uint8
+
+const (
+	// MobAuraSanctuary is AFF_SANCTUARY: "...$e glows with a bright light!",
+	// or "...$e is surrounded by a black aura!" for an evil mobile. It is
+	// the one affect the view records; a hidden one (AFF_BLIND) and the
+	// others (AFF_INVULN, AFF_FLAMING) are left to a decision per affect.
+	MobAuraSanctuary MobAuraKind = iota + 1
+)
+
+// AutoExitsView is do_auto_exits' list for one viewer.
+type AutoExitsView struct {
+	// Exits holds one entry per direction listed, in C's dirs[] order. It is
+	// empty when the line said "None! ".
+	Exits []ExitView
+}
+
+// ExitView is one direction do_auto_exits listed. It names the direction
+// and nothing else: no door keyword, no destination.
+type ExitView struct {
+	Direction string
+	// Closed marks an exit that is closed. do_auto_exits lists one only for
+	// an immortal viewer, in parentheses.
+	Closed bool
 }
 
 // DoorView is the game-owned representation of a visible room door.
@@ -286,6 +392,9 @@ func (w *World) RenderObservationMessages(result ObservationResult) {
 		if observer := w.outOfBand(); observer != nil {
 			observer.DoorShown(door.viewer, door.viewer.GetRoom(), doorDirectionKey(door.dir), door.name, door.state)
 		}
+		// The same line for the everyday lane, without the name. It is the
+		// line of a look down an exit, which the player typed.
+		w.doorMet(door.viewer, door.dir, door.state, false)
 	}
 }
 
@@ -398,6 +507,12 @@ func (w *World) observeRoom(ch combat.Combatant, room *parser.Room, ignoreBrief,
 
 	showDescription := observationBodyFlags(ch)&(1<<uint(PrfBrief)) == 0 || ignoreBrief || w.roomIsDeath(room)
 	view := w.buildRoomView(ch, room, showDescription)
+	if observationBodyAutoExit(ch) {
+		// The exit line look_at_room has the game print below, typed for the
+		// view. Asked here, once, the view's list and the player's line are
+		// one decision; with the preference off neither is written.
+		view.AutoExits = autoExitsView(ch, room)
+	}
 	if includeView {
 		result.Room = &view
 		if player, ok := ch.(*Player); ok {
@@ -501,12 +616,51 @@ func (w *World) buildRoomView(ch combat.Combatant, room *parser.Room, showDescri
 			})
 		}
 	}
+	// list_obj_to_char lists an object the viewer can see by the instance's
+	// long description and leaves out one the viewer cannot
+	// (src/act.informative.c:250-278). The view's line is that same text
+	// (Items, unchanged); its source is recorded beside it.
 	for _, item := range w.GetItemsInRoom(room.VNum) {
 		if item != nil && chCanSeeObj(observationBodyActor(ch), item) {
 			view.Items = append(view.Items, normalizeObservationText(item.GetLongDesc()))
+			view.ItemSources = append(view.ItemSources, itemTextSource(item))
 		}
 	}
 	return view
+}
+
+// autoExitsView is do_auto_exits' list for ch in room, typed: every exit
+// with a destination, a closed one only for an immortal viewer, in C's
+// dirs[] order (src/act.informative.c:656-674). It is the selection
+// autoExitsText writes for the player and the one Room.Info's exits carry
+// (session.gmcpVisibleExits); tests hold the three together. It names a
+// direction and nothing else, and paints nothing.
+func autoExitsView(ch combat.Combatant, room *parser.Room) *AutoExitsView {
+	list := &AutoExitsView{}
+	for _, direction := range dirList {
+		exit, ok := room.Exits[direction]
+		if !ok || exit.ToRoom <= 0 {
+			continue
+		}
+		closed := exit.ExitInfo&parser.ExitClosed != 0
+		if closed && ch.GetLevel() < LVL_IMMORT {
+			continue
+		}
+		list.Exits = append(list.Exits, ExitView{Direction: direction, Closed: closed})
+	}
+	return list
+}
+
+// addSanctuaryAura records, for the view, the line list_one_char sends for
+// AFF_SANCTUARY after the mobile at index mob of Mobs. auras are the lines
+// presenceAuras built for that mobile, the ones being sent: they state
+// sanctuary first, and only when the mobile is affected, so the text kept
+// is the very string the player was sent. No other affect is recorded.
+func (v *RoomView) addSanctuaryAura(mob int, body *MobInstance, auras []string) {
+	if !body.IsAffected(affSanctuary) || len(auras) == 0 {
+		return
+	}
+	v.MobAuras = append(v.MobAuras, MobAuraView{Mob: mob, Kind: MobAuraSanctuary, Text: auras[0]})
 }
 
 func (w *World) roomObjectLines(ch combat.Combatant, room *parser.Room) []string {
@@ -638,7 +792,9 @@ func (w *World) appendRoomCharacters(result *ObservationResult, ch combat.Combat
 				line := mobDefaultPositionLine(body, ch)
 				result.worldText(ch, line)
 				view.Mobs = append(view.Mobs, normalizeObservationText(line))
-				for _, aura := range presenceAuras(body, true) {
+				auras := presenceAuras(body, true)
+				view.addSanctuaryAura(len(view.Mobs)-1, body, auras)
+				for _, aura := range auras {
 					result.literal(ch, aura)
 				}
 				continue
@@ -646,7 +802,9 @@ func (w *World) appendRoomCharacters(result *ObservationResult, ch combat.Combat
 			line := mobPresenceLine(body, ch)
 			result.literal(ch, line)
 			view.Mobs = append(view.Mobs, line)
-			for _, aura := range presenceAuras(body, false) {
+			auras := presenceAuras(body, false)
+			view.addSanctuaryAura(len(view.Mobs)-1, body, auras)
+			for _, aura := range auras {
 				result.literal(ch, aura)
 			}
 		case *Player:
@@ -1330,6 +1488,39 @@ func objectVisibleFlags(ch combat.Combatant, object *ObjectInstance) string {
 // (src/act.informative.c:132-164, src/screen.h). Levels 0-2 stay plain.
 func coloredObjectVisibleFlags(ch combat.Combatant, object *ObjectInstance) string {
 	return objectFlagAnnotations(ch, object, completeObservationColor(ch))
+}
+
+// ObjectGlowAnnotations is the glow annotations show_obj_to_char appends to
+// an object's short description for viewer, and nothing else: "(blue glow)"
+// on a blessed object under AFF_DETECT_ALIGN, "(yellow glow)" on a magic one
+// under AFF_DETECT_MAGIC, "(glowing)" on a glowing one, in that order after
+// one leading space (src/act.informative.c:132-164). Each is a property the
+// viewer's own affects reveal, so the answer is the viewer's. It leaves out
+// "(invisible)", "(humming)" and "(covered)", and paints nothing at any
+// colour level. objectFlagAnnotations is the player's whole string; tests
+// hold the two together.
+//
+// It is for a projection that names an object the viewer already sees. A
+// caller that has not established CAN_SEE_OBJ must not call it: the
+// annotations would then describe an object the viewer cannot see.
+func ObjectGlowAnnotations(viewer combat.Combatant, object *ObjectInstance) string {
+	if object == nil {
+		return ""
+	}
+	var flags []string
+	if object.HasExtraFlag(0, itemExtraBless) && observationBodyAffected(viewer, affDetectAlign) {
+		flags = append(flags, "(blue glow)")
+	}
+	if object.HasExtraFlag(0, itemExtraMagic) && observationBodyAffected(viewer, affDetectMagic) {
+		flags = append(flags, "(yellow glow)")
+	}
+	if object.HasExtraFlag(0, itemExtraGlow) {
+		flags = append(flags, "(glowing)")
+	}
+	if len(flags) == 0 {
+		return ""
+	}
+	return " " + strings.Join(flags, " ")
 }
 
 func objectFlagAnnotations(ch combat.Combatant, object *ObjectInstance, colorize bool) string {

@@ -303,6 +303,9 @@ func cmdList(s *Session, args []string) error {
 	var last *game.ObjectInstance
 	count, index := 0, 0
 	found := false
+	// What the player's list shows, one object per line, for the stream's
+	// own list after the page has been sent (mudcast_everyday.go).
+	var listed []*game.ObjectInstance
 	var output strings.Builder
 	output.WriteString(" ##   Available   Item                                               Cost\n\r")
 	output.WriteString("-------------------------------------------------------------------------\n\r")
@@ -314,6 +317,7 @@ func cmdList(s *Session, args []string) error {
 		index++
 		if keyword == "" || shopListKeywordMatches(keyword, last.GetKeywords()) {
 			output.WriteString(shopListLine(s, shop, last, count, index))
+			listed = append(listed, last)
 			found = true
 		}
 	}
@@ -346,8 +350,10 @@ func cmdList(s *Session, args []string) error {
 	} else {
 		if keyword == "" || shopListKeywordMatches(keyword, last.GetKeywords()) {
 			output.WriteString(shopListLine(s, shop, last, count, index))
+			listed = append(listed, last)
 		}
 		pageLiteralString(s, output.String())
+		s.captureMUDcastShopList(s.player, listed)
 	}
 	return nil
 }
@@ -460,6 +466,8 @@ func cmdBuy(s *Session, args []string) error {
 		sendShopKeeperTell(s, keeper, shop.Messages[game.ShopMessageBuy], s.player.GetName(), goldamt)
 		s.Send("You now have " + times + ".\n\r")
 		s.markDirty(VarInventory)
+		// Out of band after the player's own line (mudcast_everyday.go).
+		s.captureMUDcastPurchase(s.player, bought, lastBought)
 	}
 	return nil
 }

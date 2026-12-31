@@ -1100,9 +1100,14 @@ func main() {
 	// http is accepted only for loopback hosts. An invalid hub URL, min-delay,
 	// or signing-key option disables MUDcast for this boot without refusing
 	// the game itself, and never falls back to plaintext or unattested
-	// streaming. No go-live external announce is wired: announcing at connect
-	// time would leak stream metadata before the delayed publication horizon
-	// (t_pub), so OnGoLive stays nil.
+	// streaming. There is no go-live hook and no environment switch for a
+	// Discord announcement: a stream that has just connected is inside its
+	// delay and is not public yet. The only announcement path is the
+	// evidence-gated watcher (pkg/session/mudcast_announce.go), which needs
+	// the broadcaster's opt-in and the operator's consent in the
+	// notification routing, and posts nothing until the hub's public
+	// directory lists the stream. It is off until a HIGOD turns it on in the
+	// console; the log line reports which way it is set.
 	if mudcastCfg, mudcastEnabled, mudcastErr := mudcastConfigFromEnv(os.LookupEnv); mudcastErr != nil {
 		slog.Error("MUDcast disabled: invalid configuration", "error", mudcastErr)
 	} else if mudcastEnabled {
@@ -1118,6 +1123,7 @@ func main() {
 			"domain", mudcastCfg.Domain,
 			"signing_kid", mudcastCfg.SigningKID,
 			"attestation_enabled", mudcastCfg.SigningKey != "",
+			"discord_go_live_announce", notifications.StreamLiveEnabled(),
 		)
 	}
 
@@ -1492,8 +1498,11 @@ func mudcastConfigFromEnv(lookup func(string) (string, bool)) (session.MUDcastCo
 		Domain:      domain,
 		SigningKey:  signingKey,
 		SigningKID:  signingKID,
-		// OnGoLive is deliberately nil: no external announce is wired, so
-		// nothing leaks stream metadata before t_pub.
+		// No announcement setting is read here on purpose. Consent to a
+		// Discord go-live announcement lives in the notification routing
+		// (notify.Config.AnnounceStreamLive), where the console sets it and
+		// the audit trail records it; an environment variable would be a
+		// second, untracked way to turn it on.
 	}, true, nil
 }
 

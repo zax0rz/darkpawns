@@ -4,6 +4,20 @@ Every change to `src/` bumps `VERSION` and adds an entry here. The server
 announces the version through GMCP `Client.GUI`, and Mudlet reinstalls the
 package when it changes, so an unbumped change never reaches players.
 
+## 1.7.0 (unreleased)
+
+- Use `dp share` to review sharing choices in an 80-column window.
+  Inventory, eating and drinking, movement feedback, shop activity and
+  automatic looting each start off. The game must also allow each choice.
+- Use `dp live discord on [title]` to request a Discord announcement for
+  this broadcast. Review the choices before typing `dp live confirm`.
+  Announcements start off and require operator setup.
+- Corrected the `dp` help and live preview copy for 1.7.0: help lines fit
+  80 columns in one dash column, the never-requested list now includes
+  replies, quest chat, thoughts and snoop feeds, and the equipment
+  choice names the glow tags a named item keeps (`(blue glow)`,
+  `(yellow glow)`, `(glowing)`).
+
 ## 1.6.0 (2026-12-28)
 
 - Added `dp share`: saved, per-category choices for what a MUDcast stream may

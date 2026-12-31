@@ -5,6 +5,58 @@
 -- that shadowed one would change what the game hears. "dp" only manages the
 -- package itself and out-of-band GMCP controls (such as MUDcast).
 
+-- One leading "dp live" option: a bare keyword opts in, "keyword on/off"
+-- spells the choice explicitly, and the title may follow either form.
+-- Returns the remaining title (raw and lower), the choice, and whether
+-- the keyword was consumed.
+local function consumeLiveOption(rest, restLower, keyword)
+  if restLower == keyword then
+    return "", "", true, true
+  end
+  if restLower:sub(1, #keyword + 1) ~= keyword .. " " then
+    return rest, restLower, nil, false
+  end
+  local after = rest:sub(#keyword + 2)
+  local afterLower = restLower:sub(#keyword + 2)
+  if afterLower == "on" then
+    return "", "", true, true
+  elseif afterLower == "off" then
+    return "", "", false, true
+  elseif afterLower:sub(1, 3) == "on " then
+    return after:sub(4), afterLower:sub(4), true, true
+  elseif afterLower:sub(1, 4) == "off " then
+    return after:sub(5), afterLower:sub(5), false, true
+  end
+  return after, afterLower, true, true
+end
+
+-- The options after "dp live": clips and the Discord announcement, in
+-- either order and combined. Both default off, and a repeated option's
+-- last spelling wins. The title keeps its case from the raw input.
+local function parseLiveOptions(rest, restLower)
+  local clips, announce = false, false
+  while rest ~= "" do
+    local nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, "clips")
+    if used then
+      clips = value
+    else
+      nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, "discord")
+      if not used then
+        nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, "announce_discord")
+      end
+      if not used then
+        nextRest, nextLower, value, used = consumeLiveOption(rest, restLower, "announce")
+      end
+      if not used then
+        break
+      end
+      announce = value
+    end
+    rest, restLower = nextRest, nextLower
+  end
+  return rest, clips, announce
+end
+
 function DarkPawns.command(argument)
   local raw = (argument or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
   local lower = raw:lower()
@@ -32,33 +84,15 @@ function DarkPawns.command(argument)
   elseif lower:sub(1, 6) == "share " then
     DarkPawns.mudcast.share(raw:sub(7))
   elseif lower == "live" then
-    -- Consent step: explain the typed stream and arm title + clips (off
-    -- by default); sends nothing.
-    DarkPawns.mudcast.askLive("", false)
-  elseif lower == "live clips" then
-    DarkPawns.mudcast.askLive("", true)
-  elseif lower:sub(1, 11) == "live clips " then
-    -- "live clips " is 11 chars. Bare "clips" opts in; "clips on/off"
-    -- spells the same choice explicitly. Title keeps its case from raw.
-    local rest = raw:sub(12)
-    local restLower = lower:sub(12)
-    if restLower == "on" then
-      DarkPawns.mudcast.askLive("", true)
-    elseif restLower == "off" then
-      DarkPawns.mudcast.askLive("", false)
-    elseif restLower:sub(1, 3) == "on " then
-      DarkPawns.mudcast.askLive(raw:sub(15), true)
-    elseif restLower:sub(1, 4) == "off " then
-      DarkPawns.mudcast.askLive(raw:sub(16), false)
-    else
-      DarkPawns.mudcast.askLive(rest, true)
-    end
+    -- Consent step: explain the typed stream and arm title + clips +
+    -- Discord announce (both off by default); sends nothing.
+    DarkPawns.mudcast.askLive("", false, false)
   elseif lower == "live confirm" then
     if DarkPawns.mudcast.pending then
-      -- Send ONLY the previously reviewed title + clips choice.
-      DarkPawns.mudcast.live(DarkPawns.mudcast.pendingTitle or "", DarkPawns.mudcast.pendingAllowClips == true)
+      -- Send ONLY the previously reviewed title + clips + Discord choices.
+      DarkPawns.mudcast.live(DarkPawns.mudcast.pendingTitle or "", DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     else
-      cecho("\n<ansi_white>[ MUDcast ] Nothing to confirm: no reviewed stream is pending, so nothing was sent. Type <yellow>dp live [title]<reset><ansi_white> (or <yellow>dp live clips [title]<reset><ansi_white> for clips) to review it first.<reset>\n")
+      cecho("\n<ansi_white>[ MUDcast ] Nothing to confirm: no reviewed stream is pending, so nothing was sent. Type <yellow>dp live [title]<reset><ansi_white> (or <yellow>dp live clips [title]<reset><ansi_white> for clips, <yellow>dp live discord [title]<reset><ansi_white> for a Discord announcement) to review it first.<reset>\n")
     end
   elseif lower:sub(1, 13) == "live confirm " then
     -- Confirm-with-title sends only when it exactly matches the reviewed
@@ -66,16 +100,19 @@ function DarkPawns.command(argument)
     -- nothing is sent -- and re-previewed for a fresh review.
     local wanted = raw:sub(14)
     if DarkPawns.mudcast.pending and wanted == (DarkPawns.mudcast.pendingTitle or "") then
-      DarkPawns.mudcast.live(wanted, DarkPawns.mudcast.pendingAllowClips == true)
+      DarkPawns.mudcast.live(wanted, DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     elseif DarkPawns.mudcast.pending then
       cecho("\n<ansi_white>[ MUDcast ] Title changed since review -- nothing was sent. Review the new options, then confirm:<reset>\n")
-      DarkPawns.mudcast.askLive(wanted, DarkPawns.mudcast.pendingAllowClips == true)
+      DarkPawns.mudcast.askLive(wanted, DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     else
       cecho("\n<ansi_white>[ MUDcast ] Nothing reviewed yet -- nothing was sent. Review these options first, then confirm:<reset>\n")
-      DarkPawns.mudcast.askLive(wanted, false)
+      DarkPawns.mudcast.askLive(wanted, false, false)
     end
   elseif lower:sub(1, 5) == "live " then
-    DarkPawns.mudcast.askLive(raw:sub(6), false)
+    -- Optional leading clips/discord options (either order, combined);
+    -- the rest is the title, case preserved from raw. Both default off.
+    local title, clips, announce = parseLiveOptions(raw:sub(6), lower:sub(6))
+    DarkPawns.mudcast.askLive(title, clips, announce)
   elseif lower == "mask" then
     if DarkPawns.mudcast.mask == "map" then
       DarkPawns.mudcast.setMask("none")
@@ -100,22 +137,31 @@ function DarkPawns.command(argument)
     DarkPawns.mudcast.stop()
   else
     cecho(string.format("\n<ansi_white>[ Dark Pawns %s ]<reset>\n", DarkPawns.version))
-    cecho("  <yellow>dp hide<reset>   - hide the dock\n")
-    cecho("  <yellow>dp show<reset>   - bring it back\n")
-    cecho("  <yellow>dp clear<reset>  - clear the main window (the game's clear can't in Mudlet)\n")
-    cecho("  <yellow>dp clear chat<reset> - clear the chat window\n")
-    cecho("  <yellow>dp tab <chat|room|gear><reset> - switch the lower dock tab\n")
-    cecho("  <yellow>dp map<reset>    - load the world map (replaces this profile's map)\n")
-    cecho("  <yellow>dp share<reset>  - see or change what a MUDcast stream may include (sends nothing)\n")
-    cecho("  <yellow>dp live [title]<reset> - review typed MUDcast streaming, title and clips (sends nothing; clips off)\n")
-    cecho("  <yellow>dp live clips [on|off] [title]<reset> - review with clips on/off (bare clips = on; sends nothing)\n")
-    cecho("  <yellow>dp live confirm<reset> - send only the reviewed title, clips and sharing choices, request a pairing code (GMCP only)\n")
-    cecho("  <yellow>dp mask<reset>   - suppress room view and map data in the MUDcast stream\n")
-    cecho("  <yellow>dp blackout<reset> - black out everything in the MUDcast stream\n")
-    cecho("  <yellow>dp unmask<reset> - clear the MUDcast mask\n")
-    cecho("  <yellow>dp panic<reset>  - purge MUDcast delay buffer and black out\n")
-    cecho("  <yellow>dp clip [title]<reset> - request a MUDcast clip (saved only if the hub acks)\n")
-    cecho("  <yellow>dp stop<reset>   - stop the MUDcast stream\n")
+    cecho("  Live reviews send nothing; clips and Discord announce start off.\n")
+    -- One dash column for every row, and no printed line over 80 visible
+    -- columns: the command field is padded to the longest command.
+    local helpRows = {
+      { "dp hide", "hide the dock" },
+      { "dp show", "bring it back" },
+      { "dp clear", "clear the main window" },
+      { "dp clear chat", "clear the chat window" },
+      { "dp tab <chat|room|gear>", "switch the lower dock tab" },
+      { "dp map", "load world map (replaces hand-made)" },
+      { "dp share", "see/change MUDcast sharing; sends nothing" },
+      { "dp live [title]", "review a live stream; sends nothing" },
+      { "dp live clips [on|off] [title]", "review with clips on/off (bare = on)" },
+      { "dp live discord [on|off] [title]", "review Discord announce on/off (bare = on)" },
+      { "dp live confirm", "send reviewed options, request pairing code" },
+      { "dp mask", "suppress room view/map in the stream" },
+      { "dp blackout", "black out everything when live" },
+      { "dp unmask", "clear the MUDcast mask" },
+      { "dp panic", "purge the delay buffer and black out" },
+      { "dp clip [title]", "request a clip; hub ack saves it" },
+      { "dp stop", "stop the MUDcast stream" },
+    }
+    for _, row in ipairs(helpRows) do
+      cecho(string.format("  <yellow>%-32s<reset> - %s\n", row[1], row[2]))
+    end
     cecho("  Double-click a room on the map to walk there.\n")
   end
 end

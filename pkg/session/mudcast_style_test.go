@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +19,9 @@ import (
 // three of the game's colours. These tests hold it to four properties:
 //
 //   - the palette is a fixed set of safe SGR sequences, the game's own;
-//   - styling is additive: with those sequences removed, the text is the
-//     plain text, and that plain text is v1.0.4's wherever v1.0.4's
-//     sanitizer left no control byte behind;
+//   - styling and layout add no text: with those sequences removed, and
+//     padding and the game's object order set aside, the lines are v1.0.4's
+//     wherever v1.0.4's sanitizer left no control byte behind;
 //   - no escape or control byte from a RoomView field reaches the stream;
 //   - the styled text rides the one masked lane, so a mask suppresses it.
 
@@ -53,18 +54,6 @@ func assertStreamTextIsClean(t *testing.T, label, got string) {
 			t.Fatalf("%s carries control byte %#02x at %d: %q", label, c, i, got)
 		}
 	}
-}
-
-// isByDeletion reports whether got is from with bytes deleted and none
-// added, moved or changed.
-func isByDeletion(got, from string) bool {
-	i := 0
-	for j := 0; j < len(from) && i < len(got); j++ {
-		if from[j] == got[i] {
-			i++
-		}
-	}
-	return i == len(got)
 }
 
 // v104StripANSI and plainRoomText are v1.0.4's mudcastStripANSI and
@@ -166,17 +155,17 @@ func TestMUDcastRoomTextPaintsTitleOccupantsItems(t *testing.T) {
 	view := syntheticRoomView()
 	want := "\x1b[36mSynthetic Hall\x1b[0m\r\n" +
 		"A synthetic room.\r\nSecond line.\r\n" +
+		"\x1b[32m" + padded("a sword") + "\x1b[0m\r\n" +
 		"\x1b[33mAlice\x1b[0m\r\n" +
-		"\x1b[33ma rat\x1b[0m\r\n" +
-		"\x1b[32ma sword\x1b[0m\r\n"
+		"\x1b[33ma rat\x1b[0m\r\n"
 	if got := mudcastRoomText(view); got != want {
 		t.Fatalf("room text = %q, want %q", got, want)
 	}
 
 	// Brief mode (no description), an empty room, and a view whose every
 	// field is control bytes only: no bare colour is ever emitted for them.
-	brief := &game.RoomView{Name: "Hall", Players: []string{"Alice"}, Items: []string{"a sword"}}
-	if got, want := mudcastRoomText(brief), "\x1b[36mHall\x1b[0m\r\n\x1b[33mAlice\x1b[0m\r\n\x1b[32ma sword\x1b[0m\r\n"; got != want {
+	brief := &game.RoomView{Name: "Hall", Players: []string{"Alice"}, Items: []string{"a sword"}, ItemSources: worldItemTexts(1)}
+	if got, want := mudcastRoomText(brief), "\x1b[36mHall\x1b[0m\r\n\x1b[32m"+padded("a sword")+"\x1b[0m\r\n\x1b[33mAlice\x1b[0m\r\n"; got != want {
 		t.Fatalf("brief room text = %q, want %q", got, want)
 	}
 	empty := &game.RoomView{Name: "Hall", Description: "Plain.", Players: []string{"", " \t"}, Mobs: []string{""}, Items: nil}
@@ -189,6 +178,7 @@ func TestMUDcastRoomTextPaintsTitleOccupantsItems(t *testing.T) {
 		Players:     []string{"\x00"},
 		Mobs:        []string{"\x1b]0;x\x07"},
 		Items:       []string{"\x9b"},
+		ItemSources: worldItemTexts(1),
 	}
 	if got := mudcastRoomText(controls); got != "" {
 		t.Fatalf("control-only view = %q, want empty", got)
@@ -314,7 +304,7 @@ func TestMUDcastRoomTextInjectionSafety(t *testing.T) {
 		"Description": func(v *game.RoomView, s string) { v.Description = s },
 		"Players":     func(v *game.RoomView, s string) { v.Players = []string{s} },
 		"Mobs":        func(v *game.RoomView, s string) { v.Mobs = []string{s} },
-		"Items":       func(v *game.RoomView, s string) { v.Items = []string{s} },
+		"Items":       func(v *game.RoomView, s string) { v.Items, v.ItemSources = []string{s}, worldItemTexts(1) },
 	}
 	for field, set := range fields {
 		for _, p := range styleInjectPayloads {
@@ -330,14 +320,18 @@ func TestMUDcastRoomTextInjectionSafety(t *testing.T) {
 
 			// The escape count is two per painted line, an open and its reset,
 			// so every ESC in the frame belongs to the palette. Only a name,
-			// occupant or item with text left after sanitizing is painted.
+			// occupant or item with text left after sanitizing is painted, and
+			// each of its non-empty lines is painted on its own.
 			painted := 0
-			if strings.TrimSpace(mudcastSanitize(view.Name)) != "" {
-				painted++
-			}
-			for _, list := range [][]string{view.Players, view.Mobs, view.Items} {
-				for _, text := range list {
-					if strings.TrimSpace(mudcastSanitize(text)) != "" {
+			entries := append([]string{view.Name}, view.Players...)
+			entries = append(append(entries, view.Mobs...), view.Items...)
+			for _, text := range entries {
+				text = strings.TrimRight(mudcastSanitize(text), "\r\n")
+				if strings.TrimSpace(text) == "" {
+					continue
+				}
+				for line := range strings.SplitSeq(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+					if line != "" {
 						painted++
 					}
 				}
@@ -386,6 +380,9 @@ func (r *styleRng) view(alphabet []string) *game.RoomView {
 		}
 		return out
 	}
+	// A view the game builds records a source per item: every line of this
+	// one stands for a prototype's, the case the layout tests are about.
+	items := list()
 	return &game.RoomView{
 		VNum:        1001,
 		Name:        r.field(alphabet, 5),
@@ -393,7 +390,8 @@ func (r *styleRng) view(alphabet []string) *game.RoomView {
 		Exits:       []string{"north"},
 		Players:     list(),
 		Mobs:        list(),
-		Items:       list(),
+		Items:       items,
+		ItemSources: worldItemTexts(len(items)),
 	}
 }
 
@@ -419,14 +417,39 @@ func withPayloads(base []string) []string {
 	return out
 }
 
-// TestMUDcastRoomTextMatchesV104PlainText proves styling is additive over
-// thousands of generated views.
+// layoutFreeLines is the text's non-blank lines without their surrounding
+// white space: what stays the same when only layout changes.
+func layoutFreeLines(s string) string {
+	var lines []string
+	for line := range strings.SplitSeq(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// inGameOrder is view with its lists arranged so that v1.0.4's players,
+// mobiles, items walk yields the game's objects-first order.
+func inGameOrder(view *game.RoomView) *game.RoomView {
+	items := slices.Clone(view.Items)
+	slices.Reverse(items)
+	return &game.RoomView{
+		Name:        view.Name,
+		Description: view.Description,
+		Players:     append(items, view.Players...),
+		Mobs:        view.Mobs,
+	}
+}
+
+// TestMUDcastRoomTextKeepsV104Content proves styling and layout add no text
+// over thousands of generated views.
 //
-// Over text v1.0.4 left untouched (styleTextAlphabet plus the CSI it
-// already stripped), the styled text without its ink is byte for byte the
-// text v1.0.4 streamed. Over any text, it is that text with bytes deleted,
-// never added, and carries no control byte the palette did not supply.
-func TestMUDcastRoomTextMatchesV104PlainText(t *testing.T) {
+// Over text v1.0.4 left untouched (styleTextAlphabet plus the CSI it already
+// stripped), the lines are the ones v1.0.4 streamed, objects first. Over any
+// text, they are the lines the current sanitizer leaves, and no control byte
+// the palette did not supply.
+func TestMUDcastRoomTextKeepsV104Content(t *testing.T) {
 	const views = 20000
 	clean := append(append([]string(nil), styleTextAlphabet...), styleV104Strips...)
 	dirty := withPayloads(styleTextAlphabet)
@@ -434,20 +457,18 @@ func TestMUDcastRoomTextMatchesV104PlainText(t *testing.T) {
 	rng := styleRng(0x6461726b7061776e) // "darkpawn"
 	for i := range views {
 		view := rng.view(clean)
-		if got, want := withoutInk(mudcastRoomText(view)), v104RoomText(view); got != want {
-			t.Fatalf("view %d: styled text without ink = %q, v1.0.4 text = %q\nview: %#v", i, got, want, *view)
+		got := layoutFreeLines(withoutInk(mudcastRoomText(view)))
+		if want := layoutFreeLines(v104RoomText(inGameOrder(view))); got != want {
+			t.Fatalf("view %d: lines = %q, v1.0.4 lines = %q\nview: %#v", i, got, want, *view)
 		}
 	}
 	for i := range views {
 		view := rng.view(dirty)
-		stream := mudcastRoomText(view)
-		plain := withoutInk(stream)
+		plain := withoutInk(mudcastRoomText(view))
 		assertStreamTextIsClean(t, "generated view", plain)
-		if got, want := plain, plainRoomText(view, mudcastSanitize); got != want {
-			t.Fatalf("view %d: styled text without ink = %q, plain text = %q\nview: %#v", i, got, want, *view)
-		}
-		if old := v104RoomText(view); !isByDeletion(plain, old) {
-			t.Fatalf("view %d: plain text %q is not v1.0.4's %q with bytes deleted\nview: %#v", i, plain, old, *view)
+		want := layoutFreeLines(plainRoomText(inGameOrder(view), mudcastSanitize))
+		if got := layoutFreeLines(plain); got != want {
+			t.Fatalf("view %d: lines = %q, plain lines = %q\nview: %#v", i, got, want, *view)
 		}
 	}
 }
@@ -624,20 +645,24 @@ func TestMUDcastStreamInkMatchesTheGameLook(t *testing.T) {
 
 	// The stream paints each with the same code. Its title line is the
 	// game's, byte for byte; its frame is the typed view and nothing else
-	// the player's terminal received.
+	// the player's terminal received. The exit line is in the typed view
+	// (RoomView.AutoExits) because Walker's autoexit is on, and the game
+	// wrote the same line, in the same cyan, after the description.
 	wantStream := title +
 		"A plain room.\r\n" +
+		screen.KCYN + "[ Exits: north ]" + screen.KNRM + "\r\n" +
+		screen.KGRN + padded("a sword lies here") + screen.KNRM + "\r\n" +
 		screen.KYEL + "Alice" + screen.KNRM + "\r\n" +
-		screen.KYEL + "a rat scurries here" + screen.KNRM + "\r\n" +
-		screen.KGRN + "a sword lies here" + screen.KNRM + "\r\n"
+		screen.KYEL + "a rat scurries here" + screen.KNRM + "\r\n"
+	if !strings.Contains(looked, screen.KCYN+"[ Exits: north ]"+screen.KNRM+"\r\n") {
+		t.Fatalf("the game's look lacks the exit line the stream carries:\n%q", looked)
+	}
 	if result.Room == nil || stream != wantStream || stream != mudcastRoomText(result.Room) {
 		t.Fatalf("stream = %q, want %q (typed view %+v)", stream, wantStream, result.Room)
 	}
 	assertStreamTextIsClean(t, "stream", withoutInk(stream))
-	for _, gameText := range []string{"is standing here", "Exits"} {
-		if strings.Contains(stream, gameText) {
-			t.Fatalf("stream carries the player's text %q: %q", gameText, stream)
-		}
+	if strings.Contains(stream, "is standing here") {
+		t.Fatalf("stream carries the player's text %q: %q", "is standing here", stream)
 	}
 }
 

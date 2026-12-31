@@ -5,15 +5,17 @@ import (
 	"strings"
 	"testing"
 
+	mudcast "github.com/mudcast/mudcast/sdk/go"
+	"github.com/zax0rz/darkpawns/pkg/combat"
 	"github.com/zax0rz/darkpawns/pkg/game"
 	"github.com/zax0rz/darkpawns/pkg/screen"
 )
 
 // A combat narration follows the production path end to end: the game's
-// report, the observer's session match, captureMUDcastEvent's gates and its
-// sanitizer, then the hub. One line reaches the broadcaster's own stream;
-// another player's line, an unknown kind and an injected escape sequence
-// never do.
+// report, the observer's session match, the styled capture's gates and its
+// palette check, then the hub. The broadcaster's own lines reach its own
+// stream, each in the game's colour for the copy it is; another player's
+// line, an unknown kind and an injected escape sequence never do.
 func TestMUDcastCombatNarrationReachesOnlyItsOwnStream(t *testing.T) {
 	hub := newMockMUDcastHub(t, 1)
 	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
@@ -31,15 +33,22 @@ func TestMUDcastCombatNarrationReachesOnlyItsOwnStream(t *testing.T) {
 
 	o := gmcpObserver{m: m}
 	const (
-		fight  = "A recruit hits you very hard.\r\n"
+		fight  = "A recruit hits you very hard."
 		marker = "FINAL COMBAT MARKER"
 	)
-	o.CombatLine(own, game.CombatNarration{Kind: game.CombatNarrationDamage, Text: "\x1b]0;pwn\x07" + fight})
+	// The victim's own copy, as the game brackets it in red: the injected
+	// title sequence must not survive the styling.
+	o.CombatLine(own, game.CombatNarration{Kind: game.CombatNarrationDamage, Tone: combat.CombatToneIncoming, Text: "\x1b]0;pwn\x07" + fight + "\r\n"})
+	// The attacker's own copy, in the game's yellow, with an injected
+	// background colour and reset of its own.
+	o.CombatLine(own, game.CombatNarration{Kind: game.CombatNarrationMiss, Tone: combat.CombatToneOutgoing, Text: "\x1b[44mYou miss the recruit.\x1b[0m\r\n"})
+	// A room copy and a death line: the game sends both without colour.
+	o.CombatLine(own, game.CombatNarration{Kind: game.CombatNarrationDeath, Text: "A recruit is dead!  R.I.P.\r\n"})
 	// Another player's line belongs to that player's session, which streams nothing.
-	o.CombatLine(h.player, game.CombatNarration{Kind: game.CombatNarrationDamage, Text: "SECRET-OTHER\r\n"})
-	// A kind outside the combat set fails closed, whatever the text.
-	o.CombatLine(own, game.CombatNarration{Kind: MUDcastEventSayOther, Text: "SECRET-KIND\r\n"})
-	o.CombatLine(own, game.CombatNarration{Kind: "", Text: "SECRET-EMPTY-KIND\r\n"})
+	o.CombatLine(h.player, game.CombatNarration{Kind: game.CombatNarrationDamage, Tone: combat.CombatToneIncoming, Text: "SECRET-OTHER\r\n"})
+	// A kind outside the combat set fails closed, whatever the text and tone.
+	o.CombatLine(own, game.CombatNarration{Kind: MUDcastEventSayOther, Tone: combat.CombatToneOutgoing, Text: "SECRET-KIND\r\n"})
+	o.CombatLine(own, game.CombatNarration{Kind: "", Tone: combat.CombatToneOutgoing, Text: "SECRET-EMPTY-KIND\r\n"})
 
 	// The marker is queued last, so every earlier frame has reached the hub
 	// when it arrives.
@@ -53,7 +62,13 @@ func TestMUDcastCombatNarrationReachesOnlyItsOwnStream(t *testing.T) {
 		return false
 	})
 
-	sawFight := false
+	want := map[string]string{
+		screen.KRED + fight + screen.KNRM + "\r\n":                   "the victim's copy in the game's red",
+		screen.KYEL + "You miss the recruit." + screen.KNRM + "\r\n": "the attacker's copy in the game's yellow",
+		"A recruit is dead!  R.I.P.\r\n":                             "a room copy, unpainted",
+		marker + "\r\n":                                              "the marker, unpainted",
+	}
+	outputs := 0
 	for _, f := range hub.framesSnapshot() {
 		// A text frame's data is a JSON string; judge the text a viewer decodes.
 		var data string
@@ -63,21 +78,26 @@ func TestMUDcastCombatNarrationReachesOnlyItsOwnStream(t *testing.T) {
 		if err := json.Unmarshal(f.Data, &data); err != nil {
 			t.Fatalf("decode frame %d data %q: %v", f.Seq, f.Data, err)
 		}
-		for _, forbidden := range []string{"SECRET-OTHER", "SECRET-KIND", "SECRET-EMPTY-KIND", "\x1b]0;pwn", "\x07"} {
+		if f.Code != mudcast.CodeOutput {
+			continue
+		}
+		outputs++
+		for _, forbidden := range []string{"SECRET-OTHER", "SECRET-KIND", "SECRET-EMPTY-KIND", "\x1b]0;pwn", "\x07", "\x1b[44m"} {
 			if strings.Contains(data, forbidden) {
 				t.Fatalf("forbidden %q reached the stream: %q", forbidden, data)
 			}
 		}
-		if strings.Contains(data, strings.TrimRight(fight, "\r\n")) {
-			sawFight = true
-			// The game's own colour for harm, and only that: the line is painted
-			// and closed, and carries no escape of its own.
-			if data != screen.KRED+"A recruit hits you very hard."+screen.KNRM+"\r\n" {
-				t.Fatalf("the combat line is not the sanitized line in the game's red: %q", data)
-			}
+		if label, ok := want[data]; !ok {
+			t.Fatalf("a combat frame that is none of the game's copies reached the stream: %q", data)
+		} else {
+			delete(want, data)
+			_ = label
 		}
 	}
-	if !sawFight {
-		t.Fatal("the broadcaster's own combat line never reached the stream")
+	if len(want) != 0 {
+		t.Fatalf("combat frames that never reached the stream: %q", want)
+	}
+	if outputs != 4 {
+		t.Fatalf("stream carried %d output frames, want the 4 combat lines", outputs)
 	}
 }

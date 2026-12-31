@@ -1,0 +1,4662 @@
+{
+ "format": "paired-screens",
+ "version": 1,
+ "pairs": [
+  {
+   "id": "fight-attacker.spaced",
+   "surface": "combat",
+   "layout": "spaced",
+   "about": "Three rounds, seen by the one attacking: a hit, a miss, a heavy hit, then a kill's plain lines.",
+   "reference": {
+    "text": "\u001b[33mYou hit Mockert very hard.\r\n\u001b[0m\u001b[33mYou try to hit Mockert, but miss.\r\n\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(excellent)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n\u001b[33mYou OBLITERATE Mockert with your deadly hit!!\r\n\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You hit Mockert very hard.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "You try to hit Mockert, but miss.",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You OBLITERATE Mockert with your deadly hit!!",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[33mYou hit Mockert very hard.\u001b[0m\r\n\u001b[33mYou try to hit Mockert, but miss.\u001b[0m\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(excellent)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n\u001b[33mYou OBLITERATE Mockert with your deadly hit!!\u001b[0m\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You hit Mockert very hard.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "You try to hit Mockert, but miss.",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You OBLITERATE Mockert with your deadly hit!!",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "fight-attacker.compact",
+   "surface": "combat",
+   "layout": "compact",
+   "about": "Three rounds, seen by the one attacking: a hit, a miss, a heavy hit, then a kill's plain lines.",
+   "reference": {
+    "text": "\u001b[33mYou hit Mockert very hard.\r\n\u001b[0m\u001b[33mYou try to hit Mockert, but miss.\r\n\u001b[0m\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(excellent)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n\u001b[33mYou OBLITERATE Mockert with your deadly hit!!\r\n\u001b[0m\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You hit Mockert very hard.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "You try to hit Mockert, but miss.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You OBLITERATE Mockert with your deadly hit!!",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[33mYou hit Mockert very hard.\u001b[0m\r\n\u001b[33mYou try to hit Mockert, but miss.\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(excellent)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n\u001b[33mYou OBLITERATE Mockert with your deadly hit!!\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mMockert:(pretty hurt)\u001b[0m \u001b[31mSynthia:(excellent)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You hit Mockert very hard.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "You try to hit Mockert, but miss.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You OBLITERATE Mockert with your deadly hit!!",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "fight-victim.spaced",
+   "surface": "combat",
+   "layout": "spaced",
+   "about": "The same rounds, seen by the one being hit, with the badly-wounded warning.",
+   "reference": {
+    "text": "\u001b[31mSynthia hits you very hard.\r\n\u001b[0m\u001b[31mSynthia tries to hit you, but misses.\r\n\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(excellent)\u001b[0m > \r\n\u001b[31mSynthia OBLITERATES you with his deadly hit!!\r\n\u001b[0m\u001b[31mYou wish that your wounds would stop BLEEDING so much!\u001b[0m\r\n\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits you very hard.",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit you, but misses.",
+       "color": "red"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES you with his deadly hit!!",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "You wish that your wounds would stop BLEEDING so much!",
+       "color": "red"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[31mSynthia hits you very hard.\u001b[0m\r\n\u001b[31mSynthia tries to hit you, but misses.\u001b[0m\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(excellent)\u001b[0m > \r\n\u001b[31mSynthia OBLITERATES you with his deadly hit!!\u001b[0m\r\n\u001b[31mYou wish that your wounds would stop BLEEDING so much!\u001b[0m\r\n\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits you very hard.",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit you, but misses.",
+       "color": "red"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES you with his deadly hit!!",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "You wish that your wounds would stop BLEEDING so much!",
+       "color": "red"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "fight-victim.compact",
+   "surface": "combat",
+   "layout": "compact",
+   "about": "The same rounds, seen by the one being hit, with the badly-wounded warning.",
+   "reference": {
+    "text": "\u001b[31mSynthia hits you very hard.\r\n\u001b[0m\u001b[31mSynthia tries to hit you, but misses.\r\n\u001b[0m\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(excellent)\u001b[0m > \r\n\u001b[31mSynthia OBLITERATES you with his deadly hit!!\r\n\u001b[0m\u001b[31mYou wish that your wounds would stop BLEEDING so much!\u001b[0m\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits you very hard.",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit you, but misses.",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES you with his deadly hit!!",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "You wish that your wounds would stop BLEEDING so much!",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[31mSynthia hits you very hard.\u001b[0m\r\n\u001b[31mSynthia tries to hit you, but misses.\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(excellent)\u001b[0m > \r\n\u001b[31mSynthia OBLITERATES you with his deadly hit!!\u001b[0m\r\n\u001b[31mYou wish that your wounds would stop BLEEDING so much!\u001b[0m\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\u001b[31m20\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV \u001b[31mSynthia:(excellent)\u001b[0m \u001b[31mMockert:(pretty hurt)\u001b[0m > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits you very hard.",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit you, but misses.",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES you with his deadly hit!!",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "You wish that your wounds would stop BLEEDING so much!",
+       "color": "red"
+      }
+     ],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "20",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V ",
+       "color": "default"
+      },
+      {
+       "text": "Synthia:(excellent)",
+       "color": "red"
+      },
+      {
+       "text": " ",
+       "color": "default"
+      },
+      {
+       "text": "Mockert:(pretty hurt)",
+       "color": "red"
+      },
+      {
+       "text": " > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "fight-watcher.spaced",
+   "surface": "combat",
+   "layout": "spaced",
+   "about": "The same rounds, seen by someone standing by.",
+   "reference": {
+    "text": "Synthia hits Mockert very hard.\r\nSynthia tries to hit Mockert, but misses.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nSynthia OBLITERATES Mockert with his deadly hit!!\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits Mockert very hard.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit Mockert, but misses.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES Mockert with his deadly hit!!",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "Synthia hits Mockert very hard.\r\nSynthia tries to hit Mockert, but misses.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nSynthia OBLITERATES Mockert with his deadly hit!!\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits Mockert very hard.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit Mockert, but misses.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES Mockert with his deadly hit!!",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "fight-watcher.compact",
+   "surface": "combat",
+   "layout": "compact",
+   "about": "The same rounds, seen by someone standing by.",
+   "reference": {
+    "text": "Synthia hits Mockert very hard.\r\nSynthia tries to hit Mockert, but misses.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nSynthia OBLITERATES Mockert with his deadly hit!!\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits Mockert very hard.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit Mockert, but misses.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES Mockert with his deadly hit!!",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "Synthia hits Mockert very hard.\r\nSynthia tries to hit Mockert, but misses.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nSynthia OBLITERATES Mockert with his deadly hit!!\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\nA paper puppet is dead!  R.I.P.\r\nYou receive 3 experience points.\r\nYou loot 5 gold from the corpse.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Synthia hits Mockert very hard.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia tries to hit Mockert, but misses.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Synthia OBLITERATES Mockert with his deadly hit!!",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "A paper puppet is dead!  R.I.P.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You receive 3 experience points.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "You loot 5 gold from the corpse.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "prompt-bands.spaced",
+   "surface": "prompt",
+   "layout": "spaced",
+   "about": "One status line per threshold: 100, 75, 74, 33, 32 and 0 percent.",
+   "reference": {
+    "text": "Gauge at 100.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[32m100\u001b[0mM \u001b[32m100\u001b[0mV > \r\nGauge at 75.\r\n\r\n\u001b[32m75\u001b[0mH \u001b[32m75\u001b[0mM \u001b[32m75\u001b[0mV > \r\nGauge at 74.\r\n\r\n\u001b[33m74\u001b[0mH \u001b[33m74\u001b[0mM \u001b[33m74\u001b[0mV > \r\nGauge at 33.\r\n\r\n\u001b[33m33\u001b[0mH \u001b[33m33\u001b[0mM \u001b[33m33\u001b[0mV > \r\nGauge at 32.\r\n\r\n\u001b[31m32\u001b[0mH \u001b[31m32\u001b[0mM \u001b[31m32\u001b[0mV > \r\nGauge at 0.\r\n\r\n\u001b[31m0\u001b[0mH \u001b[31m0\u001b[0mM \u001b[31m0\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Gauge at 100.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 75.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 74.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 33.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 32.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 0.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "Gauge at 100.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[32m100\u001b[0mM \u001b[32m100\u001b[0mV > \r\nGauge at 75.\r\n\r\n\u001b[32m75\u001b[0mH \u001b[32m75\u001b[0mM \u001b[32m75\u001b[0mV > \r\nGauge at 74.\r\n\r\n\u001b[33m74\u001b[0mH \u001b[33m74\u001b[0mM \u001b[33m74\u001b[0mV > \r\nGauge at 33.\r\n\r\n\u001b[33m33\u001b[0mH \u001b[33m33\u001b[0mM \u001b[33m33\u001b[0mV > \r\nGauge at 32.\r\n\r\n\u001b[31m32\u001b[0mH \u001b[31m32\u001b[0mM \u001b[31m32\u001b[0mV > \r\nGauge at 0.\r\n\r\n\u001b[31m0\u001b[0mH \u001b[31m0\u001b[0mM \u001b[31m0\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Gauge at 100.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 75.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 74.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 33.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 32.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 0.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "prompt-bands.compact",
+   "surface": "prompt",
+   "layout": "compact",
+   "about": "One status line per threshold: 100, 75, 74, 33, 32 and 0 percent.",
+   "reference": {
+    "text": "Gauge at 100.\r\n\u001b[32m100\u001b[0mH \u001b[32m100\u001b[0mM \u001b[32m100\u001b[0mV > \r\nGauge at 75.\r\n\u001b[32m75\u001b[0mH \u001b[32m75\u001b[0mM \u001b[32m75\u001b[0mV > \r\nGauge at 74.\r\n\u001b[33m74\u001b[0mH \u001b[33m74\u001b[0mM \u001b[33m74\u001b[0mV > \r\nGauge at 33.\r\n\u001b[33m33\u001b[0mH \u001b[33m33\u001b[0mM \u001b[33m33\u001b[0mV > \r\nGauge at 32.\r\n\u001b[31m32\u001b[0mH \u001b[31m32\u001b[0mM \u001b[31m32\u001b[0mV > \r\nGauge at 0.\r\n\u001b[31m0\u001b[0mH \u001b[31m0\u001b[0mM \u001b[31m0\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Gauge at 100.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 75.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 74.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 33.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 32.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 0.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "Gauge at 100.\r\n\u001b[32m100\u001b[0mH \u001b[32m100\u001b[0mM \u001b[32m100\u001b[0mV > \r\nGauge at 75.\r\n\u001b[32m75\u001b[0mH \u001b[32m75\u001b[0mM \u001b[32m75\u001b[0mV > \r\nGauge at 74.\r\n\u001b[33m74\u001b[0mH \u001b[33m74\u001b[0mM \u001b[33m74\u001b[0mV > \r\nGauge at 33.\r\n\u001b[33m33\u001b[0mH \u001b[33m33\u001b[0mM \u001b[33m33\u001b[0mV > \r\nGauge at 32.\r\n\u001b[31m32\u001b[0mH \u001b[31m32\u001b[0mM \u001b[31m32\u001b[0mV > \r\nGauge at 0.\r\n\u001b[31m0\u001b[0mH \u001b[31m0\u001b[0mM \u001b[31m0\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "Gauge at 100.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 75.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "75",
+       "color": "green"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 74.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "74",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 33.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "33",
+       "color": "yellow"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 32.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "32",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Gauge at 0.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "0",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "prompt-chosen-fields.spaced",
+   "surface": "prompt",
+   "layout": "spaced",
+   "about": "The player shows health only; the candidate always shows every field.",
+   "reference": {
+    "text": "You are using:\r\n Nothing.\r\n\r\n\u001b[32m100\u001b[0mH > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are using:\r\n Nothing.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-line",
+     "reference_row": 3
+    },
+    {
+     "kind": "extra-line",
+     "candidate_row": 3
+    }
+   ]
+  },
+  {
+   "id": "prompt-chosen-fields.compact",
+   "surface": "prompt",
+   "layout": "compact",
+   "about": "The player shows health only; the candidate always shows every field.",
+   "reference": {
+    "text": "You are using:\r\n Nothing.\r\n\u001b[32m100\u001b[0mH > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are using:\r\n Nothing.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-line",
+     "reference_row": 2
+    },
+    {
+     "kind": "extra-line",
+     "candidate_row": 2
+    }
+   ]
+  },
+  {
+   "id": "equipment-empty.spaced",
+   "surface": "equipment",
+   "layout": "spaced",
+   "about": "Nothing worn.",
+   "reference": {
+    "text": "You are using:\r\n Nothing.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are using:\r\n Nothing.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "equipment-empty.compact",
+   "surface": "equipment",
+   "layout": "compact",
+   "about": "Nothing worn.",
+   "reference": {
+    "text": "You are using:\r\n Nothing.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are using:\r\n Nothing.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": " Nothing.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "equipment-worn.spaced",
+   "surface": "equipment",
+   "layout": "spaced",
+   "about": "A glowing, humming weapon, a tunic covered by a cloak, and a hat the wearer cannot see.",
+   "reference": {
+    "text": "You are using:\r\n<worn on body>       a paper tunic (covered)\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (\u001b[37mglowing\u001b[0m) (humming)\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on body>       a paper tunic (covered)",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on head>       Something.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn about body>    a paper cloak",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<wielded>            a wooden foil (",
+       "color": "default"
+      },
+      {
+       "text": "glowing",
+       "color": "white"
+      },
+      {
+       "text": ") (humming)",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are using:\r\n<worn on body>       a paper tunic\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (glowing)\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on body>       a paper tunic",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on head>       Something.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn about body>    a paper cloak",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<wielded>            a wooden foil (glowing)",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-text",
+     "reference_row": 1,
+     "candidate_row": 1
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 4
+    },
+    {
+     "kind": "color",
+     "reference_row": 4,
+     "candidate_row": 4
+    }
+   ]
+  },
+  {
+   "id": "equipment-worn.compact",
+   "surface": "equipment",
+   "layout": "compact",
+   "about": "A glowing, humming weapon, a tunic covered by a cloak, and a hat the wearer cannot see.",
+   "reference": {
+    "text": "You are using:\r\n<worn on body>       a paper tunic (covered)\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (\u001b[37mglowing\u001b[0m) (humming)\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on body>       a paper tunic (covered)",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on head>       Something.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn about body>    a paper cloak",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<wielded>            a wooden foil (",
+       "color": "default"
+      },
+      {
+       "text": "glowing",
+       "color": "white"
+      },
+      {
+       "text": ") (humming)",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are using:\r\n<worn on body>       a paper tunic\r\n<worn on head>       Something.\r\n<worn about body>    a paper cloak\r\n<wielded>            a wooden foil (glowing)\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are using:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on body>       a paper tunic",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn on head>       Something.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<worn about body>    a paper cloak",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "<wielded>            a wooden foil (glowing)",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-text",
+     "reference_row": 1,
+     "candidate_row": 1
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 4
+    },
+    {
+     "kind": "color",
+     "reference_row": 4,
+     "candidate_row": 4
+    }
+   ]
+  },
+  {
+   "id": "inventory-empty.spaced",
+   "surface": "inventory",
+   "layout": "spaced",
+   "about": "Nothing carried.",
+   "reference": {
+    "text": "You are carrying:\r\nNothing.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are carrying:\r\nNothing.\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing.",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "inventory-empty.compact",
+   "surface": "inventory",
+   "layout": "compact",
+   "about": "Nothing carried.",
+   "reference": {
+    "text": "You are carrying:\r\nNothing.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are carrying:\r\nNothing.\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": []
+  },
+  {
+   "id": "inventory-carried.spaced",
+   "surface": "inventory",
+   "layout": "spaced",
+   "about": "Two stones that stack, a crate and a glowing lamp.",
+   "reference": {
+    "text": "You are carrying:\r\n\r\n Num  Item                                                      Encumbrance\r\n-------------------------------------------------------------------------------\r\n  2   a painted stone                                                 2 pts ea.\r\n  1   a balsa crate                                                   2 pts\r\n  1   a tin lamp                                                      2 pts\r\n          ...it glows white\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": " Num  Item                                                      Encumbrance",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "-------------------------------------------------------------------------------",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  2   a painted stone                                                 2 pts ea.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a balsa crate                                                   2 pts",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a tin lamp                                                      2 pts",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "          ...it glows white",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are carrying:\r\n  2   a painted stone\r\n  1   a balsa crate\r\n  1   a tin lamp\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  2   a painted stone",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a balsa crate",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a tin lamp",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-blank-line",
+     "reference_row": 1
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 2
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 3
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 1
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 5,
+     "candidate_row": 2
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 6,
+     "candidate_row": 3
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 7
+    }
+   ]
+  },
+  {
+   "id": "inventory-carried.compact",
+   "surface": "inventory",
+   "layout": "compact",
+   "about": "Two stones that stack, a crate and a glowing lamp.",
+   "reference": {
+    "text": "You are carrying:\r\n\r\n Num  Item                                                      Encumbrance\r\n-------------------------------------------------------------------------------\r\n  2   a painted stone                                                 2 pts ea.\r\n  1   a balsa crate                                                   2 pts\r\n  1   a tin lamp                                                      2 pts\r\n          ...it glows white\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [],
+     [
+      {
+       "text": " Num  Item                                                      Encumbrance",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "-------------------------------------------------------------------------------",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  2   a painted stone                                                 2 pts ea.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a balsa crate                                                   2 pts",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a tin lamp                                                      2 pts",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "          ...it glows white",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "You are carrying:\r\n  2   a painted stone\r\n  1   a balsa crate\r\n  1   a tin lamp\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "You are carrying:",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  2   a painted stone",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a balsa crate",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "  1   a tin lamp",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-blank-line",
+     "reference_row": 1
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 2
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 3
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 1
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 5,
+     "candidate_row": 2
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 6,
+     "candidate_row": 3
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 7
+    }
+   ]
+  },
+  {
+   "id": "room-people.spaced",
+   "surface": "room",
+   "layout": "spaced",
+   "about": "A room with two other players and a mobile whose stored line starts in lower case.",
+   "reference": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[32m\u001b[33ma paper puppet bows to no one.\r\nWatchet  is standing here.\r\nMockert  is standing here.\r\n\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "a paper puppet bows to no one.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Watchet  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[33mWatchet\u001b[0m\r\n\u001b[33mMockert\u001b[0m\r\n\u001b[33ma paper puppet bows to no one.\u001b[0m\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Watchet",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "a paper puppet bows to no one.",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-line",
+     "reference_row": 3
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 3
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 5,
+     "candidate_row": 4
+    },
+    {
+     "kind": "extra-line",
+     "candidate_row": 5
+    }
+   ]
+  },
+  {
+   "id": "room-people.compact",
+   "surface": "room",
+   "layout": "compact",
+   "about": "A room with two other players and a mobile whose stored line starts in lower case.",
+   "reference": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[32m\u001b[33ma paper puppet bows to no one.\r\nWatchet  is standing here.\r\nMockert  is standing here.\r\n\u001b[0m\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "a paper puppet bows to no one.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Watchet  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[33mWatchet\u001b[0m\r\n\u001b[33mMockert\u001b[0m\r\n\u001b[33ma paper puppet bows to no one.\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Watchet",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "a paper puppet bows to no one.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-line",
+     "reference_row": 3
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 3
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 5,
+     "candidate_row": 4
+    },
+    {
+     "kind": "extra-line",
+     "candidate_row": 5
+    }
+   ]
+  },
+  {
+   "id": "room-things.spaced",
+   "surface": "room",
+   "layout": "spaced",
+   "about": "The same room with exits shown and, on the floor, two stones that stack, a crate and a glowing lamp.",
+   "reference": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[36m[ Exits: north ]\u001b[0m\r\n\u001b[32m[ 2] A painted stone lies here.                                     \r\nA balsa crate stands in the corner.                            \r\nA tin lamp has been left here.                                 \r\n          ...it glows white\r\n\u001b[33mWatchet  is standing here.\r\nMockert  is standing here.\r\n\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "[ Exits: north ]",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "[ 2] A painted stone lies here.                                     ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A balsa crate stands in the corner.                            ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A tin lamp has been left here.                                 ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "          ...it glows white",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "Watchet  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[36m[ Exits: north ]\u001b[0m\r\n\u001b[32mA painted stone lies here.                                     \u001b[0m\r\n\u001b[32mA painted stone lies here.                                     \u001b[0m\r\n\u001b[32mA balsa crate stands in the corner.                            \u001b[0m\r\n\u001b[32mA tin lamp has been left here.                                 \u001b[0m\r\n\u001b[33mWatchet\u001b[0m\r\n\u001b[33mMockert\u001b[0m\r\n\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "[ Exits: north ]",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "A painted stone lies here.                                     ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A painted stone lies here.                                     ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A balsa crate stands in the corner.                            ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A tin lamp has been left here.                                 ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "Watchet",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert",
+       "color": "yellow"
+      }
+     ],
+     [],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 4
+    },
+    {
+     "kind": "extra-line",
+     "candidate_row": 5
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 7
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 8,
+     "candidate_row": 8
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 9,
+     "candidate_row": 9
+    }
+   ]
+  },
+  {
+   "id": "room-things.compact",
+   "surface": "room",
+   "layout": "compact",
+   "about": "The same room with exits shown and, on the floor, two stones that stack, a crate and a glowing lamp.",
+   "reference": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[36m[ Exits: north ]\u001b[0m\r\n\u001b[32m[ 2] A painted stone lies here.                                     \r\nA balsa crate stands in the corner.                            \r\nA tin lamp has been left here.                                 \r\n          ...it glows white\r\n\u001b[33mWatchet  is standing here.\r\nMockert  is standing here.\r\n\u001b[0m\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "[ Exits: north ]",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "[ 2] A painted stone lies here.                                     ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A balsa crate stands in the corner.                            ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A tin lamp has been left here.                                 ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "          ...it glows white",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "Watchet  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert  is standing here.",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "candidate": {
+    "text": "\u001b[36mThe Invented Hall\u001b[0m\r\n   Paper lanterns hang over a floor of painted squares.\r\nNothing here was ever real.\r\n\u001b[36m[ Exits: north ]\u001b[0m\r\n\u001b[32mA painted stone lies here.                                     \u001b[0m\r\n\u001b[32mA painted stone lies here.                                     \u001b[0m\r\n\u001b[32mA balsa crate stands in the corner.                            \u001b[0m\r\n\u001b[32mA tin lamp has been left here.                                 \u001b[0m\r\n\u001b[33mWatchet\u001b[0m\r\n\u001b[33mMockert\u001b[0m\r\n\u001b[32m100\u001b[0mH \u001b[33m50\u001b[0mM \u001b[31m10\u001b[0mV > \r\n",
+    "rows": [
+     [
+      {
+       "text": "The Invented Hall",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "   Paper lanterns hang over a floor of painted squares.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "Nothing here was ever real.",
+       "color": "default"
+      }
+     ],
+     [
+      {
+       "text": "[ Exits: north ]",
+       "color": "cyan"
+      }
+     ],
+     [
+      {
+       "text": "A painted stone lies here.                                     ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A painted stone lies here.                                     ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A balsa crate stands in the corner.                            ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "A tin lamp has been left here.                                 ",
+       "color": "green"
+      }
+     ],
+     [
+      {
+       "text": "Watchet",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "Mockert",
+       "color": "yellow"
+      }
+     ],
+     [
+      {
+       "text": "100",
+       "color": "green"
+      },
+      {
+       "text": "H ",
+       "color": "default"
+      },
+      {
+       "text": "50",
+       "color": "yellow"
+      },
+      {
+       "text": "M ",
+       "color": "default"
+      },
+      {
+       "text": "10",
+       "color": "red"
+      },
+      {
+       "text": "V > ",
+       "color": "default"
+      }
+     ]
+    ]
+   },
+   "differences": [
+    {
+     "kind": "missing-text",
+     "reference_row": 4,
+     "candidate_row": 4
+    },
+    {
+     "kind": "extra-line",
+     "candidate_row": 5
+    },
+    {
+     "kind": "missing-line",
+     "reference_row": 7
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 8,
+     "candidate_row": 8
+    },
+    {
+     "kind": "missing-text",
+     "reference_row": 9,
+     "candidate_row": 9
+    }
+   ]
+  }
+ ]
+}

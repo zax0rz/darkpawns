@@ -13,8 +13,9 @@ the game text itself is exactly what any other client sees.
    - **Secure:** ticked
 2. Connect. Mudlet downloads and installs this package on its own, and
    upgrades it when a new version ships.
-3. If it doesn't, download [`darkpawns.xml`](https://darkpawns.org/darkpawns.xml)
-   and import it: **Toolbox → Package Manager → Install**, then choose the file.
+3. If it doesn't, download
+   [`darkpawns.xml`](https://darkpawns.org/darkpawns.xml), and import it:
+   **Toolbox → Package Manager → Install**, then choose the file.
 
 The dock appears on the right. Type `dp` for its commands.
 
@@ -51,10 +52,10 @@ The whole world map loads the first time you connect, if this profile has
 no map yet, and updates itself when the world changes. If you already mapped
 by hand, the package asks first: type `dp map` to swap in the full map.
 
-Your position on the map follows the rooms you can see. In darkness or while
-blind the game names no room, and neither does GMCP; the map picks up again
-at the next lit room. Closed doors are left out of a room's exits for the same reason the
-game's own exit list leaves them out.
+Your position on the map follows the rooms you can see. In darkness or
+while blind the game names no room, and neither does GMCP; the map picks
+up again at the next lit room. Closed doors are left out of a room's
+exits for the same reason the game's own exit list leaves them out.
 
 The package adds no game commands and no triggers on game text. Dark Pawns
 already understands `n`/`e`/`s`/`w`/`u`/`d` and abbreviated commands such as
@@ -68,10 +69,13 @@ already understands `n`/`e`/`s`/`w`/`u`/`d` and abbreviated commands such as
 | `dp hide` / `dp show` | hide or restore the dock |
 | `dp clear` | clear the main window: the game's `clear` sends terminal codes Mudlet doesn't act on |
 | `dp clear chat` | clear the chat window |
+| `dp tab <chat\|room\|gear>` | switch the lower dock tab |
 | `dp map` | load the whole world map (replaces this profile's map) |
-| `dp live [title]` | review typed MUDcast streaming, title and clips (off by default); sends nothing |
+| `dp share` | see or change what a MUDcast stream may include (sends nothing) |
+| `dp live [title]` | review typed MUDcast streaming, title, clips and Discord announce (both off by default); sends nothing |
 | `dp live clips [on\|off] [title]` | review with clips on/off (bare `clips` = on); sends nothing |
-| `dp live confirm` | send only the reviewed title + clips choice; request a pairing code (GMCP only) |
+| `dp live discord [on\|off] [title]` | review with a Discord go-live announcement on/off, for this stream only (bare `discord` = on, off by default); sends nothing |
+| `dp live confirm` | send only the reviewed title + clips and Discord-announce choices; request a pairing code (GMCP only) |
 | `dp mask` / `dp blackout` / `dp unmask` | suppress room view/map data / black out everything / clear the mask |
 | `dp panic` | purge unpublished buffered MUDcast content and black out |
 | `dp clip [title]` | request a clip marker (saved only if the hub acks) |
@@ -79,18 +83,24 @@ already understands `n`/`e`/`s`/`w`/`u`/`d` and abbreviated commands such as
 
 ## Streaming with MUDcast (optional)
 
-The package can ask the server to stream your session to a [MUDcast](../docs/MUDCAST.md)
-hub over GMCP (MCSP). Nothing streams until you confirm:
+The package can ask the server to stream your session to a
+[MUDcast](../docs/MUDCAST.md) hub over GMCP (MCSP). Nothing
+streams until you confirm:
 
-1. Type `dp live [title]` (clips off) or `dp live clips [on|off] [title]`
-   (bare `clips` means on). The package explains the typed stream below,
-   shows the exact title, clips on/off and sharing settings it would send,
-   and arms those reviewed options. Nothing is sent to the server.
+1. Type `dp live [title]` (clips and Discord announce both off), or
+   `dp live clips [on|off] [title]` (bare `clips` means on), or
+   `dp live discord [on|off] [title]` (bare `discord` means on). The
+   `clips` and `discord` options combine, in either order — for example
+   `dp live clips on discord on [title]`; `announce` spells the same
+   choice as `discord`. The package explains the typed stream below,
+   shows the exact title, clips on/off, Discord announce on/off and
+   sharing settings it would send, and arms those reviewed options.
+   Nothing is sent to the server.
 2. Type `dp live confirm`. The package sends one out-of-band `MUDcast.Pair`
-   GMCP request carrying only the reviewed options: the title, an
-   explicit `allow_clips` boolean (`false` unless you opted in at step 1,
-   so this package never relies on a server default) and the `sharing`
-   object frozen at step 1 — never a game
+   GMCP request carrying only the reviewed options: the title, explicit
+   `allow_clips` and `announce_discord` booleans (`false` unless you opted
+   in at step 1, so this package never relies on a server default) and the
+   `sharing` object frozen at step 1 — never a game
    command, never a party-chat or delay option, and never any credential
    or device secret (the server sends the package only a public pairing
    code and link). Naming a different title with `confirm` is rejected
@@ -108,6 +118,19 @@ hub over GMCP (MCSP). Nothing streams until you confirm:
    `dp clip [title]` and `dp stop` are then GMCP controls only. `dp clip`
    only *requests* a clip; it is saved only when the hub acknowledgement
    (`ClipCreated`) arrives with its link.
+
+The Discord announcement is off unless you opt in at step 1, and the
+choice lasts for that one stream only: it is never saved in your profile,
+a plain `dp live` always previews it off, and cancelling a review
+(`dp stop`, a `dp share` change, an error) or disconnecting/reconnecting
+forgets it, so you must choose it again each time you want it. Even with
+your opt-in, nothing is posted unless the server operator has separately
+enabled Discord go-live announcements on a set-up Discord destination —
+this package cannot tell whether they have, and the step-1 preview says
+so. When both are in place, the server may post one line, your public
+character name and the hub watch link, once the stream is publicly
+watchable after its delay: never the title, a room, or anything from the
+stream. See [`docs/MUDCAST.md`](../docs/MUDCAST.md) for the server side.
 
 What viewers receive is strictly typed data, stated plainly at step 1, all
 after the server-enforced delay: a server-synthesized typed room view
@@ -127,20 +150,33 @@ sends nothing; the choices are saved in your Mudlet profile.
 |---|---|---|
 | `combat` | on, off | combat narration as you see it |
 | `prompt` | on, off | your game prompt, never the input line |
-| `equipment` | on, off | visible equipment |
+| `equipment` | on, off | visible equipment, including the glow tag you see after a named item's name, if any (`(blue glow)`, `(yellow glow)`, `(glowing)`); an item you cannot see, or whose game name cannot be shown, is only `Something.` |
+| `inventory` | off, on | the items you carry when you type `inventory`, by their game names only — never contents, weight or anything written on them; an item renamed in play is not named |
+| `consume` | off, on | your own `eat`, `taste`, `drink` and `sip`, with the item's game name — never the liquid, what the mouthful did to you, or a refused bite |
+| `movement` | off, on | a move you typed that did not happen (no way, need a boat, too exhausted) and the state of a door you met, by direction — never a door's name, and never a failure that is about someone else |
+| `trade` | off, on | what you buy and what a shop lists, by game name — never prices, your purse or what the shopkeeper says |
+| `autoloot` | off, on | the items your auto-loot takes after a kill, by game name — never coins, whose corpse it was, or a `get` you typed |
 | `socials` | on, off | built-in socials, not freeform emotes |
 | `score` | standard, off, full | standard: class, level, combat stats, XP, progress; full adds wealth and clan details |
 | `say` | mine, off | your own room `say`, never anyone else's |
 
-`dp share reset` restores the defaults. These are requests: the server may
-share less under its own policy. When the stream goes live, the package lists
-the categories the server reports as granted (`granted combat: on`, and so
-on). If the server sends no report, as a server without sharing support would
-not, the package says the scope was not confirmed; do not assume your settings
-were applied. Later mask updates do not repeat the list. A change cancels a pending
-review and does not alter a stream already requested; use `dp blackout` or
-`dp stop` for that. Turning a category off does not remove the room view or
-typed data above.
+`dp share reset` restores the defaults. As with `inventory`, an item renamed
+in play is not named by `consume`, `trade`, `autoloot` or `equipment`
+either. For `equipment`, a named item also keeps the glow tag you see after
+its name, if any: `(blue glow)` on a blessed item while you have
+detect alignment up, `(yellow glow)` on a magic item while you have
+detect magic up, and `(glowing)` on a glowing item. The stream does
+not carry `(invisible)`, `(humming)` or `(covered)`, and an item you
+cannot see shows only as `Something.`, with no glow tag. These are
+requests: the server may share less under its own policy. When the
+stream goes live, the package lists the categories the server reports as granted
+(`granted combat: on`, and so on). If the server sends no report, as a
+server without sharing support would not, the package says the scope was
+not confirmed; do not assume your settings were applied. Later mask
+updates do not repeat the list. A change cancels a pending review and
+does not alter a stream already requested; use `dp blackout` or
+`dp stop` for that. Turning a category off does not remove the room view
+or typed data above.
 
 Server aliases, ordered commands and forced commands do not count as
 your own speech or socials. A client alias that sends a plain command
@@ -148,13 +184,15 @@ is indistinguishable from a typed command on the server. Keep secrets out
 of room speech. Combat can show automatic gold awards even when your
 score omits bank and cash balances.
 
-The package never requests other players' speech, public channels (gossip,
-shout, holler, auction, grats, newbie), tells, whispers or asks, party/group
-or clan chat, wiznet, mail, freeform emotes, your command input or any other
-game text, and no other GMCP is forwarded (`Comm.Channel.Text`,
-`Group.Info`, `Char.Items`, `Room.Entities` and the rest are all dropped).
-The dock's PARTY panel is local to your screen; it is not part of the
-stream.
+The package never requests other players' or mobiles' speech, public
+channels (gossip, shout, holler, auction, grats, newbie), tells, replies,
+whispers, asks, party/group, clan or quest chat, wiznet, mail and notes,
+freeform emotes and thoughts, logins, passwords or character creation,
+editor and admin text, snoop feeds, your command input, any other game
+text, or output for a switched body, and no other GMCP is forwarded
+(`Comm.Channel.Text`, `Group.Info`, `Char.Items`, `Room.Entities` and
+the rest are all dropped). The dock's PARTY panel is local to your
+screen; it is not part of the stream.
 
 If the stream is not configured on the server, confirming simply returns
 a "MUDcast is not configured" error and nothing is streamed.

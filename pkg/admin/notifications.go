@@ -43,10 +43,17 @@ func registerNotifications(api huma.API, database *db.DB, logger *audit.AuditLog
 		if err := available(); err != nil {
 			return nil, err
 		}
+		// The switch for stream announcements is consent, so the audit line says
+		// which way it was set, by whom, and when. It is a fixed phrase: the
+		// body is flags, enumerations and event ids, with nothing else to record.
 		if err := service.Save(in.Body); err != nil {
 			return nil, notificationError(err)
 		}
-		auditAdmin(ctx, logger, "notifications.save", "event subscriptions updated", true)
+		detail := "event subscriptions updated; stream announcements off"
+		if in.Body.AnnounceStreamLive {
+			detail = "event subscriptions updated; stream announcements on"
+		}
+		auditAdmin(ctx, logger, "notifications.save", detail, true)
 		return result(), nil
 	})
 	type testOutput struct {
@@ -132,7 +139,9 @@ func notificationError(err error) error {
 	switch {
 	case errors.Is(err, notify.ErrConflict):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, notify.ErrNotReady), errors.Is(err, notify.ErrInvalid), errors.Is(err, notify.ErrCredentials):
+	case errors.Is(err, notify.ErrNotReady), errors.Is(err, notify.ErrInvalid), errors.Is(err, notify.ErrCredentials),
+		errors.Is(err, notify.ErrStreamLiveUnavailable):
+		// Each is a fixed sentence: no path, provider or credential in it.
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, notify.ErrCredentialStorage):
 		return huma.Error503ServiceUnavailable("Credential storage unavailable. Check the instance encryption key and permissions.")

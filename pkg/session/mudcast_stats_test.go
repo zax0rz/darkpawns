@@ -8,6 +8,8 @@ import (
 
 	mudcast "github.com/mudcast/mudcast/sdk/go"
 	"github.com/zax0rz/darkpawns/pkg/game"
+	"github.com/zax0rz/darkpawns/pkg/parser"
+	"github.com/zax0rz/darkpawns/pkg/screen"
 )
 
 // Stream stat surfaces (mudcast_stats.go): the stream's score, prompt and
@@ -135,6 +137,7 @@ func TestMUDcastStatsCategoryNames(t *testing.T) {
 		mudcastStatsCatScoreFull: MUDcastEventScoreFull,
 		mudcastStatsCatPrompt:    MUDcastEventPrompt,
 		mudcastStatsCatEquipment: MUDcastEventEquipment,
+		mudcastStatsCatInventory: MUDcastEventInventory,
 	} {
 		if got != want {
 			t.Fatalf("category %q != policy lane's %q", got, want)
@@ -142,58 +145,103 @@ func TestMUDcastStatsCategoryNames(t *testing.T) {
 	}
 }
 
-// TestMUDcastStatsPromptText: vitals and combat condition in the game's
-// own prompt shapes, and never make_prompt's wizinvis, AFK or INACTIVE
-// markers. Removing the wizinvis exclusion from the player's prompt text
-// cannot change this line, because the line is not built from that text.
-func TestMUDcastStatsPromptText(t *testing.T) {
+// TestMUDcastStyledPromptOmitsStaffAndStatusMarkers: vitals and combat
+// condition in the game's own prompt shapes, and never make_prompt's
+// wizinvis, AFK or INACTIVE markers. Removing the wizinvis exclusion from
+// the player's prompt text cannot change this line, because the line is not
+// built from that text.
+func TestMUDcastStyledPromptOmitsStaffAndStatusMarkers(t *testing.T) {
 	m := makeTestManager(t)
 	s := scoreFixture(t, m)
 	p := s.player
-	const want = "22H 100M 85V >\r\n"
+	const want = "\r\n22H 100M 85V > \r\n"
 
 	p.SetInvisLevel(32)
 	if player := s.promptText(); !strings.Contains(player, "i32 ") {
 		t.Fatalf("fixture did not reach the wizinvis marker it excludes: %q", player)
 	}
-	if got := mudcastStatsPromptText(p); got != want {
+	styled := mudcastStatsPromptStyled(p, true).text
+	if got := mudcastSanitize(styled); got != want {
 		t.Fatalf("prompt = %q, want %q", got, want)
 	}
 	p.Flags |= 1<<uint(game.PrfAFK) | 1<<uint(game.PrfInactive)
 	if player := s.promptText(); !strings.Contains(player, "INACTIVE") {
 		t.Fatalf("fixture did not reach the INACTIVE marker it excludes: %q", player)
 	}
-	if got := mudcastStatsPromptText(p); got != want {
+	if got := mudcastSanitize(mudcastStatsPromptStyled(p, true).text); got != want {
 		t.Fatalf("prompt = %q, want %q", got, want)
 	}
-	for _, marker := range []string{"i32", "AFK", "INACTIVE", "\x1b"} {
-		if strings.Contains(want, marker) {
-			t.Fatalf("stream prompt carries %q", marker)
+	// The styled line keeps its colour and loses every marker.
+	for _, marker := range []string{"i32", "AFK", "INACTIVE"} {
+		if strings.Contains(styled, marker) {
+			t.Fatalf("stream prompt carries %q: %q", marker, styled)
 		}
+	}
+	// 22 of 22 is green by make_prompt's thresholds (comm.c:1088-1090).
+	if !strings.Contains(styled, "\x1b[32m22\x1b[0mH \x1b[32m100\x1b[0mM \x1b[32m85\x1b[0mV > \r\n") || !mudcastTrustedStreamText(styled) {
+		t.Fatalf("stream prompt is not the game's own colour on the vitals: %q", styled)
 	}
 }
 
-// TestMUDcastStatsEquipmentText: C's order and labels, the item the player
-// can see by its short description, and the game's empty listing.
+// equipmentFrame is the stream's equipment frame for lines of the listing:
+// each line in the stream's colour for equipment, closed before its CRLF,
+// with every space the plain text has (mudcastStatsEquipmentStyled).
+func equipmentFrame(text string) string {
+	var b strings.Builder
+	for line := range strings.SplitSeq(strings.TrimSuffix(text, "\r\n"), "\r\n") {
+		b.WriteString(screen.KGRN + line + screen.KNRM + "\r\n")
+	}
+	return b.String()
+}
+
+// TestMUDcastStatsEquipmentText: C's order, labels and spacing, the item the
+// player can see named by its prototype's short description, and the game's
+// empty listing with its leading space. The styled frame keeps every byte
+// but the colour. A name written into the instance at run time is not the
+// stream's name (mudcast_equipment_name_test.go).
 func TestMUDcastStatsEquipmentText(t *testing.T) {
-	if got, want := mudcastStatsEquipmentText(nil), "You are using:\r\n Nothing.\r\n"; got != want {
+	const empty = "You are using:\r\n Nothing.\r\n"
+	if got, want := mudcastStatsEquipmentText(nil), empty; got != want {
 		t.Fatalf("nil player equipment = %q, want %q", got, want)
+	}
+	if got, want := mudcastStatsEquipmentStyled(nil).text, equipmentFrame(empty); got != want {
+		t.Fatalf("nil player equipment frame = %q, want %q", got, want)
 	}
 	m := makeTestManager(t)
 	s := scoreFixture(t, m)
-	if got, want := mudcastStatsEquipmentText(s.player), "You are using:\r\n Nothing.\r\n"; got != want {
+	if got, want := mudcastStatsEquipmentText(s.player), empty; got != want {
 		t.Fatalf("empty equipment = %q, want %q", got, want)
 	}
+	if got, want := mudcastStatsEquipmentStyled(s.player).text, equipmentFrame(empty); got != want {
+		t.Fatalf("empty equipment frame = %q, want %q", got, want)
+	}
+
 	// The label is do_equipment's for WEAR_WIELD (src/constants.c, the
-	// game layer's cWearWhere[16]); the item is named by its short description.
-	sword := &game.ObjectInstance{}
-	sword.Runtime.ShortDesc = "a crude sword"
+	// game layer's cWearWhere[16]); the item is named by its prototype's
+	// short description.
+	sword := game.NewObjectInstance(&parser.Obj{VNum: 99001, Keywords: "sword", ShortDesc: "a crude sword"}, -1)
 	if err := s.player.Equipment.SetSlot(game.SlotWield, sword); err != nil {
 		t.Fatalf("equip: %v", err)
 	}
-	if got, want := mudcastStatsEquipmentText(s.player),
-		"You are using:\r\n<wielded>            a crude sword\r\n"; got != want {
+	const worn = "You are using:\r\n<wielded>            a crude sword\r\n"
+	if got, want := mudcastStatsEquipmentText(s.player), worn; got != want {
 		t.Fatalf("equipment = %q, want %q", got, want)
+	}
+	if got, want := mudcastStatsEquipmentStyled(s.player).text, equipmentFrame(worn); got != want {
+		t.Fatalf("equipment frame = %q, want %q", got, want)
+	}
+
+	// An item the player cannot see is the game's "Something.".
+	veiled := game.NewObjectInstance(&parser.Obj{VNum: 99002, Keywords: "veil", ShortDesc: "a veiled cap", ExtraFlags: [4]int{inventoryFixtureInvisible}}, -1)
+	if err := s.player.Equipment.SetSlot(game.SlotHead, veiled); err != nil {
+		t.Fatalf("equip: %v", err)
+	}
+	if game.ChCanSeeObj(s.player, veiled) {
+		t.Fatal("fixture: the player can see the item meant to be invisible")
+	}
+	if got, want := mudcastStatsEquipmentText(s.player),
+		"You are using:\r\n<worn on head>       Something.\r\n<wielded>            a crude sword\r\n"; got != want {
+		t.Fatalf("equipment with an unseen item = %q, want %q", got, want)
 	}
 }
 
@@ -231,8 +279,49 @@ func TestMUDcastStatsOwnBodyGate(t *testing.T) {
 	// sharing object has the zero scope and sends no stat event.
 	live.captureMUDcastStatsScore(live.player)
 	live.captureMUDcastStatsEquipment(live.player)
-	live.captureMUDcastStatsPrompt(live.player)
+	live.captureMUDcastStatsPrompt(live.player, true)
+	live.captureMUDcastStatsInventory(live.player)
+	// The everyday lanes sit on the same gate (mudcastEverydayOffered), so
+	// the same bodies offer nothing: not a foreign player's act, not a
+	// switched session's, not nobody's, and with the zero scope not the
+	// own character's either, whichever lane it comes through.
+	bread := game.NewObjectInstance(&parser.Obj{VNum: 3001, Keywords: "bread", ShortDesc: "a loaf of bread"}, -1)
+	o := gmcpObserver{m: live.manager}
+	for _, body := range []*game.Player{s.player, nil, live.player} {
+		o.ItemConsumed(body, game.ConsumeEat, bread)
+		o.MoveBlocked(body, "n", game.MoveBlockedNoWay)
+		o.DoorMet(body, 1001, "e", game.DoorStateClosed)
+		o.ItemAutoLooted(body, bread)
+		live.captureMUDcastConsume(body, game.ConsumeEat, bread)
+		live.captureMUDcastMoveBlocked(body, "n", game.MoveBlockedNoWay)
+		live.captureMUDcastDoor(body, 1001, "e", game.DoorStateClosed)
+		live.captureMUDcastPurchase(body, 1, bread)
+		live.captureMUDcastShopList(body, []*game.ObjectInstance{bread})
+		live.captureMUDcastAutoLoot(body, bread)
+	}
+	// A switched session is not playing its own character.
+	live.manager.mu.Lock()
+	live.isSwitched = true
+	live.switchedOriginal = live.player
+	live.manager.mu.Unlock()
+	o.ItemConsumed(live.player, game.ConsumeEat, bread)
+	live.captureMUDcastConsume(live.player, game.ConsumeEat, bread)
+	live.captureMUDcastPurchase(live.player, 1, bread)
+	live.manager.mu.Lock()
+	live.isSwitched = false
+	live.switchedOriginal = nil
+	live.manager.mu.Unlock()
 	assertNoMUDcastFrame(t, hub, 300*time.Millisecond)
+
+	// Gate passed and the prompt category granted: the stat surface is
+	// published, so the silence above was the scope and not a broken lane.
+	live.mudcast.mu.Lock()
+	live.mudcast.sharing.Prompt = true
+	live.mudcast.mu.Unlock()
+	live.captureMUDcastStatsPrompt(live.player, true)
+	if got, want := waitMUDcastOutput(t, hub), mudcastStatsPromptStyled(live.player, true).text; got != want {
+		t.Fatalf("granted prompt frame = %q, want %q", got, want)
+	}
 }
 
 // TestMUDcastStatsLaneEndToEnd: a stream that opted into every stat
@@ -248,7 +337,7 @@ func TestMUDcastStatsLaneEndToEnd(t *testing.T) {
 	s := startLiveMUDcastPair(t, hub, 0, `{}`)
 	drainQueued(t, s)
 	s.mudcast.mu.Lock()
-	s.mudcast.sharing = MUDcastSharing{Combat: true, Prompt: true, Equipment: true, Socials: true, Score: MUDcastScoreFull, Say: MUDcastSayMine}
+	s.mudcast.sharing = MUDcastSharing{Combat: true, Prompt: true, Equipment: true, Inventory: true, Socials: true, Score: MUDcastScoreFull, Say: MUDcastSayMine}
 	s.mudcast.mu.Unlock()
 
 	s.player.Gold = 777
@@ -286,19 +375,34 @@ func TestMUDcastStatsLaneEndToEnd(t *testing.T) {
 		}
 	}
 
-	// A prompt pass that flushed output: exactly one prompt line, the
-	// vitals of the same moment, with no wizinvis marker.
+	// A prompt pass that flushed output: exactly one frame, the styled
+	// projection's own bytes — the game's blank line, then the vitals in
+	// the game's colours — with no wizinvis marker.
 	s.notePlayerOutput()
 	s.sendPromptNow()
 	drainQueued(t, s)
 	prompt := outputs(1)
-	// The prompt category is not painted (the game shows it unpainted),
-	// so the frame is the projection's own bytes, vitals first.
-	if want := mudcastStatsPromptText(s.player); prompt != want || !strings.HasPrefix(prompt, "100H ") || !strings.HasSuffix(prompt, " >\r\n") {
+	if want := mudcastStatsPromptStyled(s.player, true).text; prompt != want ||
+		!strings.HasPrefix(mudcastSanitize(prompt), "\r\n100H ") || !strings.HasSuffix(prompt, " > \r\n") {
 		t.Fatalf("prompt frame = %q, want %q", prompt, want)
+	}
+	// The equipment surface: one frame, do_equipment's listing in the
+	// stream's colour for equipment, the game's leading space included.
+	s.captureMUDcastStatsEquipment(s.player)
+	if got, want := outputs(1), equipmentFrame("You are using:\r\n Nothing.\r\n"); got != want {
+		t.Fatalf("equipment frame = %q, want %q", got, want)
 	}
 	// A pass that printed nothing sends no second prompt.
 	s.sendPromptNow()
 	drainQueued(t, s)
+	assertNoMUDcastFrame(t, hub, 300*time.Millisecond)
+
+	// The inventory surface, granted on this stream: the capture is one
+	// frame, in the policy lane's colour for carried items, and nothing for
+	// a character carrying nothing but the frame's own two lines.
+	s.captureMUDcastStatsInventory(s.player)
+	if got, want := outputs(1), paintedInventoryText("You are carrying:\r\nNothing.\r\n"); got != want {
+		t.Fatalf("inventory frame = %q, want %q", got, want)
+	}
 	assertNoMUDcastFrame(t, hub, 300*time.Millisecond)
 }

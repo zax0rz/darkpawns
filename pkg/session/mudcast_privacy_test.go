@@ -49,16 +49,17 @@ func syntheticRoomView() *game.RoomView {
 		Players:     []string{"Alice"},
 		Mobs:        []string{"a rat"},
 		Items:       []string{"a sword"},
+		ItemSources: worldItemTexts(1),
 	}
 }
 
 // syntheticRoomText is syntheticRoomView() as the stream carries it: the
-// room name, each occupant and each item in the game's look colours.
-const syntheticRoomText = "\x1b[36mSynthetic Hall\x1b[0m\r\n" +
+// room name, each item and then each occupant in the game's look colours.
+var syntheticRoomText = "\x1b[36mSynthetic Hall\x1b[0m\r\n" +
 	"A synthetic room.\r\nSecond line.\r\n" +
+	"\x1b[32m" + padded("a sword") + "\x1b[0m\r\n" +
 	"\x1b[33mAlice\x1b[0m\r\n" +
-	"\x1b[33ma rat\x1b[0m\r\n" +
-	"\x1b[32ma sword\x1b[0m\r\n"
+	"\x1b[33ma rat\x1b[0m\r\n"
 
 func TestMUDcastGenericTextNeverForwarded(t *testing.T) {
 	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
@@ -120,6 +121,11 @@ func TestMUDcastRoomCaptureStructural(t *testing.T) {
 
 // A closed concealed door must reach the stream through neither path. The open
 // north exit is the control showing Room.Info still carries exits.
+//
+// The room text's exit line follows the player's: a new character's autoexit
+// is on, so this look ends "[ Exits: north ]" and the stream's line is that
+// one. It names directions and nothing else, so the door's keyword and its
+// destination are not in it either.
 func TestMUDcastClosedConcealedExitNotStreamed(t *testing.T) {
 	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
 	hub := newMockMUDcastHub(t, 1)
@@ -133,6 +139,9 @@ func TestMUDcastClosedConcealedExitNotStreamed(t *testing.T) {
 		ExitInfo: parser.ExitIsDoor | parser.ExitClosed,
 	}
 
+	if !s.player.GetAutoExit() {
+		t.Fatal("setup: the fixture's autoexit preference must be on, or no exit line is shown")
+	}
 	result := s.manager.world.DoLookRoomAt(s.player, 1001, true)
 	if result.Room == nil || !strings.Contains(strings.Join(result.Room.Exits, " "), "east") {
 		t.Fatalf("setup: view must carry the closed exit: %+v", result.Room)
@@ -158,7 +167,10 @@ func TestMUDcastClosedConcealedExitNotStreamed(t *testing.T) {
 	if err := json.Unmarshal(hub.waitFrameCode(t, mudcast.CodeOutput).Data, &text); err != nil {
 		t.Fatal(err)
 	}
-	for _, leak := range []string{"Exits", "east", "hatch"} {
+	if !strings.Contains(text, "[ Exits: north ]") {
+		t.Fatalf("room text lacks the exit line the player was shown: %q", text)
+	}
+	for _, leak := range []string{"east", "hatch", "1002", "Room B"} {
 		if strings.Contains(text, leak) {
 			t.Fatalf("room text leaked %q: %q", leak, text)
 		}
