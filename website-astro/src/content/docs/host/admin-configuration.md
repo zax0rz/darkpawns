@@ -97,9 +97,10 @@ routing as `announce_stream_live`). The switch is off by default.
 
 It turns on only when the **Discord alerts** destination on
 [Notifications](/docs/host/notifications/) is set up and enabled. The switch
-never enables that destination itself. Pausing the destination or removing
-its credentials turns announcements off. Turning it on leaves the
-channel's other alert subscriptions unchanged.
+never enables that destination itself. Pausing the destination, replacing its
+webhook or removing its credentials turns announcements off, so a new webhook
+needs the switch turned on again. Turning it on leaves the channel's other
+alert subscriptions unchanged.
 
 An announcement still needs two more yeses: the broadcaster must request it
 for that stream (`dp live discord on` in the Dark Pawns Mudlet package

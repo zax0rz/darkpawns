@@ -101,9 +101,14 @@ function NotificationSettings({ initial, latest, refreshError }: { initial: Noti
       if (removed) {
         if (channel === 'heartbeat') next.heartbeat = false;
         else if (channel === 'gossip') next.gossip = false;
-        else if (channel === 'discord') { next.discord = { ...next.discord, enabled: false }; next.announce_stream_live = false; }
         else next[channel] = { ...next[channel], enabled: false };
       }
+      // Consent to stream announcements goes with the Discord credentials,
+      // and the server withdraws it when they are replaced as well as when
+      // they are removed. The draft takes what the server kept: left saying
+      // on, it would carry the consent back into the next save from this
+      // page. Nothing else in the draft moves.
+      if (channel === 'discord') next.announce_stream_live = view.config.announce_stream_live;
       return next;
     });
     onCredentialDirty(channel, false);

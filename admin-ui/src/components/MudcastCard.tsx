@@ -71,6 +71,12 @@ function StreamAnnouncements({ locked }: { locked: boolean }) {
     mutationFn: async (next: boolean) => {
       const latest = await notifications.get();
       if (next && (!latest.status.discord.ready || !latest.config.discord.enabled)) {
+        // The read above is the server's answer now. Keep it, here and on
+        // the Notifications page this cache is shared with: it shows the
+        // destination as it is, which is why the switch was refused, instead
+        // of the state from before. Nothing is saved, so a withdrawal made
+        // elsewhere stays withdrawn.
+        queryClient.setQueryData(['notifications'], latest);
         throw new Error('Enable the Discord alerts destination in Notifications first.');
       }
       const body: NotificationConfig = { ...latest.config, announce_stream_live: next };
@@ -78,6 +84,13 @@ function StreamAnnouncements({ locked }: { locked: boolean }) {
     },
     onMutate: () => queryClient.cancelQueries({ queryKey: ['notifications'] }),
     onSuccess: (view) => queryClient.setQueryData(['notifications'], view),
+    // A refusal means the saved state is not what this card showed: the
+    // revision moved, or the destination lost its credentials. Read again,
+    // so the switch and its text say what is saved rather than what was.
+    // The read runs on its own, as the one after a refused policy save does,
+    // so the sentence is not held back for it. Only this cache is read:
+    // nothing is sent, and the broadcast draft above is not touched.
+    onError: () => { queryClient.invalidateQueries({ queryKey: ['notifications'] }); },
   });
   const view = query.data;
   const ready = view?.status.discord.ready ?? false;
@@ -88,7 +101,7 @@ function StreamAnnouncements({ locked }: { locked: boolean }) {
       : view.config.discord.enabled ? 'Discord alerts destination: set up and enabled for character events.'
         : 'Discord alerts destination: set up, but paused.';
   const source = ready && view ? view.status.discord.source : '';
-  const consent = 'One line per stream to the Discord channel, with the public character name and the hub watch link, once the stream is publicly watchable.';
+  const consent = 'One line per stream to the Discord channel, with the public character name and the hub watch link, once the stream is publicly watchable. Pausing that destination, or replacing or removing its webhook, turns this off.';
   const hint = !view
     ? 'Discord destination status unavailable. Open Notifications to check the destination.'
     : !ready ? `${consent} Set up the Discord alerts destination first.`

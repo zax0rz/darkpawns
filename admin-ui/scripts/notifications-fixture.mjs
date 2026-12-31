@@ -13,7 +13,8 @@
 //                writes them (title, status, detail)
 //
 // State can also change behind the console's back, between what it displayed
-// and what it saved: another administrator's save, a removal, a restart.
+// and what it saved: another administrator's save, a credential change, a
+// restart.
 // That is the race the console's consent handling has to survive, and a mock
 // that answers every read from one variable set before the page loaded
 // cannot show it.
@@ -38,8 +39,10 @@ export const SENTENCES = {
   credentialRequest: 'Invalid credential request',
 };
 // Shaped like a Discord webhook, so the server's validation accepts it, and
-// not one: nothing here delivers to it.
+// not one: nothing here delivers to it. A second one stands in for the
+// webhook an operator replaces it with.
 export const SYNTHETIC_WEBHOOK = 'https://discord.com/api/webhooks/0/synthetic';
+export const REPLACEMENT_WEBHOOK = 'https://discord.com/api/webhooks/0/replacement';
 
 const KEY = /^[A-Za-z0-9]{30}$/;
 const WEBHOOK = /^\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+$/;
@@ -152,9 +155,12 @@ export function notificationsFixture() {
     return { status: 200, json: view() };
   };
 
-  // SaveCredentials. Removing the Discord credentials also withdraws consent
-  // to stream announcements, which that destination carries. Saving new ones
-  // changes neither the destination's switch nor the consent.
+  // SaveCredentials. Removing the Discord credentials disables the
+  // destination. Removing them or replacing them withdraws consent to
+  // stream announcements, which that destination carries: the consent is
+  // given to the destination, not to one webhook, and a changed webhook
+  // asks for it again. A replacement moves nothing else. It comes back only
+  // through a save that sets it, at the revision this change leaves behind.
   const saveCredentials = (channel, method, body) => {
     if (!CHANNELS.includes(channel)) return refusal(422, `validation failed: path.provider must be one of ${CHANNELS.join(', ')}`);
     if (unavailable) return refusal(503, SENTENCES.unavailable);
@@ -170,12 +176,13 @@ export function notificationsFixture() {
       saved.delete(channel);
       if (channel === 'heartbeat') config.heartbeat = false;
       else if (channel === 'gossip') config.gossip = false;
-      else if (channel === 'discord') { config.discord.enabled = false; config.announce_stream_live = false; }
+      else if (channel === 'discord') config.discord.enabled = false;
       else config.pushover.enabled = false;
     } else {
       saved.set(channel, 'admin');
       removed.delete(channel);
     }
+    if (channel === 'discord') config.announce_stream_live = false;
     config.revision++;
     return { status: 200, json: view() };
   };
@@ -256,6 +263,8 @@ export function notificationsFixture() {
       () => saveCredentials('discord', 'DELETE', { revision: config.revision })),
     saveDiscordCredentials: () => changed('another administrator saved Discord credentials',
       () => saveCredentials('discord', 'PUT', { revision: config.revision, url: SYNTHETIC_WEBHOOK })),
+    replaceDiscordCredentials: () => changed('another administrator replaced the Discord webhook',
+      () => saveCredentials('discord', 'PUT', { revision: config.revision, url: REPLACEMENT_WEBHOOK })),
   };
 
   return {

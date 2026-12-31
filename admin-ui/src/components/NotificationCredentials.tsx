@@ -11,6 +11,11 @@ const channels: Record<NotificationChannel, {
   label: string;
   fields: { key: keyof NotificationCredentials; label: string; maxLength: number }[];
   help: string;
+  // Said in the form while a webhook is being saved, before it is. This is
+  // the one consequence of saving Discord credentials that nothing else in
+  // the block shows. The toast says the same thing shortly.
+  consent?: string;
+  afterSave?: string;
   removal: string;
 }> = {
   pushover: {
@@ -26,6 +31,8 @@ const channels: Record<NotificationChannel, {
     label: 'Discord',
     fields: [{ key: 'url', label: 'Channel webhook URL', maxLength: 2000 }],
     help: 'Paste the channel webhook URL from Discord, with no query string.',
+    consent: 'Saving a webhook turns Discord stream announcements off, even when it is the same webhook. To announce streams, turn Announce new streams on again under Configuration.',
+    afterSave: 'Stream announcements are off.',
     removal: 'Remove the Discord credentials and stop posting events to this channel? Event selections are kept, and stream announcements are turned off.',
   },
   gossip: {
@@ -81,7 +88,8 @@ export function ChannelCredentials({ channel, revision, status, busy, onSaved, o
     try {
       const view = remove ? await notifications.removeCredentials(channel, revision) : await notifications.credentials(channel, revision, values);
       close(); onSaved(view, channel, remove);
-      showToast(remove ? `${meta.label} credentials removed. The channel is disabled.` : `${meta.label} credentials saved. Changes take effect immediately.`, 'success');
+      const saved = `${meta.label} credentials saved. Changes take effect immediately.`;
+      showToast(remove ? `${meta.label} credentials removed. The channel is disabled.` : meta.afterSave ? `${saved} ${meta.afterSave}` : saved, 'success');
     } catch (failure) {
       setError(failureText(failure));
     } finally { setPending(false); onBusy(false); }
@@ -101,6 +109,7 @@ export function ChannelCredentials({ channel, revision, status, busy, onSaved, o
         <Input className="mt-1" type="password" inputMode={field.key === 'url' ? 'url' : 'text'} name={`notification-${channel}-${field.key}`} autoComplete="new-password" autoCapitalize="none" spellCheck={false} maxLength={field.maxLength} required value={values[field.key] ?? ''} disabled={busy || pending} onChange={(event) => { setError(''); setValues({ ...values, [field.key]: event.target.value.trim() }); }} />
       </label>)}
       <p className="max-w-prose text-sm text-ink-muted">{meta.help}</p>
+      {meta.consent && <p className="max-w-prose text-sm text-ink-muted">{meta.consent}</p>}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" size="sm" disabled={busy || pending || !dirty}>{pending ? 'Saving…' : 'Save credentials'}</Button>
         {(editing || dirty) && <Button type="button" size="sm" variant="outline" disabled={busy || pending} onClick={close}>{status.ready ? 'Cancel' : 'Clear fields'}</Button>}

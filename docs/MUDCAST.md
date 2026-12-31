@@ -197,7 +197,9 @@ hub's watch link. Never the title, a room, or anything from the stream.
   **Staff tools → Notifications**. On **Staff tools → Configuration**, under
   **MUDcast broadcasting → Discord stream announcements**, turn on
   **Announce new streams**. The switch leaves unrelated alerts alone.
-  Pausing the destination or removing its credentials turns announcements off.
+  Pausing the destination, replacing its webhook or removing its credentials
+  turns announcements off. The consent belongs to the destination, not to
+  one webhook: after a replacement, turn the switch on again.
 - In the Dark Pawns Mudlet package 1.7.0, use `dp live discord on [title]` to
   request an announcement for this broadcast only. Review the choices before
   `dp live confirm`. Older packages never request an announcement.

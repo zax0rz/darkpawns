@@ -82,7 +82,7 @@ func registerNotifications(api huma.API, database *db.DB, logger *audit.AuditLog
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
 		operationID := "replace-notification-credentials"
 		summary := "Save encrypted destination credentials without returning secrets (HIGOD)"
-		description := "Replaces this destination's credentials; delivery uses them at once. The revision must be the current one (409 otherwise). Event selections are kept. For the discord destination, saving a webhook also turns stream announcements off (announce_stream_live), as a removal does: the consent belongs to the destination, and a changed webhook has to be asked again. The response carries settings and status, never the credential."
+		description := "Replaces this destination's credentials; delivery uses them at once. The revision must be the current one (409 otherwise). Event selections are kept. For the discord destination, saving a webhook also turns stream announcements off (announce_stream_live), as a removal does: consent belongs to the destination, so a changed webhook must be asked again. The response carries settings and status, never the credential."
 		if method == http.MethodDelete {
 			operationID = "remove-notification-credentials"
 			summary = "Remove credentials and disable destination (HIGOD)"

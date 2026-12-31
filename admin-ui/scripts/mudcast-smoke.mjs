@@ -9,7 +9,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
-import { SYNTHETIC_WEBHOOK, notificationsFixture } from './notifications-fixture.mjs';
+import { REPLACEMENT_WEBHOOK, SYNTHETIC_WEBHOOK, notificationsFixture } from './notifications-fixture.mjs';
 
 const out = process.argv[2] || process.env.ADMIN_EVIDENCE_DIR;
 if (out) await mkdir(out, { recursive: true });
@@ -45,6 +45,10 @@ const notifyHeaders = [];
 // The injected refusal below is answered before its request reaches the routing.
 let failNextNotifyPut = false;
 let injectedRefusals = 0;
+// Reads of the routing can be refused as a restarting server refuses them
+// (503), after a number of reads have passed: -1 arms nothing.
+let failReadsAfter = -1;
+let refusedReads = 0;
 // Reads of the routing can be parked, so a page keeps showing what it loaded
 // while the saved state changes under it (the Notifications page reads again
 // every five seconds).
@@ -118,6 +122,12 @@ try {
       const method = request.method();
       const body = request.postData() ? request.postDataJSON() : undefined;
       if (method === 'GET' && parked) { parked.push(route); return; }
+      if (method === 'GET' && failReadsAfter === 0) {
+        failReadsAfter = -1;
+        refusedReads++;
+        return route.fulfill({ status: 503, json: { title: 'Service Unavailable', status: 503, detail: 'Notifications unavailable on this server' } });
+      }
+      if (method === 'GET' && failReadsAfter > 0) failReadsAfter--;
       if (method !== 'GET') notifyHeaders.push(request.headers()['x-requested-with']);
       if (method === 'PUT' && url.pathname === '/admin/notifications') {
         notifyWrites.push(body);
@@ -217,6 +227,8 @@ try {
   }
   routing.load(destination(true, true));
   await open();
+  // The consent says what withdraws it, now that a replaced webhook does.
+  await expect(announce).toHaveAccessibleDescription(/publicly watchable\. Pausing that destination, or replacing or removing its webhook, turns this off\. The broadcaster also has to opt in\.$/);
   // Turning announcements on saves the latest config with the destination
   // enabled, and leaves the broadcast draft untouched. A save the server
   // refuses keeps the switch off and says why, in the server's words. (That
@@ -246,6 +258,10 @@ try {
   await page.keyboard.press('Space');
   await expect(card.getByText(/stream announcements need the Discord alerts destination/)).toBeVisible();
   await expect(announce).not.toBeChecked();
+  // A refusal makes the card read the routing again (below). Here nothing
+  // changed, so it shows what it showed, and the switch is not left waiting.
+  await expect(card.getByText('Discord alerts destination: set up and enabled for character events.')).toBeVisible();
+  await expect(announce).toBeEnabled();
   await announce.focus();
   await page.keyboard.press('Space');
   await expect(announce).toBeChecked();
@@ -368,6 +384,15 @@ try {
   await expect(announce).not.toBeChecked();
   await expect(announce).toBeEnabled();
 
+  // The Notifications page the card hands the Discord destination to.
+  const block = (name) => page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const discord = block('Discord alerts');
+  const enableDiscord = discord.getByRole('switch', { name: 'Enable Discord alerts' });
+  const delivery = discord.getByText(/^(Delivering|Ready, paused|Setup needed)$/);
+  const saveBar = page.getByText(/^(All settings saved|Unsaved: .+|Unsaved credentials: .+)$/);
+  const saveSettings = page.getByRole('button', { name: 'Save settings', exact: true });
+  const gossipNotice = page.getByRole('switch', { name: 'Show the automatic gossip notice in the MOTD' });
+
   // N-1. The card loaded with the destination enabled, so the switch is
   // offered. Another administrator pauses the destination before it is
   // touched. The server cannot tell a destination the console re-enabled
@@ -386,8 +411,26 @@ try {
   }).toPass({ timeout: 5000 });
   await expect(announce).not.toBeChecked();
   expect(routing.view().config, 'N-1: the paused destination did not stay paused').toMatchObject({ discord: { enabled: false }, announce_stream_live: false });
+  // R-1. The view the guard just read is the one the card keeps. Without a
+  // reload, its text and its switch say the destination is paused: the state
+  // that made the guard refuse, and the withdrawal that came with it.
+  await expect(card.getByText('Discord alerts destination: set up, but paused.')).toBeVisible();
+  await expect(announce).toBeDisabled();
+  await expect(announce).toHaveAccessibleDescription(/Enable the Discord alerts destination in Notifications first/);
   await shoot('refused-while-paused-elsewhere');
-  // A fresh look shows what is saved, and holds the switch.
+  // The Notifications page the sentence points at shares that cache. Its
+  // reads are parked, so what it shows first can only be what the guard
+  // read: paused with the consent off, not the enabled destination the card
+  // showed before the click.
+  const guardPolls = holdReads();
+  await card.getByRole('link', { name: 'Discord setup in Notifications' }).click();
+  await expect(delivery).toHaveText('Ready, paused');
+  await expect(enableDiscord).not.toBeChecked();
+  await expect(enableDiscord).toBeEnabled();
+  await expect(saveBar).toHaveText(/^All settings saved$/);
+  await releaseReads(guardPolls);
+  expect(notifyWrites, 'opening Notifications from the refused card saved something').toHaveLength(before);
+  // A reload shows what is saved, and holds the switch.
   await open();
   await expect(card.getByText('Discord alerts destination: set up, but paused.')).toBeVisible();
   await expect(announce).toBeDisabled();
@@ -406,8 +449,62 @@ try {
   expect(notifyWrites, 'the refused save was sent more than once, or not at all').toHaveLength(before + 1);
   expect(notifyWrites.at(-1), 'the stale save did not carry what the card had read').toMatchObject({ discord: { enabled: true }, announce_stream_live: true });
   expect(routing.view().config, 'the refused stale save changed what was saved').toMatchObject({ discord: { enabled: false }, announce_stream_live: false });
+  // R-1. A refusal is itself the sign that the card's view is out of date.
+  // It reads the routing again before it shows the sentence, so the text
+  // beside the sentence is the pause the server kept, without a reload.
+  await expect(card.getByText('Discord alerts destination: set up, but paused.')).toBeVisible();
+  await expect(announce).toBeDisabled();
   await open();
   await expect(card.getByText('Discord alerts destination: set up, but paused.')).toBeVisible();
+
+  // R-1. What that refresh leaves alone. A broadcast draft is open on this
+  // card when the destination is paused elsewhere, and the refused switch
+  // makes the card read the routing again. The draft is exactly as it was,
+  // none of it was sent, and the saved policy did not move: only the
+  // routing was read again, and nothing was written.
+  routing.elsewhere.enableDiscord();
+  await open();
+  await expect(announce).toBeEnabled();
+  await combat.focus();
+  await page.keyboard.press('Space');
+  await expect(combat).toBeChecked();
+  await expect(card.getByText('Unsaved broadcast settings')).toBeVisible();
+  const mudcastWrites = writes.length;
+  const policyBefore = structuredClone(policy);
+  routing.elsewhere.pauseDiscord();
+  const routingWrites = notifyWrites.length;
+  await announce.click();
+  await expect(card.getByRole('alert')).toHaveText(/^Stream announcement not saved: Enable the Discord alerts destination in Notifications first\.$/);
+  await expect(card.getByText('Discord alerts destination: set up, but paused.')).toBeVisible();
+  await expect(announce).toBeDisabled();
+  await expect(combat).toBeChecked();
+  await expect(card.getByText('Unsaved broadcast settings')).toBeVisible();
+  expect(writes, 'the refresh saved the broadcast draft').toHaveLength(mudcastWrites);
+  expect(notifyWrites, 'the refused switch saved the routing').toHaveLength(routingWrites);
+  expect(policy).toEqual(policyBefore);
+  await card.getByRole('button', { name: 'Discard broadcast edits' }).click();
+  await expect(combat).not.toBeChecked();
+  await expect(save).toBeDisabled();
+
+  // R-1. The correction does not hang on a second request. The read the
+  // guard made is the truth the card keeps; the read a refusal asks for
+  // afterwards is refused here, as a restarting server refuses it, and the
+  // card still says the destination is paused. The next full read works.
+  routing.elsewhere.enableDiscord();
+  await open();
+  await expect(announce).toBeEnabled();
+  routing.elsewhere.pauseDiscord();
+  const beforeRefusedRead = refusedReads;
+  failReadsAfter = 1;
+  await announce.click();
+  await expect(card.getByRole('alert')).toHaveText(/^Stream announcement not saved: Enable the Discord alerts destination in Notifications first\.$/);
+  await expect(card.getByText('Discord alerts destination: set up, but paused.')).toBeVisible();
+  await expect(announce).toBeDisabled();
+  await expect(announce).not.toBeChecked();
+  expect(refusedReads, 'the read after the refusal was not refused, so this segment proved nothing').toBe(beforeRefusedRead + 1);
+  await open();
+  await expect(card.getByText('Discord alerts destination: set up, but paused.')).toBeVisible();
+  await expect(announce).toBeDisabled();
 
   // Consent on, then the destination paused elsewhere, which withdraws the
   // consent with it. This card still shows the switch on from its own last
@@ -423,13 +520,6 @@ try {
   // N-7. The Notifications page owns the destination, and its draft carries
   // the consent. Every path there that touches the Discord destination is
   // checked for what it saves.
-  const block = (name) => page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name, exact: true }) });
-  const discord = block('Discord alerts');
-  const enableDiscord = discord.getByRole('switch', { name: 'Enable Discord alerts' });
-  const delivery = discord.getByText(/^(Delivering|Ready, paused|Setup needed)$/);
-  const saveBar = page.getByText(/^(All settings saved|Unsaved: .+|Unsaved credentials: .+)$/);
-  const saveSettings = page.getByRole('button', { name: 'Save settings', exact: true });
-  const gossipNotice = page.getByRole('switch', { name: 'Show the automatic gossip notice in the MOTD' });
   // The page scrolls inside its pane: a capture starts from the top, where the
   // save bar and the Discord block are.
   const shootNotifications = async (name) => {
@@ -582,6 +672,10 @@ try {
     'another administrator paused Discord alerts',
     'another administrator enabled Discord alerts',
     'another administrator paused Discord alerts',
+    'another administrator enabled Discord alerts',
+    'another administrator paused Discord alerts',
+    'another administrator enabled Discord alerts',
+    'another administrator paused Discord alerts',
     'another administrator removed the Discord credentials',
   ]);
   await open();
@@ -589,10 +683,133 @@ try {
   await expect(announce).toBeDisabled();
   await expect(announce).not.toBeChecked();
 
+  // ---- R-2: a replaced webhook asks for the consent again ----
+  // The destination was left without credentials. Setting it up again says
+  // what saving a webhook does to stream announcements, before it is saved.
+  await openNotifications();
+  await expect(delivery).toHaveText('Setup needed');
+  await expect(discord.getByText(/Saving a webhook turns Discord stream announcements off/)).toBeVisible();
+  await discord.getByLabel('Channel webhook URL', { exact: true }).fill(SYNTHETIC_WEBHOOK);
+  await discord.getByRole('button', { name: 'Save credentials', exact: true }).click();
+  await expect(discord.getByText(/^Configured$/)).toBeVisible();
+  await saveDraft(/^Unsaved: Discord alerts$/, { discord: { enabled: true, events: [] } }, () => enableDiscord.click());
+  await open();
+  await consent(true);
+  const optedIn = structuredClone(routing.view().config);
+
+  // Replacing the webhook while opted in, from this page. The form says what
+  // the save does before it does it. The save is one request, to the
+  // credentials, and none to the settings. The draft follows what the server
+  // kept: the destination still enabled with its events, the consent off,
+  // and nothing left to save. The new value is for its request alone.
+  await openNotifications();
+  await expect(delivery).toHaveText('Delivering');
+  const beforeReplacement = notifyWrites.length;
+  await discord.getByRole('button', { name: 'Replace credentials', exact: true }).click();
+  await expect(discord.getByText(/Saving a webhook turns Discord stream announcements off/)).toBeVisible();
+  // The disclosure sits below the fold in the page's own scrolling pane.
+  if (out) {
+    await discord.getByText(/Saving a webhook turns Discord stream announcements off/).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(out, 'notifications-replace-webhook-disclosure.png') });
+  }
+  await discord.getByLabel('Channel webhook URL', { exact: true }).fill(REPLACEMENT_WEBHOOK);
+  await discord.getByRole('button', { name: 'Save credentials', exact: true }).click();
+  await expect(discord.getByText(/^Configured$/)).toBeVisible();
+  await expect(page.getByText('Discord credentials saved. Changes take effect immediately. Stream announcements are off.')).toBeVisible();
+  await expect(delivery).toHaveText('Delivering');
+  await expect(enableDiscord).toBeChecked();
+  await expect(enableDiscord).toBeEnabled();
+  expect(notifyWrites, 'replacing the webhook also saved the settings').toHaveLength(beforeReplacement);
+  expect(routing.writes.at(-1)).toEqual({ method: 'PUT', path: '/admin/notifications/discord/credentials', status: 200, keys: ['revision', 'url'], revision: optedIn.revision });
+  expect(routing.view().config, 'the replacement moved more than the consent and the revision').toEqual({ ...optedIn, revision: optedIn.revision + 1, announce_stream_live: false });
+  expect(routing.view().status.discord).toMatchObject({ ready: true, source: 'admin' });
+  await expect(saveBar, 'the draft does not follow the server: it still carries the consent, or lost the destination').toHaveText(/^All settings saved$/);
+  await expect(discord.getByLabel('Channel webhook URL', { exact: true })).toHaveCount(0);
+  expect(await page.content()).not.toContain(REPLACEMENT_WEBHOOK);
+  expect(JSON.stringify([routing.view(), routing.writes, routing.changes])).not.toContain(REPLACEMENT_WEBHOOK);
+  await shootNotifications('notifications-webhook-replaced-while-opted-in');
+  // The card shares the cache this page just wrote. Reached through the
+  // console's own navigation, with no reload, it shows the consent off on a
+  // destination that is still enabled: offered, and off. (Reads are parked,
+  // so nothing the card could have asked for is what tells it.)
+  const navPolls = holdReads();
+  await page.getByRole('link', { name: 'Configuration', exact: true }).first().click();
+  await expect(card.getByText('Discord alerts destination: set up and enabled for character events.')).toBeVisible();
+  await expect(announce).toBeEnabled();
+  await expect(announce).not.toBeChecked();
+  await releaseReads(navPolls);
+
+  // Nothing turns the consent back on by itself. No save from either page
+  // has asked for it since the replacement, a reload of either page still
+  // shows it off, and an unrelated save carries it off.
+  const askedForIt = () => notifyWrites.slice(beforeReplacement).filter((body) => body.announce_stream_live === true).length;
+  expect(askedForIt()).toBe(0);
+  await open();
+  await expect(announce).toBeEnabled();
+  await expect(announce).not.toBeChecked();
+  await openNotifications();
+  await expect(delivery).toHaveText('Delivering');
+  await saveDraft(/^Unsaved: Gossip mirror$/, { gossip_notice: true }, () => gossipNotice.click());
+  expect(routing.view().config.announce_stream_live).toBe(false);
+  expect(askedForIt()).toBe(0);
+  // The fresh opt-in is the operator's own click on the card: one save of
+  // the latest configuration with only the consent on. Until then the
+  // server had not been asked.
+  await open();
+  await consent(true);
+  expect(askedForIt()).toBe(1);
+  await open();
+  await expect(announce).toBeChecked();
+
+  // Another administrator replaces the webhook while this page is open and
+  // its reads are parked. The page still shows the consent on from before.
+  // An operator saves an unrelated change to that draft: destination on and
+  // consent on, written before the replacement. The server refuses it by
+  // its revision, so the withdrawal stays withdrawn, and the reload shows
+  // it: the destination still delivering, the consent off.
+  await openNotifications();
+  await expect(delivery).toHaveText('Delivering');
+  const shownBefore = structuredClone(routing.view().config);
+  expect(shownBefore.announce_stream_live).toBe(true);
+  const draftBefore = { ...shownBefore, gossip_notice: !shownBefore.gossip_notice };
+  const held = holdReads();
+  routing.elsewhere.replaceDiscordCredentials();
+  const beforeStaleReplacement = notifyWrites.length;
+  await gossipNotice.click();
+  await expect(saveBar).toHaveText(/^Unsaved: Gossip mirror$/);
+  await saveSettings.click();
+  await expect(page.getByRole('alert').filter({ hasText: /^settings changed; reload before saving$/ })).toBeVisible();
+  expect(notifyWrites, 'a stale draft was saved more than once, or not at all').toHaveLength(beforeStaleReplacement + 1);
+  expect(notifyWrites.at(-1), 'the draft was not saved as it was shown').toEqual(draftBefore);
+  expect(routing.view().config, 'a stale draft brought the consent back after a replacement').toMatchObject({ discord: { enabled: true }, announce_stream_live: false });
+  expect(routing.view().config.revision, 'the refused stale save moved the revision').toBe(shownBefore.revision + 1);
+  await shootNotifications('notifications-stale-draft-refused-after-replacement');
+  await releaseReads(held);
+  await expect(page.getByText('Another administrator changed these settings. Reload before saving, or your save is refused.')).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Reload settings', exact: true }).click();
+  await expect(delivery).toHaveText('Delivering');
+  await expect(enableDiscord).toBeChecked();
+  await expect(enableDiscord).toBeEnabled();
+  await expect(saveBar).toHaveText(/^All settings saved$/);
+  expect(notifyWrites).toHaveLength(beforeStaleReplacement + 1);
+  await open();
+  await expect(announce).toBeEnabled();
+  await expect(announce).not.toBeChecked();
+
+  // Closing checks for this block: no test send, every write marked, exactly
+  // one change behind the console's back, the broadcast policy untouched,
+  // and two reload confirmations, one for each refused stale draft.
+  expect(routing.tests).toEqual([]);
+  expect(notifyHeaders).toHaveLength(routing.writes.length + injectedRefusals);
+  expect(notifyHeaders).toEqual(notifyHeaders.map(() => 'darkpawns-admin'));
+  expect(routing.changes.slice(10)).toEqual(['another administrator replaced the Discord webhook']);
+  expect(writes, 'the consent segments saved the broadcast policy').toHaveLength(2);
+  expect(dialogs).toEqual(['Discard your changes and load the latest settings?', 'Discard your changes and load the latest settings?']);
+
   expect(errors).toEqual([]);
   expect(unexpected).toEqual([]);
   expect(offOrigin, 'the console asked something of another origin').toEqual([]);
-  console.log('PASS MUDcast card: unavailable choices, inventory and everyday opt-ins, stream announcements, names, keyboard save, refused save, live lock, 320-1440px; consent: withdrawal, stale card, refused stale save, pause, re-enable, credential removal, stale draft');
+  console.log('PASS MUDcast card: unavailable choices, inventory and everyday opt-ins, stream announcements, names, keyboard save, refused save, live lock, 320-1440px; consent: withdrawal, stale card, refused stale save, pause, re-enable, credential removal, stale draft; R-1: a refused switch refreshes the card and the Notifications cache, broadcast draft kept; R-2: webhook replaced while opted in, nothing until a fresh opt-in, unrelated saves keep it off, stale draft refused after a replacement');
 } finally {
   await browser?.close();
   await server.close();

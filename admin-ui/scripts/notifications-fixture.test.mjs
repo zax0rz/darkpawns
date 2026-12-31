@@ -6,12 +6,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { EVENT_IDS, SENTENCES, SYNTHETIC_WEBHOOK, notificationsFixture } from './notifications-fixture.mjs';
+import { EVENT_IDS, REPLACEMENT_WEBHOOK, SENTENCES, SYNTHETIC_WEBHOOK, notificationsFixture } from './notifications-fixture.mjs';
 
 // The console saves the whole configuration at the server's revision.
 const put = (fixture, patch = {}) => fixture.handle('PUT', '/admin/notifications', { ...fixture.view().config, ...structuredClone(patch) });
 const removeDiscord = (fixture) => fixture.handle('DELETE', '/admin/notifications/discord/credentials', { revision: fixture.view().config.revision });
 const saveDiscord = (fixture, url = SYNTHETIC_WEBHOOK) => fixture.handle('PUT', '/admin/notifications/discord/credentials', { revision: fixture.view().config.revision, url });
+const replaceDiscord = (fixture) => fixture.handle('PUT', '/admin/notifications/discord/credentials', { revision: fixture.view().config.revision, url: REPLACEMENT_WEBHOOK });
 const paused = {
   revision: 7, pushover: { enabled: false, events: [] }, discord: { enabled: false, events: [] },
   heartbeat: false, gossip: false, gossip_notice: true, announce_stream_live: false,
@@ -127,14 +128,53 @@ test('removing the Discord credentials withdraws the consent and disables the de
   assert.equal(put(fixture, { discord: { enabled: true, events: [] }, announce_stream_live: true }).status, 200);
 });
 
-test('replacing the credentials keeps the destination and the consent as they are: only a removal withdraws', () => {
-  // SaveCredentials' replacement branch changes the revision and nothing else
-  // (pkg/notify/credentials.go). Whether consent should follow a new webhook
-  // is a ruling for the operator, not the fixture's; this pins what is.
+test('replacing the credentials withdraws the consent and moves nothing else: only a removal moves the switch', () => {
+  // Consent is given to the destination, not to one webhook. Both of
+  // SaveCredentials' branches withdraw it (pkg/notify/credentials.go); a
+  // replacement leaves the destination's switch, its events and every
+  // other channel as they were.
   const fixture = consentOn(notificationsFixture());
-  assert.equal(saveDiscord(fixture, 'https://discord.com/api/webhooks/0/another-synthetic-channel').status, 200);
+  const shown = structuredClone(fixture.view().config);
+  const answer = replaceDiscord(fixture);
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.json.config, { ...shown, revision: shown.revision + 1, announce_stream_live: false });
+  assert.deepEqual([answer.json.status.discord.ready, answer.json.status.discord.source], [true, 'admin']);
+  assert.deepEqual(discord(fixture), [true, false, true, 'admin']);
+  // Saving the same webhook again is still a save of the credentials, and
+  // still withdraws: the server does not compare one secret with another.
+  assert.equal(put(fixture, { announce_stream_live: true }).status, 200);
+  assert.equal(saveDiscord(fixture).status, 200);
+  assert.deepEqual(discord(fixture), [true, false, true, 'admin']);
+});
+
+test('after a replacement the consent comes back only through a save that sets it, at the new revision', () => {
+  // No automatic re-enable. A body written before the change is refused by
+  // its revision; a body that does not change the consent cannot carry it.
+  const fixture = consentOn(notificationsFixture());
+  const shown = structuredClone(fixture.view().config);
+  replaceDiscord(fixture);
+  const stale = fixture.handle('PUT', '/admin/notifications', shown);
+  assert.deepEqual([stale.status, stale.json.detail], [409, SENTENCES.conflict]);
+  assert.equal(fixture.view().config.announce_stream_live, false);
+  for (const patch of [{ gossip_notice: true }, { discord: { enabled: true, events: ['player.login'] } }, { discord: { enabled: false, events: [] } }, { discord: { enabled: true, events: [] } }]) {
+    assert.equal(put(fixture, patch).status, 200, JSON.stringify(patch));
+    assert.equal(fixture.view().config.announce_stream_live, false, `an unrelated save turned the consent back on: ${JSON.stringify(patch)}`);
+  }
+  assert.equal(put(fixture, { announce_stream_live: true }).status, 200, 'the fresh, explicit opt-in at the current revision');
   assert.deepEqual(discord(fixture), [true, true, true, 'admin']);
-  assert.equal(fixture.view().config.revision, 9);
+  assert.equal(fixture.view().config.revision, shown.revision + 6);
+});
+
+test('another destination’s credentials never touch the consent', () => {
+  const fixture = consentOn(notificationsFixture());
+  const shown = structuredClone(fixture.view().config);
+  const revision = shown.revision;
+  const pushover = (body) => fixture.handle('PUT', '/admin/notifications/pushover/credentials', { revision: fixture.view().config.revision, ...body });
+  assert.equal(pushover({ token: 'a'.repeat(30), user: 'b'.repeat(30) }).status, 200);
+  assert.equal(fixture.handle('DELETE', '/admin/notifications/pushover/credentials', { revision: fixture.view().config.revision }).status, 200);
+  assert.equal(fixture.handle('DELETE', '/admin/notifications/heartbeat/credentials', { revision: fixture.view().config.revision }).status, 200);
+  assert.deepEqual(fixture.view().config, { ...shown, revision: revision + 3 });
+  assert.deepEqual(discord(fixture), [true, true, true, 'admin']);
 });
 
 test('a removal overrides credentials from the environment', () => {
@@ -192,6 +232,8 @@ test('a credential value is judged for its request and kept nowhere', () => {
   assert.deepEqual(fixture.writes, [{ method: 'PUT', path: '/admin/notifications/discord/credentials', status: 200, keys: ['revision', 'url'], revision }]);
   fixture.elsewhere.removeDiscordCredentials();
   assert.equal(JSON.stringify(fixture.changes).includes(SYNTHETIC_WEBHOOK), false);
+  fixture.elsewhere.replaceDiscordCredentials();
+  assert.equal(JSON.stringify([fixture.view(), fixture.writes, fixture.changes]).includes(REPLACEMENT_WEBHOOK), false);
 });
 
 test('a test send is recorded and answered, and the fixture cannot perform one', async () => {
