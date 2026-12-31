@@ -57,7 +57,7 @@ Discord insertion asks for your own HTTPS invite. Both snippets change only
 the draft. Check Notifications before inserting the gossip notice: an automatic
 notice may already be enabled, and the preview does not include it. Each message
 has a 2,400-byte limit, including UTF-8 characters and two-byte line breaks.
-See the [MOTD operator guide](../website-astro/src/content/docs/server/motd-editor.md)
+See the [MOTD operator guide](../website-astro/src/content/docs/host/motd-editor.md)
 for color codes, draft recovery and save conflicts.
 
 ## Development

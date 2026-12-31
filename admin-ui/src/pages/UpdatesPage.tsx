@@ -48,7 +48,7 @@ interface CheckBody {
 // running, or died before writing a journal) must not wedge the page — the
 // button stays available and the launcher refuses a true double-run.
 const ACTIVE_STATES = new Set(['applying', 'testing', 'recovering']);
-const DOCS_URL = 'https://darkpawns.org/docs/server/admin-configuration/';
+const DOCS_URL = 'https://darkpawns.org/docs/host/update-server/';
 
 // "Alaric, Morgan and 2 more" for a lobby; "No one is online." for a quiet
 // world. Names, not counts, are what an implementor actually needs before
@@ -147,7 +147,7 @@ export function UpdatesPage() {
         {body && !body.managed && (
           <p className="mt-2 text-sm text-ink-muted">
             Update buttons are hidden because this server was started from a checkout, rather than by the Dark Pawns launcher.
-            Update the checkout, rebuild the server and admin console, then restart using your usual deployment steps. <a className="text-accent underline underline-offset-2" href="https://darkpawns.org/docs/server/admin-configuration/#checkout-installs" target="_blank" rel="noreferrer">Read the deployment guide</a>.
+            Update the checkout, rebuild the server and admin console, then restart using your usual deployment steps. <a className="text-accent underline underline-offset-2" href="https://darkpawns.org/docs/build/local-server/" target="_blank" rel="noreferrer">Read the checkout build guide</a>.
           </p>
         )}
       </section>

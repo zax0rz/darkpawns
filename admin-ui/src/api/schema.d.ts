@@ -1700,6 +1700,7 @@ export interface components {
             owner_identity: string;
         };
         Config: {
+            announce_stream_live: boolean;
             discord: components["schemas"]["Destination"];
             gossip: boolean;
             gossip_notice: boolean;
@@ -2116,18 +2117,23 @@ export interface components {
             role: string;
         };
         MUDcastPolicy: {
+            autoloot: boolean;
             channels: boolean;
             combat: boolean;
+            consume: boolean;
             /** Format: int64 */
             delay_sec: number;
             enabled: boolean;
             equipment: boolean;
+            inventory: boolean;
+            movement: boolean;
             prompt: boolean;
             /** @enum {string} */
             say: "off" | "mine" | "everyone";
             /** @enum {string} */
             score: "off" | "standard" | "full";
             socials: boolean;
+            trade: boolean;
         };
         MUDcastView: {
             configured: boolean;
@@ -3019,6 +3025,10 @@ export interface components {
             queued: number;
             ready: boolean;
             source: string;
+            /** Format: int64 */
+            stream_live?: number;
+            /** Format: int64 */
+            stream_live_suppressed?: number;
         };
         StatusBody: {
             commit?: string;

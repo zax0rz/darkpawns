@@ -26,7 +26,7 @@ const channels: Record<NotificationChannel, {
     label: 'Discord',
     fields: [{ key: 'url', label: 'Channel webhook URL', maxLength: 2000 }],
     help: 'Paste the channel webhook URL from Discord, with no query string.',
-    removal: 'Remove the Discord credentials and stop posting events to this channel? Event selections are kept.',
+    removal: 'Remove the Discord credentials and stop posting events to this channel? Event selections are kept, and stream announcements are turned off.',
   },
   gossip: {
     label: 'Discord gossip',

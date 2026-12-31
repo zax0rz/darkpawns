@@ -122,6 +122,30 @@ While the mirror is active, the automatic MOTD notice tells players that gossip
 echoes to Discord. It's on by default and can be turned off when your own MOTD
 already discloses the mirror.
 
+## MUDcast stream announcements
+
+Go-live announcements from MUDcast broadcasts also post to the **Discord
+alerts** webhook, but their consent switch is not on this page. A HIGOD
+turns on **Announce new streams** under **Staff tools → Configuration** in
+**MUDcast broadcasting → Discord stream announcements**, saved as
+`announce_stream_live`. See
+[Configuration settings](/docs/host/admin-configuration/#mudcast-broadcasting).
+
+The switch is off by default and can only be turned on while the **Discord
+alerts** destination is set up and enabled. It never enables the destination
+itself. Pausing the destination on this page or removing its credentials
+turns `announce_stream_live` off. Removing Discord credentials also disables
+the destination as usual. Re-enabling the destination later does not turn
+announcements back on.
+
+A stream is announced only if the operator switch is on, the broadcaster
+opted in for that stream, and the hub lists the stream live in its public
+directory after its publication delay. The message is one line naming the
+broadcaster's public character name and watch link. It never carries the
+stream title, a room or stream text, and blackout or panic ends the stream's
+chance of an announcement for good. A test send from this page posts a test
+line only, never an announcement.
+
 ## Healthchecks heartbeat
 
 The heartbeat sends one request a minute while the game loop is progressing, and

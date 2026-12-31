@@ -349,7 +349,7 @@ func TestNotificationCredentialReplacementWithdrawsStreamConsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var trail [][2]string
-	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
 		var entry struct {
 			Action, Details string
 		}

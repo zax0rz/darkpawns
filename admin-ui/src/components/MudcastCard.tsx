@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { notifications, type NotificationConfig } from '../api/client';
 import { mudcastApi, type MudcastPolicy } from '../api/mudcast';
 import { useToast } from '../hooks/useToast';
 import { Button } from './ui/button';
@@ -9,12 +11,21 @@ import { NativeSelect } from './ui/select';
 
 const MAX_DELAY = 3600;
 
-type Toggle = 'combat' | 'prompt' | 'equipment' | 'socials';
+type Toggle = 'combat' | 'prompt' | 'equipment' | 'inventory' | 'consume' | 'movement' | 'trade' | 'autoloot' | 'socials';
 
 const adventure: { key: Toggle; label: string; hint: string }[] = [
   { key: 'combat', label: 'Combat', hint: 'Hits, misses, wounds, deaths, experience and automatic gold awards.' },
   { key: 'prompt', label: 'Prompt', hint: 'Vitals and combat condition. Never what the player is typing.' },
-  { key: 'equipment', label: 'Equipment', hint: 'Visible gear.' },
+  { key: 'equipment', label: 'Equipment', hint: 'Visible gear by name, with (blue glow), (yellow glow) and (glowing) when the player can see them. Renamed gear is Something.' },
+  // Off in the server's first-run settings, unlike the rows around it: it
+  // was added after they were, so nobody agreed to it by default.
+  { key: 'inventory', label: 'Inventory', hint: 'What the broadcaster carries when they check, by item name only. Off unless the player also turns it on.' },
+  // The everyday rows are newer still, and off for the same reason. Each
+  // sends less than the player's own screen shows.
+  { key: 'consume', label: 'Eating and drinking', hint: 'The broadcaster’s own eat, taste, drink and sip, with the item’s name. Never what it held or what it did. Off unless the player also turns it on.' },
+  { key: 'movement', label: 'Failed moves and doors', hint: 'A move the broadcaster typed that did not happen, and a door’s state by direction. Never a door’s name. Off unless the player also turns it on.' },
+  { key: 'trade', label: 'Shopping', hint: 'What the broadcaster buys and the item names a shop lists. Never prices, the purse or the shopkeeper’s words. Off unless the player also turns it on.' },
+  { key: 'autoloot', label: 'Auto-loot', hint: 'The items the broadcaster’s auto-loot takes, by name. Never coins or whose corpse. Off unless the player also turns it on.' },
   { key: 'socials', label: 'Socials', hint: 'Built-in socials.' },
 ];
 
@@ -44,6 +55,60 @@ function Row({ id, label, hint, children }: { id: string; label: string; hint: s
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2 pt-0.5">{children}</div>
     </div>
+  );
+}
+
+// Stream announcements ride the notifications routing to the Discord alerts
+// destination, whose setup stays on the Notifications page. The switch is
+// the operator consent: it shows the saved value, starts off, and saves the
+// latest notifications config with only this consent changed. A paused
+// destination stays paused, including all unrelated character alerts.
+function StreamAnnouncements({ locked }: { locked: boolean }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const query = useQuery({ queryKey: ['notifications'], queryFn: notifications.get, retry: false });
+  const saveAnnounce = useMutation({
+    mutationFn: async (next: boolean) => {
+      const latest = await notifications.get();
+      if (next && (!latest.status.discord.ready || !latest.config.discord.enabled)) {
+        throw new Error('Enable the Discord alerts destination in Notifications first.');
+      }
+      const body: NotificationConfig = { ...latest.config, announce_stream_live: next };
+      return notifications.save(body);
+    },
+    onMutate: () => queryClient.cancelQueries({ queryKey: ['notifications'] }),
+    onSuccess: (view) => queryClient.setQueryData(['notifications'], view),
+  });
+  const view = query.data;
+  const ready = view?.status.discord.ready ?? false;
+  const announceOn = view?.config.announce_stream_live ?? false;
+  const destination = !view
+    ? (query.isError ? `Discord destination status unavailable: ${query.error.message}` : 'Checking the Discord destination…')
+    : !ready ? 'Discord alerts destination: setup needed.'
+      : view.config.discord.enabled ? 'Discord alerts destination: set up and enabled for character events.'
+        : 'Discord alerts destination: set up, but paused.';
+  const source = ready && view ? view.status.discord.source : '';
+  const consent = 'One line per stream to the Discord channel, with the public character name and the hub watch link, once the stream is publicly watchable.';
+  const hint = !view
+    ? 'Discord destination status unavailable. Open Notifications to check the destination.'
+    : !ready ? `${consent} Set up the Discord alerts destination first.`
+      : !view.config.discord.enabled ? `${consent} Enable the Discord alerts destination in Notifications first.`
+        : `${consent} The broadcaster also has to opt in.`;
+  const disabled = locked || !view || (!announceOn && (!ready || !view.config.discord.enabled)) || saveAnnounce.isPending;
+  return (
+    <fieldset className="mt-3 min-w-0">
+      <legend className="py-2 text-sm font-semibold">Discord stream announcements</legend>
+      <Row id={id} label="Announce new streams" hint={hint}>
+        <span className="w-7 text-right text-xs text-ink-muted" aria-hidden="true">{announceOn ? 'On' : 'Off'}</span>
+        <Switch id={id} aria-describedby={`${id}-hint`} checked={announceOn} disabled={disabled}
+          onCheckedChange={(checked) => { saveAnnounce.reset(); saveAnnounce.mutate(checked); }} />
+      </Row>
+      <p className="text-xs text-ink-muted">
+        <span role="status">{destination}</span>{(source === 'admin' || source === 'environment') && <span> Source: {source}.</span>}{' '}
+        <Link className="text-accent underline underline-offset-2" to="/admin/staff/notifications">Discord setup in Notifications</Link>
+      </p>
+      {saveAnnounce.isError && <p role="alert" className="mt-2 text-sm text-accent">Stream announcement not saved: {saveAnnounce.error.message}</p>}
+    </fieldset>
   );
 }
 
@@ -128,6 +193,7 @@ export function MudcastCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
       </header>
       <p className="mb-3 max-w-prose text-xs text-ink-muted">
         Sets the most a player's broadcast may include. Each player still has to start their own broadcast and can share less.
+        Inventory and the four rows after it need two yeses: yours here, and the player's in their client.
         This does not change what anyone sees in the game.
       </p>
 
@@ -147,7 +213,7 @@ export function MudcastCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
           <fieldset className="min-w-0">
             <legend className="py-2 text-sm font-semibold">Broadcasts</legend>
             {toggle('enabled', 'Allow broadcasting', 'Lets players start a broadcast.')}
-            <Row id={`${id}-delay`} label="Delay (seconds)" hint={`How far viewers run behind the game, 0 to ${MAX_DELAY}. A minimum set on the server still applies.`}>
+            <Row id={`${id}-delay`} label="Minimum delay (seconds)" hint={`Minimum delay in seconds, 0 to ${MAX_DELAY}. A deployment floor (DP_MUDCAST_MIN_DELAY) or a larger hub minimum can still raise the effective delay.`}>
               <Input id={`${id}-delay`} type="number" min={0} max={MAX_DELAY} step={1} inputMode="numeric"
                 className="w-24 text-right font-mono" disabled={disabled} aria-invalid={!delayValid}
                 aria-describedby={`${id}-delay-hint${delayValid ? '' : ` ${id}-delay-error`}`}
@@ -190,8 +256,9 @@ export function MudcastCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
         </div>
 
         <p className="border-t border-rule py-2.5 text-xs text-ink-muted">
-          <strong className="text-ink">Never broadcast:</strong> tells, replies, whispers, group and clan chat, mail, private
-          notes, staff traffic, logins and passwords, editor text and administrative output.
+          <strong className="text-ink">Never broadcast:</strong> tells, replies, whispers, asks, other players' speech,
+          freeform emotes, public channels, group and clan chat, mail, private notes, staff traffic, logins and passwords,
+          editor and admin text, and raw command input.
         </p>
 
         {stale && (
@@ -215,6 +282,8 @@ export function MudcastCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
           </Button>
         </div>
       </form>
+
+      <StreamAnnouncements locked={locked} />
     </section>
   );
 }
