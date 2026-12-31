@@ -775,6 +775,69 @@ func TestMUDcastAnnounceFollowsConsentWithdrawnMidStream(t *testing.T) {
 	r.assertSilent(t, "after the operator withdrew consent")
 }
 
+// The webhook can change while a stream waits, which withdraws the consent
+// given to the old one. The directory's listing is still what it was: the
+// service decides at publish time, and a stream that reaches its listing
+// while the consent stands withdrawn is not announced, then or after a
+// later opt-in. A fresh opt-in before the listing is what lets the stream
+// through, to the webhook saved now.
+func TestMUDcastAnnounceFollowsCredentialsReplacedMidStream(t *testing.T) {
+	replace := func(t *testing.T, r *announceRig) {
+		t.Helper()
+		if !r.svc.StreamLiveEnabled() {
+			t.Fatal("control: the rig does not start with the route on")
+		}
+		replacement := notify.Credentials{URL: "https://discord.com/api/webhooks/654321/another-test-token"}
+		if err := r.svc.SaveCredentials(notify.Discord, r.svc.View().Config.Revision, &replacement); err != nil {
+			t.Fatal(err)
+		}
+		if r.svc.StreamLiveEnabled() || r.svc.View().Config.AnnounceStreamLive {
+			t.Fatalf("replacing the Discord webhook left the route on: %+v", r.svc.View().Config)
+		}
+	}
+	optInAgain := func(t *testing.T, r *announceRig) {
+		t.Helper()
+		c := r.svc.View().Config
+		c.AnnounceStreamLive = true
+		if err := r.svc.Save(c); err != nil {
+			t.Fatal(err)
+		}
+		if !r.svc.StreamLiveEnabled() {
+			t.Fatal("control: the fresh opt-in did not turn the route on")
+		}
+	}
+	t.Run("withdrawn when the directory lists it", func(t *testing.T) {
+		r := startAnnounceStream(t, announceOptions{operatorConsent: true})
+		replace(t, r)
+		r.listStream()
+		// The watcher exits on its refused attempt, not on a window that
+		// closes: the window here is the production ten minutes.
+		r.waitWatcherDone(t)
+		r.assertSilent(t, "after the Discord webhook was replaced")
+		// A later opt-in does not reach back into a stream whose chance is
+		// spent: nothing is watching it any more.
+		optInAgain(t, r)
+		r.assertSilent(t, "after a fresh opt-in for a stream already refused")
+	})
+	t.Run("announced after a fresh opt-in before the directory lists it", func(t *testing.T) {
+		r := startAnnounceStream(t, announceOptions{operatorConsent: true})
+		replace(t, r)
+		// Still inside its delay as far as the directory is concerned, the
+		// watcher has nothing to attempt and keeps waiting.
+		r.assertSilent(t, "after the Discord webhook was replaced")
+		optInAgain(t, r)
+		r.listStream()
+		if st := r.waitStreamLive(t, 1); st.Queued != 1 {
+			t.Fatalf("queued = %d, want exactly the announcement: %+v", st.Queued, st)
+		}
+		r.waitWatcherDone(t)
+		time.Sleep(10 * mudcastAnnouncePoll)
+		if st := r.discordStatus(t); st.Queued != 1 || st.StreamLive != 1 {
+			t.Fatalf("the stream was announced more than once: %+v", st)
+		}
+	})
+}
+
 // The title is the player's free text. None of it reaches the
 // announcement: the watcher hands over the public character name and the
 // link, nothing else.

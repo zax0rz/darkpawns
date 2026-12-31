@@ -193,7 +193,14 @@ func (v *credentialVault) seal(id string, c Credentials) (string, error) {
 // SaveCredentials replaces a complete provider credential set. Removing it also
 // disables that destination, preserves event choices, and suppresses env fallback.
 // Removing the Discord credentials also withdraws consent to stream announcements,
-// which that destination carries: the flag cannot outlive the channel.
+// which that destination carries: the flag cannot outlive the channel. So does
+// replacing them. Consent is given to the destination, not to whichever webhook
+// is saved onto it, so a new webhook asks for it again: only a save that sets
+// the flag at the revision this change leaves behind turns it back on. A stale
+// save is refused and a job queued under the old credentials is dropped.
+// Nothing else moves with a replacement: the destination's own switch, its event
+// choices and every other channel stay as they were, so an unrelated save never
+// withdraws consent and a replacement never un-pauses a destination.
 // Disk/encryption operations never hold the game publisher's mutex.
 func (s *Service) SaveCredentials(id string, revision int64, c *Credentials) error {
 	if id != Pushover && id != Discord && id != Heartbeat && id != Gossip {
@@ -230,7 +237,6 @@ func (s *Service) SaveCredentials(id string, revision int64, c *Credentials) err
 			cfg.Pushover.Enabled = false
 		case Discord:
 			cfg.Discord.Enabled = false
-			cfg.AnnounceStreamLive = false
 		case Gossip:
 			cfg.Gossip = false
 		case Heartbeat:
@@ -244,6 +250,11 @@ func (s *Service) SaveCredentials(id string, revision int64, c *Credentials) err
 		encrypted[id] = encoded
 		next.values[id] = *c
 		next.sources[id] = "admin"
+	}
+	// Both a removal and a replacement of the Discord credentials withdraw
+	// consent to stream announcements. Only the removal moves the switch.
+	if id == Discord {
+		cfg.AnnounceStreamLive = false
 	}
 	cfg.Revision++
 	if err := s.persist(cfg, encrypted); err != nil {

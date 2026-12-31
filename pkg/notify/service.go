@@ -60,6 +60,12 @@ type Config struct {
 	// stream must carry the broadcaster's own opt-in (pkg/session). An
 	// absent key is off, so a settings file from before this field exists
 	// announces nothing, and an older server ignores the key.
+	//
+	// The consent belongs to the destination as it is set up now. It is
+	// withdrawn when that destination is paused, and when its credentials
+	// are removed or replaced (SaveCredentials), and it comes back only
+	// through a save that sets it: a stale body is refused, and a file
+	// written by the withdrawal cannot restore it on a restart.
 	AnnounceStreamLive bool `json:"announce_stream_live"`
 }
 type Status struct {
