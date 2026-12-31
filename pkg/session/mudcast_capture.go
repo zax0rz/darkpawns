@@ -1,6 +1,8 @@
 package session
 
 import (
+	"log/slog"
+	"slices"
 	"strings"
 
 	mudcast "github.com/mudcast/mudcast/sdk/go"
@@ -89,6 +91,14 @@ func (s *Session) captureMUDcastRoomView(player *game.Player, view *game.RoomVie
 	if text == "" {
 		return
 	}
+	// The last-point check every styled lane passes (mudcastTrustedStreamText):
+	// the room's renderers can only make the palette's own tokens, so this
+	// withholds nothing they write, and a colour or control byte from any
+	// other source withholds the whole view instead of reaching a viewer.
+	if !mudcastTrustedStreamText(text) {
+		slog.Warn("MUDcast room view dropped: an escape sequence or control byte outside the stream palette", "player", s.playerName)
+		return
+	}
 	s.enqueueMUDcast(mudcastEmitItem{kind: mudcastEmitText, text: text})
 }
 
@@ -133,39 +143,63 @@ func mudcastInkLine(ink mudcastInk, text string) string {
 	return mudcastInkSGR[ink] + text + mudcastInkReset
 }
 
-// mudcastRoomText renders a RoomView as stream-pane text: name, description,
-// then one line per visible occupant or item, in that order. Exits are
-// omitted: RoomView.Exits lists closed and concealed exits too, and ignores
-// autoexit. The stream gets exits only from the filtered Room.Info
-// projection. Every string comes from the view's typed fields and is
-// sanitized before the palette touches it, so the escape sequences in the
-// result are mudcastInkSGR and mudcastInkReset and no others. The name,
-// occupants and items are painted; the description is not, because the game
-// does not paint it either.
+// mudcastRoomText renders a RoomView as stream-pane text in look_at_room's
+// order (src/act.informative.c:805-833): name, description, the exit line
+// when the game wrote one, objects, then occupants, each listed mobile
+// followed by the sanctuary line the game sent after it. The view's Exits
+// and Doors are never read: they list every exit with a destination, a
+// closed one included, whatever the viewer's preference. Exits come only
+// from RoomView.AutoExits, which view generation fills with do_auto_exits'
+// own selection, for this viewer, only when the viewer's autoexit
+// preference is on. Every string comes from the
+// view's typed fields and is sanitized before the palette touches it, so
+// the escape sequences in the result are mudcastInkSGR and mudcastInkReset
+// and no others. The name, exit line, objects and occupants are painted;
+// the description is not, because the game does not paint it either.
+//
+// Objects are listed last-found first, as list_obj_to_char's oc_add_front
+// shows them (src/oc.c:47-51), and padded as it pads them. The view holds one
+// ungrouped long description per object, so no "[ 2]" stack counts or object
+// flag lines are drawn. Occupants keep the view's players-then-mobiles split:
+// the game's single list order is not in the view.
+//
+// Only a line the view says is world text is restated (RoomView.ItemSource,
+// game.ItemTextWorld: the prototype's long description, nothing written on
+// the instance). A line the game wrote on the object at run time is left
+// out whole, as list_obj_to_char leaves out an object the viewer cannot see
+// (src/act.informative.c:252): a corpse's line names who died, a money
+// pile's is an amount, and a mold's or a string's is somebody's own words.
+// The viewer is told nothing in its place, and an entry whose source the
+// view did not record is left out the same way.
 func mudcastRoomText(view *game.RoomView) string {
 	if view == nil {
 		return ""
 	}
-	line := func(ink mudcastInk, text string) string {
-		if text = strings.TrimSpace(mudcastSanitize(text)); text == "" {
-			return ""
-		}
-		return mudcastInkLine(ink, text) + "\r\n"
-	}
 	var b strings.Builder
-	b.WriteString(line(mudcastInkRoom, view.Name))
+	b.WriteString(mudcastRoomBlock(mudcastInkRoom, view.Name, 0))
 	if desc := strings.TrimRight(mudcastSanitize(view.Description), "\r\n"); desc != "" {
 		b.WriteString(strings.ReplaceAll(strings.ReplaceAll(desc, "\r\n", "\n"), "\n", "\r\n"))
 		b.WriteString("\r\n")
 	}
+	if view.AutoExits != nil {
+		b.WriteString(mudcastRoomBlock(mudcastInkRoom, mudcastAutoExitsText(view.AutoExits.Exits), 0))
+	}
+	for i, text := range slices.Backward(view.Items) {
+		if view.ItemSource(i) != game.ItemTextWorld {
+			continue
+		}
+		b.WriteString(mudcastRoomBlock(mudcastInkItem, text, mudcastRoomObjectWidth))
+	}
 	for _, text := range view.Players {
-		b.WriteString(line(mudcastInkOccupant, text))
+		b.WriteString(mudcastRoomBlock(mudcastInkOccupant, text, 0))
 	}
-	for _, text := range view.Mobs {
-		b.WriteString(line(mudcastInkOccupant, text))
-	}
-	for _, text := range view.Items {
-		b.WriteString(line(mudcastInkItem, text))
+	for mob, text := range view.Mobs {
+		// A mobile the view lists is painted, and only then its sanctuary
+		// line: the game sends the line after the mobile's own, never alone.
+		if block := mudcastRoomBlock(mudcastInkOccupant, text, 0); block != "" {
+			b.WriteString(block)
+			b.WriteString(mudcastSanctuaryAuras(view, mob))
+		}
 	}
 	return b.String()
 }

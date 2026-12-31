@@ -65,8 +65,23 @@ func (w *World) getCheckMoney(ch *Player, obj *ObjectInstance) {
 	ch.AddGold(amount)
 }
 
+// getOrigin says which game path asked for a get. It changes nothing in the
+// get itself: the same gates, text and draws. It only lets the out-of-band
+// lane tell the auto-loot tail from a typed get, so that what a player took
+// by hand is never reported as auto-loot (DoGetAutoLoot).
+type getOrigin uint8
+
+const (
+	getTyped    getOrigin = iota // the get command, and every other caller of DoGet
+	getAutoLoot                  // damage()'s auto-loot tail
+)
+
 // performGetFromContainer gets an item from a container
 func (w *World) performGetFromContainer(ch *Player, obj, cont *ObjectInstance, mode int) {
+	w.performGetFromContainerOrigin(ch, obj, cont, mode, getTyped)
+}
+
+func (w *World) performGetFromContainerOrigin(ch *Player, obj, cont *ObjectInstance, mode int, origin getOrigin) {
 	if mode == findObjInv || w.canTakeObj(ch, obj) {
 		if ch.Inventory.GetItemCount() >= ch.MaxCarryItems() {
 			w.actToChar(ch, "$p: you can't hold any more items.", obj, nil)
@@ -84,6 +99,11 @@ func (w *World) performGetFromContainer(ch *Player, obj, cont *ObjectInstance, m
 		}
 		w.actToChar(ch, "You get $p from $P.", obj, cont)
 		w.actToRoom(ch, "$n gets $p from $P.", obj, cont, true)
+		// Out of band after the player's own line, for the auto-loot tail
+		// only. Money is wealth, and is never reported (out_of_band_everyday.go).
+		if origin == getAutoLoot && obj.GetTypeFlag() != ITEM_MONEY {
+			w.itemAutoLooted(ch, obj)
+		}
 		w.getCheckMoney(ch, obj)
 		w.fireOnGet(ch, obj)
 	}
@@ -107,7 +127,7 @@ func (w *World) fireOnDrop(ch *Player, obj *ObjectInstance) {
 
 // getFromContainer implements C get_from_container() for individual, all,
 // and all.<keyword> object modes.
-func (w *World) getFromContainer(ch *Player, cont *ObjectInstance, arg string, mode int) {
+func (w *World) getFromContainer(ch *Player, cont *ObjectInstance, arg string, mode int, origin getOrigin) {
 	if contIsClosed(cont) {
 		w.actToChar(ch, "$p is closed.", cont, nil)
 		return
@@ -116,7 +136,7 @@ func (w *World) getFromContainer(ch *Player, cont *ObjectInstance, arg string, m
 	dotmode := findAllDots(arg)
 	if dotmode == findIndiv {
 		if obj := objInListVis(ch, arg, cont.Contains); obj != nil {
-			w.performGetFromContainer(ch, obj, cont, mode)
+			w.performGetFromContainerOrigin(ch, obj, cont, mode, origin)
 			return
 		}
 		w.actToChar(ch, fmt.Sprintf("There doesn't seem to be %s %s in $p.", an(arg), arg), cont, nil)
@@ -136,7 +156,7 @@ func (w *World) getFromContainer(ch *Player, cont *ObjectInstance, arg string, m
 			continue
 		}
 		found = true
-		w.performGetFromContainer(ch, obj, cont, mode)
+		w.performGetFromContainerOrigin(ch, obj, cont, mode, origin)
 	}
 	if found {
 		return
@@ -223,6 +243,15 @@ func (w *World) DoGet(ch *Player, arg string) {
 	w.doGet(ch, nil, "get", arg)
 }
 
+// DoGetAutoLoot is the auto-loot tail of damage in C: the ordinary get
+// command with "all corpse", run for the killer once the victim is dead. It
+// is the same get as DoGet with that argument, down to the bytes and the
+// draws. The origin only lets the out-of-band lane report what this path
+// took (ItemAutoLooted) without reporting a get the player typed.
+func (w *World) DoGetAutoLoot(ch *Player) {
+	w.doGetOrigin(ch, nil, "get", "all corpse", getAutoLoot)
+}
+
 // DoGive is the exported wrapper for doGive. Handles player give commands.
 func (w *World) DoGive(ch *Player, arg string) {
 	w.doGive(ch, nil, "give", arg)
@@ -235,6 +264,10 @@ func (w *World) DoDrop(ch *Player, arg string) {
 
 // doGet handles the get/take command
 func (w *World) doGet(ch *Player, me *MobInstance, cmd, arg string) bool {
+	return w.doGetOrigin(ch, me, cmd, arg, getTyped)
+}
+
+func (w *World) doGetOrigin(ch *Player, me *MobInstance, cmd, arg string, origin getOrigin) bool {
 	// C do_get parses with two_arguments (interpreter.c), which drops fill
 	// words ("get in pack" -> "get pack") and lowercases each argument.
 	arg1, arg2 := twoArguments(arg)
@@ -278,7 +311,7 @@ func (w *World) doGet(ch *Player, me *MobInstance, cmd, arg string) bool {
 			if cont.Location.InInventoryOfPlayer(ch.Name) {
 				mode = findObjInv
 			}
-			w.getFromContainer(ch, cont, arg1, mode)
+			w.getFromContainer(ch, cont, arg1, mode, origin)
 		}
 		if !found {
 			if contDotmode == findAll {
@@ -304,7 +337,7 @@ func (w *World) doGet(ch *Player, me *MobInstance, cmd, arg string) bool {
 		w.actToChar(ch, "$p is not a container.", cont, nil)
 		return true
 	}
-	w.getFromContainer(ch, cont, arg1, mode)
+	w.getFromContainer(ch, cont, arg1, mode, origin)
 	return true
 }
 

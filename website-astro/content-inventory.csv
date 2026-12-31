@@ -379,8 +379,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/build/local-server/,src/content/docs/build/local-server.md,docs,authored technical documentation,3,technical accuracy review,526,,,
 /docs/host.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,31,,,
 /docs/host/,src/content/docs/host/index.mdx,docs,authored technical documentation,3,technical accuracy review,31,,,
-/docs/host/admin-configuration.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,408,,,
-/docs/host/admin-configuration/,src/content/docs/host/admin-configuration.md,docs,authored technical documentation,3,technical accuracy review,408,,,
+/docs/host/admin-configuration.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,997,,,
+/docs/host/admin-configuration/,src/content/docs/host/admin-configuration.md,docs,authored technical documentation,3,technical accuracy review,997,,,
 /docs/host/admin-console.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,423,,,
 /docs/host/admin-console/,src/content/docs/host/admin-console.md,docs,authored technical documentation,3,technical accuracy review,423,,,
 /docs/host/dashboard-and-logs.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,875,,,
@@ -393,8 +393,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/host/install/,src/content/docs/host/install.mdx,docs,authored technical documentation,3,technical accuracy review,531,,,
 /docs/host/motd-editor.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,627,,,
 /docs/host/motd-editor/,src/content/docs/host/motd-editor.md,docs,authored technical documentation,3,technical accuracy review,627,,,
-/docs/host/notifications.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,1332,,,
-/docs/host/notifications/,src/content/docs/host/notifications.md,docs,authored technical documentation,3,technical accuracy review,1332,,,
+/docs/host/notifications.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,1761,,,
+/docs/host/notifications/,src/content/docs/host/notifications.md,docs,authored technical documentation,3,technical accuracy review,1761,,,
 /docs/host/player-management.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,717,,,
 /docs/host/player-management/,src/content/docs/host/player-management.md,docs,authored technical documentation,3,technical accuracy review,717,,,
 /docs/host/players-cannot-connect.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,554,,,
@@ -411,8 +411,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/play/directions/,src/content/docs/play/directions.mdx,docs,authored technical documentation,3,technical accuracy review,302,,,
 /docs/play/first-hour.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,1031,,,
 /docs/play/first-hour/,src/content/docs/play/first-hour.md,docs,authored technical documentation,3,technical accuracy review,1031,,,
-/docs/play/mudlet.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,553,,,
-/docs/play/mudlet/,src/content/docs/play/mudlet.md,docs,authored technical documentation,3,technical accuracy review,553,,,
+/docs/play/mudlet.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,1353,,,
+/docs/play/mudlet/,src/content/docs/play/mudlet.md,docs,authored technical documentation,3,technical accuracy review,1353,,,
 /docs/project.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,99,,,
 /docs/project/,src/content/docs/project/index.mdx,docs,authored technical documentation,3,technical accuracy review,99,,,
 /docs/project/architecture.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,235,,,
@@ -645,8 +645,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/reference/commands/system/,lib/text/help/commands.hlp,docs,generated grouped help reference,3,verify generated source and representative output,2,verbatim,engine,lib/text/help/commands.hlp
 /docs/reference/glossary.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,594,,,
 /docs/reference/glossary/,src/content/docs/reference/glossary.md,docs,authored technical documentation,3,technical accuracy review,594,,,
-/docs/releases.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,84,,,docs/releases/
-/docs/releases/,docs/releases/,docs,generated release index,3,verify generated source and representative output,84,,,docs/releases/
+/docs/releases.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,90,,,docs/releases/
+/docs/releases/,docs/releases/,docs,generated release index,3,verify generated source and representative output,90,,,docs/releases/
 /docs/releases/v0-1-0.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,398,,,docs/releases/v0.1.0.md
 /docs/releases/v0-1-0/,docs/releases/v0.1.0.md,docs,generated release reference,3,verify generated source and representative output,398,,,docs/releases/v0.1.0.md
 /docs/releases/v0-1-1.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,277,,,docs/releases/v0.1.1.md
@@ -675,6 +675,8 @@ route,source_file,surface,content_mode,review_tier,review_status,words,text_kind
 /docs/releases/v1-0-4/,docs/releases/v1.0.4.md,docs,generated release reference,3,verify generated source and representative output,641,,,docs/releases/v1.0.4.md
 /docs/releases/v1-0-5.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,270,,,docs/releases/v1.0.5.md
 /docs/releases/v1-0-5/,docs/releases/v1.0.5.md,docs,generated release reference,3,verify generated source and representative output,270,,,docs/releases/v1.0.5.md
+/docs/releases/v1-0-6.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,316,,,docs/releases/v1.0.6.md
+/docs/releases/v1-0-6/,docs/releases/v1.0.6.md,docs,generated release reference,3,verify generated source and representative output,316,,,docs/releases/v1.0.6.md
 /docs/support.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,191,,,
 /docs/support/,src/content/docs/support/index.mdx,docs,authored technical documentation,3,technical accuracy review,191,,,
 /docs/support/accessibility.md,scripts/markdown-twins.mjs,agent-markdown,generated Markdown representation,3,schema-and-sample QA,421,,,

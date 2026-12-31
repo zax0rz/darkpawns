@@ -237,31 +237,53 @@ func TestMUDcastPrivateRoomWithholdsRoomViewAndInfo(t *testing.T) {
 }
 
 // Every captureMUDcastEvent category is withheld in a private room: combat,
-// prompt, equipment, socials, score (both levels), and the broadcaster's
-// own say, through its source. The same offers reach the stream from the
-// public room on either side of the visit.
+// prompt, equipment, inventory, socials, score (both levels), the everyday
+// categories, and the broadcaster's own say, through its source. Combat is
+// offered twice: as plain text, and as the game's observer delivers it, in
+// every tone, through the styled lane. The same offers reach the stream
+// from the public room on either side of the visit.
 func TestMUDcastPrivateRoomWithholdsEveryEvent(t *testing.T) {
 	installMUDcastPolicyStore(t, t.TempDir())
+	// One save for both lanes: the second of two saves would replace the
+	// first, and the inventory control below would go with it.
+	everydayPolicyOnWith(t, func(p *MUDcastPolicy) { p.Inventory = true })
 	hub := newMockMUDcastHub(t, 0)
-	s, _ := pairMUDcastLive(t, hub, 0, policyTestSharing)
+	s, _ := pairMUDcastLive(t, hub, 0, everydayTestSharing)
 	if !s.manager.world.SetRoomFlagBit(1002, bits.TrailingZeros64(game.RoomPrivate)) {
 		t.Fatal("setup: room 1002 could not be flagged private")
 	}
-	categories := []string{MUDcastEventCombat, MUDcastEventPrompt, MUDcastEventEquipment, MUDcastEventSocials, MUDcastEventScore, MUDcastEventSaySelf}
+	categories := []string{MUDcastEventCombat, MUDcastEventPrompt, MUDcastEventEquipment, MUDcastEventInventory, MUDcastEventSocials, MUDcastEventScore, MUDcastEventSaySelf}
+	for _, category := range everydayEventCategories {
+		categories = append(categories, category)
+	}
+	bread := game.NewObjectInstance(&parser.Obj{VNum: 3001, Keywords: "bread", ShortDesc: "a loaf of bread"}, -1)
 	offer := func(tag string) {
 		t.Helper()
 		for _, category := range categories {
 			s.captureMUDcastEvent(s.player, category, tag+" "+category)
 		}
 		s.captureMUDcastEvent(s.player, MUDcastEventScoreFull, tag+" "+MUDcastEventScoreFull)
-		// The stat surfaces hand captureMUDcastEvent their own text.
-		s.captureMUDcastStatsPrompt(s.player)
+		// The stat surfaces hand the capture lane their own text.
+		s.captureMUDcastStatsPrompt(s.player, true)
 		s.captureMUDcastStatsEquipment(s.player)
-		// The speech source, as the game's observer calls it.
+		s.captureMUDcastStatsInventory(s.player)
+		// The everyday sources: the game's observer, and the shop command's.
+		// The speech and combat sources, as the game's observer calls them.
 		o := gmcpObserver{m: s.manager}
+		o.ItemConsumed(s.player, game.ConsumeEat, bread)
+		o.MoveBlocked(s.player, "n", game.MoveBlockedNoWay)
+		o.ItemAutoLooted(s.player, bread)
+		o.DoorMet(s.player, s.player.GetRoom(), "e", game.DoorStateClosed)
+		s.captureMUDcastPurchase(s.player, 1, bread)
+		// The speech source, as the game's observer calls it.
 		o.AuthoredLine(s.player, "say", "You say '"+tag+" spoken'\r\n")
 		o.AuthoredLine(s.player, "social", "You grin at "+tag+".\r\n")
+		o.CombatLine(s.player, game.CombatNarration{Kind: game.CombatNarrationDamage, Tone: combat.CombatToneOutgoing, Text: "You hit the " + tag + " target.\r\n"})
+		o.CombatLine(s.player, game.CombatNarration{Kind: game.CombatNarrationDamage, Tone: combat.CombatToneIncoming, Text: "The " + tag + " target hits you.\r\n"})
+		o.CombatLine(s.player, game.CombatNarration{Kind: game.CombatNarrationCondition, Tone: combat.CombatToneWounded, Text: "Your " + tag + " wounds bleed.\r\n"})
+		o.CombatLine(s.player, game.CombatNarration{Kind: game.CombatNarrationDeath, Text: "The " + tag + " target is dead!  R.I.P.\r\n"})
 	}
+	everydayText := []string{"You eat a loaf of bread.", "north: Alas, you cannot go that way...", "You get a loaf of bread.", "east: the door seems to be closed.", "You now have a loaf of bread."}
 
 	frames := mudcastFramesBeforeFence(t, s, hub, func() {
 		offer("PUBLIC")
@@ -275,7 +297,7 @@ func TestMUDcastPrivateRoomWithholdsEveryEvent(t *testing.T) {
 			t.Errorf("control: %s did not reach the stream from a public room: %q", marker, framesText(frames))
 		}
 	}
-	for _, marker := range []string{"PUBLIC spoken", "grin at PUBLIC", "You are using:", "V >"} {
+	for _, marker := range append([]string{"PUBLIC spoken", "grin at PUBLIC", "You are using:", "You are carrying:", "V >", "PUBLIC target", "PUBLIC wounds bleed"}, everydayText...) {
 		if !framesContain(frames, marker) {
 			t.Errorf("control: %q did not reach the stream from a public room: %q", marker, framesText(frames))
 		}
@@ -285,13 +307,13 @@ func TestMUDcastPrivateRoomWithholdsEveryEvent(t *testing.T) {
 		s.player.SetRoom(1002)
 		offer("PRIVATE")
 	})
-	assertFramesWithheld(t, frames, "PRIVATE", "You are using:", "V >")
+	assertFramesWithheld(t, frames, append([]string{"PRIVATE", "You are using:", "You are carrying:", "V >"}, everydayText...)...)
 
 	frames = mudcastFramesBeforeFence(t, s, hub, func() {
 		s.player.SetRoom(1001)
 		offer("AGAIN")
 	})
-	for _, marker := range []string{"AGAIN combat", "AGAIN prompt", "AGAIN equipment", "AGAIN socials", "AGAIN score", "AGAIN say_self", "AGAIN spoken", "grin at AGAIN", "You are using:"} {
+	for _, marker := range append([]string{"AGAIN combat", "AGAIN prompt", "AGAIN equipment", "AGAIN inventory", "AGAIN socials", "AGAIN score", "AGAIN say_self", "AGAIN spoken", "grin at AGAIN", "AGAIN target", "AGAIN wounds bleed", "You are using:", "You are carrying:"}, everydayText...) {
 		if !framesContain(frames, marker) {
 			t.Errorf("after leaving: %q did not reach the stream: %q", marker, framesText(frames))
 		}

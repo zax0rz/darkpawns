@@ -79,6 +79,10 @@ func TestPackageXMLRoundTrips(t *testing.T) {
 		"dp live clips Dragon Run":    "live clips Dragon Run",
 		"dp live clips on Dragon Run": "live clips on Dragon Run",
 		"dp live clips off Solo Raid": "live clips off Solo Raid",
+		"dp live discord Raid":        "live discord Raid",
+		"dp live discord on Raid":     "live discord on Raid",
+		"dp live discord off Solo":    "live discord off Solo",
+		"dp live announce on Raid":    "live announce on Raid",
 		"dp panic":                    "panic", "dp stop": "stop",
 	} {
 		match := alias.FindStringSubmatch(input)
@@ -634,11 +638,12 @@ end
 
 // TestMUDcastControls checks that DarkPawns negotiates "MUDcast 1", going
 // live needs the explicit reviewed two-step consent ("dp live" /
-// "dp live clips" send nothing and preview the typed scope plus exact
-// title/clips options; "dp live confirm" sends ONLY those reviewed options
-// including an explicit allow_clips boolean, rejects changed titles and
-// confirms without a pending review, and pending state clears on
-// disconnect/reconnect), every dp MUDcast subcommand emits the exact
+// "dp live clips" / "dp live discord" send nothing and preview the typed
+// scope plus exact title/clips/Discord-announce options; "dp live confirm"
+// sends ONLY those reviewed options including explicit allow_clips and
+// announce_discord booleans, rejects changed titles and confirms without a
+// pending review, and pending state clears on disconnect/reconnect), every
+// dp MUDcast subcommand emits the exact
 // out-of-band GMCP payload without sending any game command, dp clip
 // promises nothing before the hub ack, pair codes/links are validated
 // before display, and incoming MUDcast.* events update state and print
@@ -663,7 +668,7 @@ func TestMUDcastControls(t *testing.T) {
 local function check(ok, msg) if not ok then error(msg, 2) end end
 -- Every Pair in this scenario is made with the default sharing preferences,
 -- so the expected payloads get exactly that object added before "title".
-local defaultSharing = '"sharing":{"channels":false,"combat":true,"equipment":true,"prompt":true,"say":"mine","score":"standard","socials":true},'
+local defaultSharing = '"sharing":{"autoloot":false,"channels":false,"combat":true,"consume":false,"equipment":true,"inventory":false,"movement":false,"prompt":true,"say":"mine","score":"standard","socials":true,"trade":false},'
 local function sent(name, value)
   if value:sub(1, 13) == "MUDcast.Pair " then
     value = value:gsub('"title"', function() return defaultSharing .. '"title"' end, 1)
@@ -695,11 +700,12 @@ end
 check(foundModule, "DarkPawns.modules missing MUDcast 1")
 check(DarkPawns.mudcast.state == "stopped" and DarkPawns.mudcast.mask == "none" and DarkPawns.mudcast.url == "" and DarkPawns.mudcast.effectiveDelay == 0, "unexpected initial mudcast state")
 check(not DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending and not DarkPawns.mudcast.pendingAllowClips and not DarkPawns.mudcast.allowClips, "unexpected initial pairing/pending state")
+check(not DarkPawns.mudcast.pendingAnnounceDiscord and not DarkPawns.mudcast.announceDiscord, "Discord announce does not start off")
 
 -- Consent step: "dp live [title]" explains the strictly typed stream and
 -- sends nothing. The exact-payload checks below also prove no
 -- delay/party-chat override is ever requested: the Pair payload is exactly
--- the reviewed title + explicit allow_clips boolean.
+-- the reviewed title + explicit allow_clips and announce_discord booleans.
 calls = {}
 DarkPawns.command("live Boss Raid")
 check(countCalls("sendGMCP") == 0, "dp live sent GMCP before confirm")
@@ -710,9 +716,19 @@ check(echoed("typed room view") and echoed("Char.Vitals") and echoed("Char.Statu
 check(echoed("only the server's own fixed colour codes -- cyan room name, yellow occupants, green items, reset after every line; the description stays plain"), "consent notice missing the fixed colour claim")
 check(echoed("No colour code or other terminal code from the game text itself is streamed"), "consent notice missing the no-game-codes claim")
 check(not echoed("without colour codes"), "consent notice still says the stream carries no colour")
-check(echoed("Never requested: other players' speech, public channels") and echoed("party/group and clan chat") and echoed("your command input"), "consent notice missing never-requested scope")
+check(echoed("Never requested: other players' and mobiles' speech, public") and echoed("tells, replies, whispers, asks") and echoed("party/group and clan chat") and echoed("quest chat, wiznet, mail and notes") and echoed("logins, passwords and character creation") and echoed("snoop feeds") and echoed("your command input") and echoed("output for a switched body") and echoed("Comm.Channel.Text"), "consent notice missing never-requested scope")
 check(echoed("combat: on") and echoed("prompt: on") and echoed("equipment: on") and echoed("socials: on") and echoed("score: standard") and echoed("say: mine"), "consent notice missing default sharing")
-check(echoed("dp share score off|standard|full") and echoed("dp share say off|mine"), "consent notice missing change commands")
+-- The equipment choice discloses the glow tags a named item keeps, so
+-- consent to "equipment: on" is consent to those tags as well.
+check(echoed("visible equipment, glow tags you see on it, if any") and echoed("(blue glow), (yellow glow), (glowing) after a named item's name"), "consent notice does not disclose the equipment glow tags")
+-- Inventory is the one choice that starts off, and the review says what "on" is.
+check(echoed("inventory: off") and echoed("dp share inventory off|on"), "consent notice missing the inventory choice, or showing it on")
+check(echoed("never their contents, weight or anything written on them"), "consent notice does not bound the inventory choice")
+-- The everyday choices start off as well, and the review bounds each one.
+check(echoed("consume: off") and echoed("movement: off") and echoed("trade: off") and echoed("autoloot: off"), "consent notice missing an everyday choice, or showing it on")
+check(echoed("dp share consume off|on") and echoed("dp share movement off|on") and echoed("dp share trade off|on") and echoed("dp share autoloot off|on"), "consent notice missing an everyday change command")
+check(echoed("never what it held or what it did to you") and echoed("never a door's name") and echoed("never prices, your purse or the shopkeeper's words") and echoed("never coins or whose corpse"), "consent notice does not bound the everyday choices")
+check(echoed("dp share score standard|off|full") and echoed("dp share say mine|off"), "consent notice missing change commands")
 check(echoed("reports what it granted when the stream goes live") and echoed("do not assume these settings were applied"), "consent notice missing the server report claim")
 check(not echoed("does not tell this package"), "consent notice still says the server reports nothing")
 check(not echoed("everyone") and not echoed("dp share channels"), "consent notice advertises unsupported sharing")
@@ -721,12 +737,14 @@ check(not echoed("public combat") and not echoed("any other non-private") and no
 check(echoed("dp live confirm"), "consent notice missing confirm instruction")
 check(echoed("Title (sent only if you confirm): Boss Raid"), "consent notice missing armed title")
 check(echoed("Clips: off"), "consent notice missing clips-off preview")
+check(echoed("Discord announce: off") and echoed("announce_discord:false"), "consent notice missing Discord-announce-off preview")
 check(DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "Boss Raid" and DarkPawns.mudcast.pendingAllowClips == false, "dp live did not arm reviewed title + clips off")
+check(DarkPawns.mudcast.pendingAnnounceDiscord == false, "dp live did not arm Discord announce off")
 
--- Confirm sends the armed title, case preserved, clips explicit false,
--- and nothing else.
+-- Confirm sends the armed title, case preserved, clips and Discord
+-- announce explicit false, and nothing else.
 DarkPawns.command("live confirm")
-check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Boss Raid"}'), "dp live confirm payload mismatch")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"title":"Boss Raid"}'), "dp live confirm payload mismatch")
 check(echoed("[ MUDcast ] Requesting pairing code..."), "dp live confirm did not print pairing request notice")
 check(DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending, "confirm did not enter pairing state")
 
@@ -743,7 +761,7 @@ calls = {}
 DarkPawns.command("live")
 check(countCalls("sendGMCP") == 0 and DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "", "dp live after error did not re-arm empty title")
 DarkPawns.command("live confirm")
-check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":""}'), "dp live confirm empty title payload mismatch")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"title":""}'), "dp live confirm empty title payload mismatch")
 
 -- A confirm naming a changed title is rejected and re-previewed (nothing
 -- sent); confirming the re-reviewed title then sends it. A confirm naming
@@ -758,13 +776,13 @@ check(countCalls("sendGMCP") == 0, "confirm with changed title sent GMCP")
 check(echoed("Title changed since review -- nothing was sent"), "changed-title confirm gave no rejection notice")
 check(DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "Other Title", "changed-title confirm did not re-preview new title")
 DarkPawns.command("live confirm")
-check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Other Title"}'), "confirm after re-review payload mismatch")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"title":"Other Title"}'), "confirm after re-review payload mismatch")
 gmcp.MUDcast = { Error = { code = "expired_token", message = "code expired" } }
 fire("gmcp.MUDcast.Error")
 DarkPawns.command("live Exact Raid")
 calls = {}
 DarkPawns.command("live confirm Exact Raid")
-check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Exact Raid"}'), "exact-match confirm-with-title did not send reviewed options")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"title":"Exact Raid"}'), "exact-match confirm-with-title did not send reviewed options")
 
 -- A bare confirm with nothing pending is rejected outright: nothing sent,
 -- nothing armed, and a second bare confirm still sends nothing.
@@ -784,14 +802,14 @@ DarkPawns.command("live clips Dragon Run")
 check(countCalls("sendGMCP") == 0 and echoed("Clips: on") and echoed("Title (sent only if you confirm): Dragon Run"), "clips-on preview missing")
 check(DarkPawns.mudcast.pendingAllowClips == true, "clips-on preview did not arm allowClips")
 DarkPawns.command("live confirm")
-check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":true,"title":"Dragon Run"}'), "clips-on confirm payload mismatch")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":true,"announce_discord":false,"title":"Dragon Run"}'), "clips-on confirm payload mismatch")
 gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
 fire("gmcp.MUDcast.Error")
 calls = {}
 DarkPawns.command("live clips off Solo Raid")
 check(echoed("Clips: off") and DarkPawns.mudcast.pendingAllowClips == false, "clips-off preview mismatch")
 DarkPawns.command("live confirm")
-check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"title":"Solo Raid"}'), "clips-off confirm payload mismatch")
+check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"title":"Solo Raid"}'), "clips-off confirm payload mismatch")
 gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
 fire("gmcp.MUDcast.Error")
 
@@ -945,8 +963,25 @@ check(not DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == nil, "
 -- Help output documents all MUDcast commands.
 calls = {}
 DarkPawns.command("")
-for _, cmd in ipairs({"dp live [title]", "dp live clips [on|off] [title]", "dp live confirm", "dp mask", "dp blackout", "dp unmask", "dp panic", "dp clip [title]", "dp stop"}) do
+for _, cmd in ipairs({"dp tab <chat|room|gear>", "dp share", "dp live [title]", "dp live clips [on|off] [title]", "dp live discord [on|off] [title]", "dp live confirm", "dp mask", "dp blackout", "dp unmask", "dp panic", "dp clip [title]", "dp stop"}) do
   check(echoed(cmd), "help output missing " .. cmd)
+end
+-- Every help line fits 80 visible columns and every command row puts its
+-- dash in the same column. Only the known cecho tags are stripped, so the
+-- literal <chat|room|gear> argument counts exactly as printed.
+local dashColumn
+for _, c in ipairs(calls) do
+  if c.name == "cecho" then
+    local visible = c.args[1]:gsub("<ansi_white>", ""):gsub("<yellow>", ""):gsub("<reset>", "")
+    for line in (visible .. "\n"):gmatch("(.-)\n") do
+      check(#line <= 80, "help line exceeds 80 columns (" .. #line .. "): " .. line)
+      local dash = line:find(" - ", 1, true)
+      if dash then
+        dashColumn = dashColumn or dash
+        check(dash == dashColumn, "help dash column moved: " .. line)
+      end
+    end
+  end
 end
 
 -- Unhandled nil payloads do not error.
@@ -997,10 +1032,16 @@ end
 local unconfirmed = "did NOT confirm a sharing scope"
 
 status({ state = "live", mask = "none", effective_delay_sec = 30, sharing = {
-  combat = true, prompt = false, equipment = "<red>", score = "full", say = "off", channels = false } })
+  combat = true, prompt = false, equipment = "<red>", score = "full", say = "off", channels = false, inventory = true,
+  consume = true, movement = false } })
 check(echoed("● LIVE") and echoed("Sharing granted by the server"), "granted scope not shown")
+check(echoed("granted inventory: on"), "granted inventory not shown")
+check(echoed("granted consume: on") and echoed("granted movement: off"), "granted everyday values wrong")
 check(echoed("granted combat: on") and echoed("granted prompt: off") and echoed("granted score: full") and echoed("granted say: off") and echoed("granted public channels: off"), "granted values wrong")
 check(echoed("granted equipment: not reported") and echoed("granted socials: not reported") and not echoed("<red>"), "bad or missing value shown as granted")
+-- A server that reports two of the everyday categories says nothing of the
+-- other two: each is read from the report, never assumed from the request.
+check(echoed("granted trade: not reported") and echoed("granted autoloot: not reported"), "an unreported everyday category was shown as a value")
 check(not echoed(unconfirmed), "reported scope called unconfirmed")
 
 status({ mask = "blackout" })
@@ -1027,6 +1068,15 @@ check(echoed(unconfirmed) and not echoed("granted combat"), "stale report surviv
 -- A report on an already-live stream, with a mask change, shows both.
 status({ mask = "map", sharing = { combat = false } })
 check(echoed("granted combat: off") and echoed("Mask: map"), "new report on a live stream not shown")
+
+-- A server that predates the inventory category reports no value for it. It
+-- is "not reported", never on and never off: nothing may be assumed. The
+-- same for one that predates the everyday categories: the client asked for
+-- whatever was chosen, and may not show any of it as granted.
+status({ state = "stopped" })
+status({ state = "live", sharing = { combat = true } })
+check(echoed("granted inventory: not reported"), "a missing inventory report was shown as a value")
+check(echoed("granted consume: not reported") and echoed("granted movement: not reported") and echoed("granted trade: not reported") and echoed("granted autoloot: not reported"), "a missing everyday report was shown as a value")
 `
 	if err := L.DoString(scenario); err != nil {
 		t.Fatal(err)
@@ -1084,7 +1134,16 @@ DarkPawns.command("share SAY OFF")
 calls = {}
 DarkPawns.command("share say everyone")
 DarkPawns.command("share channels on")
+DarkPawns.command("share inventory yes")
 check(find("cecho", "nothing changed") and DarkPawns.mudcast.sharing.say == "off" and DarkPawns.mudcast.sharing.channels == nil, "unsupported setting accepted")
+check(DarkPawns.mudcast.sharing.inventory == "off", "an unknown inventory value was accepted, or inventory does not start off")
+-- The everyday settings: an unknown value and a setting that is not one of
+-- them are both refused, and every one starts off.
+calls = {}
+DarkPawns.command("share consume yes")
+DarkPawns.command("share eat on")
+check(find("cecho", "nothing changed") and DarkPawns.mudcast.sharing.consume == "off" and DarkPawns.mudcast.sharing.eat == nil, "an unknown everyday value or setting was accepted")
+check(DarkPawns.mudcast.sharing.movement == "off" and DarkPawns.mudcast.sharing.trade == "off" and DarkPawns.mudcast.sharing.autoloot == "off", "an everyday category does not start off")
 check(not find("sendGMCP", "MUDcast"), "dp share sent GMCP")
 `)
 
@@ -1094,20 +1153,350 @@ DarkPawns.command("live Raid")
 DarkPawns.mudcast.sharing.combat = "on"
 calls = {}
 DarkPawns.command("live confirm")
-check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"sharing":{"channels":false,"combat":false,"equipment":false,"prompt":false,"say":"off","score":"full","socials":false},"title":"Raid"}'), "reloaded or frozen sharing mismatch")
+check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"sharing":{"autoloot":false,"channels":false,"combat":false,"consume":false,"equipment":false,"inventory":false,"movement":false,"prompt":false,"say":"off","score":"full","socials":false,"trade":false},"title":"Raid"}'), "reloaded or frozen sharing mismatch")
 calls = {}
 DarkPawns.command("share score off")
 check(find("cecho", "already requested is NOT changed"), "no warning that the requested stream is unchanged")
 `)
 
 	path := filepath.Join(home, "darkpawns-mudcast-share.txt")
-	if err := os.WriteFile(path, []byte("say=everyone\nscore=\nchannels=on\ncombat=off\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("say=everyone\nscore=\nchannels=on\ncombat=off\ninventory=maybe\nconsume=maybe\ntrade=\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run(`
 local s = DarkPawns.mudcast.sharing
 check(s.say == "off" and s.score == "off" and s.combat == "off" and s.prompt == "on" and s.channels == nil, "damaged preferences widened sharing")
+check(s.inventory == "off", "a damaged inventory value did not load as off")
+check(s.consume == "off" and s.trade == "off", "a damaged or empty everyday value did not load as off")
 DarkPawns.command("share reset")
 check(s.say == "mine" and s.score == "standard" and s.combat == "on", "reset did not restore defaults")
+check(s.inventory == "off", "reset turned inventory on")
+check(s.consume == "off" and s.movement == "off" and s.trade == "off" and s.autoloot == "off", "reset turned an everyday category on")
 `)
+
+	// Inventory is asked for only by name. The choice survives a package
+	// reload, the review shows it, confirm sends exactly it, and changing it
+	// cancels an older review like any other choice.
+	run(`
+local s = DarkPawns.mudcast.sharing
+DarkPawns.command("share inventory on")
+check(s.inventory == "on", "dp share inventory on did not take")
+DarkPawns.command("share inventory off")
+check(s.inventory == "off", "dp share inventory off did not take")
+DarkPawns.command("share inventory on")
+`)
+	run(`
+local s = DarkPawns.mudcast.sharing
+check(s.inventory == "on", "the inventory choice did not survive a reload")
+calls = {}
+DarkPawns.command("live Raid")
+check(find("cecho", "inventory: on"), "review does not show the inventory choice as it will be sent")
+calls = {}
+DarkPawns.command("live confirm")
+check(find("sendGMCP", '"announce_discord":false,"sharing":{"autoloot":false,"channels":false,"combat":true,"consume":false,"equipment":true,"inventory":true,"movement":false,"prompt":true,"say":"mine","score":"standard","socials":true,"trade":false}'), "confirm did not send the inventory choice")
+gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
+fire("gmcp.MUDcast.Error")
+DarkPawns.command("live Raid")
+calls = {}
+DarkPawns.command("share inventory off")
+check(find("cecho", "earlier review is cancelled") and not DarkPawns.mudcast.pending, "changing inventory kept the old review")
+calls = {}
+DarkPawns.command("live confirm")
+check(not find("sendGMCP", "MUDcast"), "confirm after an inventory change sent without a review")
+`)
+
+	// The everyday categories are asked for only by name, each on its own.
+	// All four are turned on, survive a package reload, are shown by the
+	// review, and confirm sends exactly them (and inventory off, as the
+	// block above left it). Changing one cancels an older review, and each
+	// is saved to the profile on its own line.
+	run(`
+local s = DarkPawns.mudcast.sharing
+DarkPawns.command("share consume on")
+DarkPawns.command("share movement on")
+DarkPawns.command("share trade on")
+DarkPawns.command("share autoloot on")
+check(s.consume == "on" and s.movement == "on" and s.trade == "on" and s.autoloot == "on", "dp share <everyday> on did not take")
+`)
+	run(`
+local s = DarkPawns.mudcast.sharing
+check(s.consume == "on" and s.movement == "on" and s.trade == "on" and s.autoloot == "on", "the everyday choices did not survive a reload")
+calls = {}
+DarkPawns.command("live Raid")
+check(find("cecho", "consume: on") and find("cecho", "movement: on") and find("cecho", "trade: on") and find("cecho", "autoloot: on"), "review does not show the everyday choices as they will be sent")
+calls = {}
+DarkPawns.command("live confirm")
+check(find("sendGMCP", '"announce_discord":false,"sharing":{"autoloot":true,"channels":false,"combat":true,"consume":true,"equipment":true,"inventory":false,"movement":true,"prompt":true,"say":"mine","score":"standard","socials":true,"trade":true}'), "confirm did not send the everyday choices, or sent inventory too")
+gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
+fire("gmcp.MUDcast.Error")
+DarkPawns.command("live Raid")
+calls = {}
+DarkPawns.command("share trade off")
+check(find("cecho", "earlier review is cancelled") and not DarkPawns.mudcast.pending, "changing trade kept the old review")
+calls = {}
+DarkPawns.command("live confirm")
+check(not find("sendGMCP", "MUDcast"), "confirm after a trade change sent without a review")
+`)
+
+	// Every sharing row fits 80 visible columns (cecho tags stripped) at
+	// the defaults, at the longest value of every row at once, and at the
+	// other extremes, both in "dp share" and in the sharing block inside
+	// "dp live". The exact change commands, the reset instruction and the
+	// consent qualifiers stay present.
+	run(`
+local s = DarkPawns.mudcast.sharing
+local function checkWidth(label, rowsOnly)
+  for _, c in ipairs(calls) do
+    if c.name == "cecho" then
+      local visible = c.args[1]:gsub("<[^>]*>", "")
+      for line in (visible .. "\n"):gmatch("(.-)\n") do
+        if not rowsOnly or line:sub(1, 4) == "    " then
+          check(#line <= 80, label .. " exceeds 80 columns (" .. #line .. "): " .. line)
+        end
+      end
+    end
+  end
+end
+local function echoed(text)
+  for _, c in ipairs(calls) do
+    if c.name == "cecho" and c.args[1]:find(text, 1, true) then return true end
+  end
+  return false
+end
+calls = {}
+DarkPawns.command("share")
+checkWidth("default dp share line", false)
+check(echoed("dp share combat on|off") and echoed("dp share prompt on|off") and echoed("dp share equipment on|off") and echoed("dp share inventory off|on") and echoed("dp share consume off|on") and echoed("dp share movement off|on") and echoed("dp share trade off|on") and echoed("dp share autoloot off|on") and echoed("dp share socials on|off") and echoed("dp share score standard|off|full") and echoed("dp share say mine|off"), "dp share missing an exact change command")
+check(echoed("dp share reset") and echoed("restores the defaults"), "dp share missing the reset instruction")
+check(echoed("never their contents, weight or anything written on them"), "dp share does not bound the inventory choice")
+check(echoed("never the input line") and echoed("full adds wealth and clan details") and echoed("excluding forced commands and server aliases") and echoed("no server aliases or freeform emotes") and echoed("(blue glow), (yellow glow), (glowing) after a named item's name"), "dp share dropped a consent qualifier")
+check(echoed("never what it held or what it did to you") and echoed("never a door's name") and echoed("never prices, your purse or the shopkeeper's words") and echoed("never coins or whose corpse"), "dp share dropped an everyday consent qualifier")
+s.combat = "off"; s.prompt = "off"; s.equipment = "off"; s.inventory = "off"; s.consume = "off"; s.movement = "off"; s.trade = "off"; s.autoloot = "off"; s.socials = "off"; s.score = "standard"; s.say = "mine"
+calls = {}
+DarkPawns.command("share")
+checkWidth("longest-value dp share line", false)
+calls = {}
+DarkPawns.command("live Raid")
+checkWidth("dp live sharing row", true)
+check(echoed("dp share inventory off|on") and echoed("never their contents, weight or anything written on them"), "dp live sharing block missing inventory choice or bound")
+s.combat = "on"; s.prompt = "on"; s.equipment = "on"; s.inventory = "on"; s.consume = "on"; s.movement = "on"; s.trade = "on"; s.autoloot = "on"; s.socials = "on"; s.score = "full"; s.say = "off"
+calls = {}
+DarkPawns.command("share")
+checkWidth("alternate-value dp share line", false)
+check(echoed("inventory: on") and echoed("consume: on") and echoed("movement: on") and echoed("trade: on") and echoed("autoloot: on") and echoed("score: full") and echoed("say: off"), "dp share shows wrong values")
+`)
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(saved), "inventory=off\n") {
+		t.Errorf("saved preferences lack inventory=off: %q", saved)
+	}
+	// Each everyday choice is saved on its own line, as it was last set.
+	for _, line := range []string{"consume=on\n", "movement=on\n", "trade=off\n", "autoloot=on\n"} {
+		if !strings.Contains(string(saved), line) {
+			t.Errorf("saved preferences lack %q: %q", line, saved)
+		}
+	}
+}
+
+// TestMUDcastDiscordAnnounce: the Discord go-live announcement choice is
+// strictly off by default, is made explicitly at review time for this one
+// stream only, is disclosed in the preview (conditionally, since the
+// client cannot tell whether the server operator enabled announcements),
+// is sent as an explicit announce_discord boolean in the single Pair
+// payload, is never saved to the profile, and resets on cancel (stop,
+// share change, error) and on disconnect/reconnect. Synthetic fixtures
+// only: the stub records GMCP and no server or hub is contacted.
+func TestMUDcastDiscordAnnounce(t *testing.T) {
+	_, scripts, err := Scripts(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	run := func(scenario string) {
+		t.Helper()
+		L := lua.NewState()
+		defer L.Close()
+		L.SetGlobal("mudletHome", lua.LString(home))
+		if err := L.DoString(mudletStub); err != nil {
+			t.Fatal(err)
+		}
+		for _, script := range scripts {
+			if err := L.DoString(script.Source); err != nil {
+				t.Fatalf("%s fails on load: %v", script.Name, err)
+			}
+		}
+		const helpers = `
+local function check(ok, msg) if not ok then error(msg, 2) end end
+local function find(name, needle)
+  for _, c in ipairs(calls) do
+    if c.name == name and c.args[1]:find(needle, 1, true) then return true end
+  end
+  return false
+end
+local function echoed(text) return find("cecho", text) end
+local function pairError()
+  gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
+  fire("gmcp.MUDcast.Error")
+end
+`
+		if err := L.DoString(helpers + scenario); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Defaults: off in state, off in the preview, and explicit false in
+	// the exact Pair payload (never a server default, never automatic).
+	run(`
+check(not DarkPawns.mudcast.pendingAnnounceDiscord and not DarkPawns.mudcast.announceDiscord, "Discord announce does not start off")
+calls = {}
+DarkPawns.command("live Raid")
+check(not find("sendGMCP", "MUDcast"), "dp live sent before confirm")
+check(echoed("Discord announce: off") and echoed("announce_discord:false"), "default preview does not show Discord announce off")
+check(not echoed("announce_discord:true"), "default preview shows Discord announce on")
+check(DarkPawns.mudcast.pendingAnnounceDiscord == false, "plain dp live armed Discord announce")
+calls = {}
+DarkPawns.command("live confirm")
+check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"sharing":{"autoloot":false,"channels":false,"combat":true,"consume":false,"equipment":true,"inventory":false,"movement":false,"prompt":true,"say":"mine","score":"standard","socials":true,"trade":false},"title":"Raid"}'), "default confirm payload mismatch")
+check(DarkPawns.mudcast.announceDiscord == false, "default confirm armed the live stream for announcement")
+pairError()
+`)
+
+	// Opt-in spellings, combinations, the conditional disclosure, and
+	// every cancel/reconnect reset, in one session.
+	run(`
+local m = DarkPawns.mudcast
+calls = {}
+DarkPawns.command("live discord on Raid")
+check(not find("sendGMCP", "MUDcast"), "dp live discord sent before confirm")
+check(echoed("Discord announce: on") and echoed("announce_discord:true"), "discord-on preview missing")
+check(echoed("If the server operator has enabled Discord go-live announcements"), "disclosure is not conditional on the operator switch")
+check(echoed("may post one line") and echoed("public character name") and echoed("hub watch link"), "disclosure does not say what may be posted")
+check(echoed("Never the title, a room, or anything from the stream"), "disclosure does not bound the announcement")
+check(echoed("for this stream only and is not saved"), "disclosure does not limit the choice to this stream")
+check(m.pendingAnnounceDiscord == true and m.pendingAllowClips == false, "discord-on review armed the wrong options")
+calls = {}
+DarkPawns.command("live confirm")
+check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":true,"sharing":') and find("sendGMCP", '"title":"Raid"}'), "discord-on confirm payload mismatch")
+check(m.announceDiscord == true, "confirm did not arm the live stream for announcement")
+DarkPawns.command("stop")
+check(m.announceDiscord == false and m.pendingAnnounceDiscord == false and not m.pending, "dp stop did not reset Discord announce")
+
+calls = {}
+DarkPawns.command("live discord Raid2")
+check(m.pendingAnnounceDiscord == true, "bare discord did not opt in")
+DarkPawns.command("stop")
+calls = {}
+DarkPawns.command("live confirm")
+check(not find("sendGMCP", "MUDcast.Pair") and m.pendingAnnounceDiscord == false, "confirm after stop sent, or stop kept the choice")
+
+calls = {}
+DarkPawns.command("live announce on Raid3")
+check(m.pendingAnnounceDiscord == true, "announce synonym did not opt in")
+DarkPawns.command("live confirm")
+check(find("sendGMCP", '"announce_discord":true') and find("sendGMCP", '"title":"Raid3"}'), "announce-synonym payload mismatch")
+pairError()
+
+calls = {}
+DarkPawns.command("live discord off Raid4")
+check(echoed("Discord announce: off") and m.pendingAnnounceDiscord == false, "discord-off preview mismatch")
+DarkPawns.command("live confirm")
+check(find("sendGMCP", '"announce_discord":false') and find("sendGMCP", '"title":"Raid4"}'), "discord-off payload mismatch")
+pairError()
+
+calls = {}
+DarkPawns.command("live clips on discord on Raid5")
+check(m.pendingAllowClips == true and m.pendingAnnounceDiscord == true, "clips+discord review armed the wrong options")
+DarkPawns.command("live confirm")
+check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":true,"announce_discord":true,"sharing":') and find("sendGMCP", '"title":"Raid5"}'), "clips+discord payload mismatch")
+pairError()
+
+calls = {}
+DarkPawns.command("live discord on clips off Raid6")
+check(m.pendingAllowClips == false and m.pendingAnnounceDiscord == true, "discord+clips-off review armed the wrong options")
+DarkPawns.command("live confirm")
+check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":true,"sharing":') and find("sendGMCP", '"title":"Raid6"}'), "discord+clips-off payload mismatch")
+pairError()
+
+calls = {}
+DarkPawns.command("live clips discord Raid7")
+check(m.pendingAllowClips == true and m.pendingAnnounceDiscord == true and m.pendingTitle == "Raid7", "bare clips+discord review mismatch")
+DarkPawns.command("live confirm")
+check(find("sendGMCP", 'MUDcast.Pair {"allow_clips":true,"announce_discord":true,"sharing":') and find("sendGMCP", '"title":"Raid7"}'), "bare clips+discord payload mismatch")
+pairError()
+
+calls = {}
+DarkPawns.command("live discord on Raid8")
+calls = {}
+DarkPawns.command("live confirm Other")
+check(not find("sendGMCP", "MUDcast.Pair"), "changed-title confirm sent")
+check(m.pending and m.pendingTitle == "Other" and m.pendingAnnounceDiscord == true, "changed-title re-preview dropped Discord announce")
+DarkPawns.command("live confirm")
+check(find("sendGMCP", '"announce_discord":true') and find("sendGMCP", '"title":"Other"}'), "re-reviewed payload mismatch")
+pairError()
+
+calls = {}
+DarkPawns.command("live discord on Raid9")
+DarkPawns.command("share combat off")
+check(not m.pending and m.pendingAnnounceDiscord == false, "share change kept the Discord choice")
+calls = {}
+DarkPawns.command("live confirm")
+check(not find("sendGMCP", "MUDcast.Pair"), "confirm after a share change sent")
+DarkPawns.command("share combat on")
+
+calls = {}
+DarkPawns.command("live discord on Raid10")
+pairError()
+check(not m.pending and m.pendingAnnounceDiscord == false, "error did not reset Discord announce")
+calls = {}
+DarkPawns.command("live confirm")
+check(not find("sendGMCP", "MUDcast.Pair"), "confirm after error sent")
+
+calls = {}
+DarkPawns.command("live discord on Raid11")
+fire("sysDisconnectionEvent")
+check(not m.pending and m.pendingAnnounceDiscord == false and m.announceDiscord == false, "disconnect did not reset Discord announce")
+calls = {}
+DarkPawns.command("live confirm")
+check(not find("sendGMCP", "MUDcast.Pair"), "confirm after disconnect sent")
+DarkPawns.command("live discord on Raid12")
+fire("sysConnectionEvent")
+check(not m.pending and m.pendingAnnounceDiscord == false and m.announceDiscord == false, "reconnect did not reset Discord announce")
+
+calls = {}
+DarkPawns.command("live discord on Raid13")
+DarkPawns.command("live confirm")
+check(m.announceDiscord == true, "confirm did not arm announcement")
+gmcp.MUDcast = { Status = { state = "live", mask = "none", effective_delay_sec = 30 } }
+fire("gmcp.MUDcast.Status")
+gmcp.MUDcast = { Status = { state = "stopped", mask = "none" } }
+fire("gmcp.MUDcast.Status")
+check(m.announceDiscord == false and m.pendingAnnounceDiscord == false, "stopped status did not reset Discord announce")
+
+calls = {}
+DarkPawns.mudcast.askLive("Direct")
+check(m.pendingAnnounceDiscord == false and m.pendingAllowClips == false, "askLive without options armed Discord announce")
+DarkPawns.mudcast.askLive("Direct2", false, true)
+check(m.pendingAnnounceDiscord == true, "askLive with announce armed the wrong choice")
+DarkPawns.command("stop")
+check(m.pendingAnnounceDiscord == false, "stop after a direct review kept Discord announce")
+`)
+
+	// The choice is never saved: a reload in the same profile starts
+	// off again, and the sharing file carries no announce setting.
+	run(`
+local m = DarkPawns.mudcast
+check(not m.pendingAnnounceDiscord and not m.announceDiscord, "Discord announce choice survived a reload")
+calls = {}
+DarkPawns.command("live Raid")
+check(echoed("Discord announce: off"), "reloaded preview is not off by default")
+`)
+	saved, err := os.ReadFile(filepath.Join(home, "darkpawns-mudcast-share.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "announce") {
+		t.Errorf("saved preferences carry a Discord announce choice: %q", saved)
+	}
 }

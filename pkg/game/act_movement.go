@@ -249,12 +249,14 @@ func doSimpleMove(w *World, ch *Player, dir int, needSpecialsCheck bool) bool {
 	ext, ok := getExit(w, ch, dir)
 	if !ok {
 		movementSendToChar(ch, "Alas, you cannot go that way...")
+		w.moveBlocked(ch, dir, MoveBlockedNoWay, needSpecialsCheck)
 		return false
 	}
 
 	toRoom := w.GetRoomInWorld(ext.ToRoom)
 	if toRoom == nil {
 		movementSendToChar(ch, "Alas, you cannot go that way...")
+		w.moveBlocked(ch, dir, MoveBlockedNoWay, needSpecialsCheck)
 		return false
 	}
 
@@ -267,6 +269,7 @@ func doSimpleMove(w *World, ch *Player, dir int, needSpecialsCheck bool) bool {
 	if room.Sector == SECT_WATER_NOSWIM || toRoom.Sector == SECT_WATER_NOSWIM {
 		if !hasBoat(w, ch) {
 			movementSendToChar(ch, "You need a boat to go there.")
+			w.moveBlocked(ch, dir, MoveBlockedBoat, needSpecialsCheck)
 			return false
 		}
 	}
@@ -306,6 +309,7 @@ func doSimpleMove(w *World, ch *Player, dir int, needSpecialsCheck bool) bool {
 		} else {
 			movementSendToChar(ch, "You are too exhausted.")
 		}
+		w.moveBlocked(ch, dir, MoveBlockedExhausted, needSpecialsCheck)
 		return false
 	}
 
@@ -522,6 +526,7 @@ func performMoveResult(w *World, ch *Player, dir int, needSpecialsCheck bool, re
 	ext, ok := getExit(w, ch, dir)
 	if !ok || ext.ToRoom == -1 {
 		movementSendToChar(ch, "Alas, you cannot go that way...")
+		w.moveBlocked(ch, dir, MoveBlockedNoWay, needSpecialsCheck)
 		return false
 	}
 
@@ -531,14 +536,17 @@ func performMoveResult(w *World, ch *Player, dir int, needSpecialsCheck bool, re
 			isSecret := strings.Contains(ext.Keywords, "secret")
 			if isSecret && !movementRoomHasFlag(room, roomFlagSecretMark, "secret_mark") {
 				movementSendToChar(ch, "Alas, you cannot go that way...")
+				w.moveBlocked(ch, dir, MoveBlockedNoWay, needSpecialsCheck)
 			} else {
 				movementSendToChar(ch, fmt.Sprintf("The %s seems to be closed.", CFName(ext.Keywords)))
 				// A locked door is still EX_CLOSED: the line says closed only.
 				w.doorShown(ch, dir, CFName(ext.Keywords), DoorStateClosed)
+				w.doorMet(ch, dir, DoorStateClosed, needSpecialsCheck)
 			}
 		} else {
 			movementSendToChar(ch, "It seems to be closed.")
 			w.doorShown(ch, dir, "", DoorStateClosed)
+			w.doorMet(ch, dir, DoorStateClosed, needSpecialsCheck)
 		}
 		return false
 	}
@@ -896,6 +904,8 @@ func doGenDoor(w *World, ch *Player, argument string, scmd int) {
 			door = -1
 		}
 		w.doorShown(ch, door, "", doorState)
+		// The player's own door command: typed, whichever exit was picked.
+		w.doorMet(ch, door, doorState, false)
 	}
 }
 

@@ -159,8 +159,14 @@ func InitFightMessages(cb *GameCallbacks, messages FightMessages) {
 		victimLine := render(action.Victim, victim)
 		sendColored(ch, skillColorYellow, attackerLine, false)
 		sendColored(victim, skillColorRed, victimLine, victimToSleep)
-		narratedSelfLine(ch, ch, victim, kind, attackerLine, false)
-		narratedSelfLine(victim, ch, victim, kind, victimLine, victimToSleep)
+		// The tone of each copy is the arm's: the god_msg arm is the one C
+		// sends without colour (fight.c:1039-1043), whatever the level.
+		outgoing, incoming := CombatToneNone, CombatToneNone
+		if colored {
+			outgoing, incoming = CombatToneOutgoing, CombatToneIncoming
+		}
+		narratedSelfLine(ch, ch, victim, kind, attackerLine, false, outgoing)
+		narratedSelfLine(victim, ch, victim, kind, victimLine, victimToSleep, incoming)
 		return true
 	}
 }

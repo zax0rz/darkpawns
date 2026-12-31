@@ -50,6 +50,10 @@ type mockMUDcastHub struct {
 	tokenErr      string
 	errDesc       string
 	delayOverride int
+	// delayReport, when set, is the effective delay the welcome and every
+	// status ack report, whatever the stream asked for: a hub answering a
+	// delay below the one this server held the stream to.
+	delayReport *int
 	// Device-code switches (read under mu when the hub answers). Zero values
 	// answer like the healthy hub: an immediate 200.
 	codeStatus    int    // 0 means the hub-shaped 200 success
@@ -64,11 +68,17 @@ type mockMUDcastHub struct {
 	noAckPanic  bool
 	panicErr    bool
 	// Clip POST switches (read under mu at request time).
-	clipCount     int
-	clipStatus    int // 0 means the hub-shaped 201 success
-	clipLastBody  []byte
-	clipBlockCh   chan struct{}
-	clipEnteredCh chan struct{}
+	clipCount    int
+	clipStatus   int // 0 means the hub-shaped 201 success
+	clipLastBody []byte
+	// Public directory switches (read under mu at request time): only
+	// what a test publishes is listed. directoryStatus 0 answers 200.
+	directory         []mudcast.StreamSummary
+	directoryStatus   int
+	directoryRequests int
+	directoryHeaders  http.Header
+	clipBlockCh       chan struct{}
+	clipEnteredCh     chan struct{}
 }
 
 func newMockMUDcastHub(t *testing.T, approveAfter int) *mockMUDcastHub {
@@ -189,6 +199,7 @@ func newMockMUDcastHub(t *testing.T, approveAfter int) *mockMUDcastHub {
 		h.mu.Lock()
 		h.authHeader = r.Header.Get("Authorization")
 		delayOverride := h.delayOverride
+		delayReport := h.delayReport
 		h.mu.Unlock()
 
 		conn, err := websocket.Accept(w, r, nil)
@@ -208,6 +219,9 @@ func newMockMUDcastHub(t *testing.T, approveAfter int) *mockMUDcastHub {
 		effectiveDelay := env.Hello.Meta.DelaySec
 		if delayOverride > effectiveDelay {
 			effectiveDelay = delayOverride
+		}
+		if delayReport != nil {
+			effectiveDelay = *delayReport
 		}
 		h.mu.Lock()
 		h.hello = env.Hello
@@ -281,6 +295,8 @@ func newMockMUDcastHub(t *testing.T, approveAfter int) *mockMUDcastHub {
 	// The hub's real clip save. Only title is read; the response
 	// carries URLs a correct client must discard (the helper
 	// constructs the clip page URL itself).
+	mux.HandleFunc("/v1/streams", h.serveDirectory)
+
 	mux.HandleFunc("/v1/streams/str-dp-001/clips", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		h.mu.Lock()
@@ -528,17 +544,18 @@ func lifecycleRoomView() *game.RoomView {
 		Players:     []string{"Alice"},
 		Mobs:        []string{"a rat"},
 		Items:       []string{"a sword"},
+		ItemSources: worldItemTexts(1),
 	}
 }
 
 // lifecycleRoomText is lifecycleRoomView() as the stream carries it (the
-// name, occupant and item in the game's look colours; see
+// name, item and occupants in the game's look colours and order; see
 // mudcast_style_test.go).
-const lifecycleRoomText = "\x1b[36mLifecycle Hall\x1b[0m\r\n" +
+var lifecycleRoomText = "\x1b[36mLifecycle Hall\x1b[0m\r\n" +
 	"A lifecycle room.\r\n" +
+	"\x1b[32m" + padded("a sword") + "\x1b[0m\r\n" +
 	"\x1b[33mAlice\x1b[0m\r\n" +
-	"\x1b[33ma rat\x1b[0m\r\n" +
-	"\x1b[32ma sword\x1b[0m\r\n"
+	"\x1b[33ma rat\x1b[0m\r\n"
 
 func captureTypedRoom(s *Session) {
 	s.captureMUDcastRoomView(s.player, lifecycleRoomView())
@@ -947,7 +964,7 @@ func TestMUDcastIncludePartyChatAndSessionClose(t *testing.T) {
 	}
 }
 
-func TestMUDcastEd25519AttestationAndGoLive(t *testing.T) {
+func TestMUDcastEd25519Attestation(t *testing.T) {
 	t.Cleanup(func() { SetMUDcastConfig(MUDcastConfig{}) })
 
 	pubB64, priv, err := mudcast.GenerateSigningKey()
@@ -985,34 +1002,39 @@ func TestMUDcastEd25519AttestationAndGoLive(t *testing.T) {
 		t.Fatal("ed25519.Verify failed for buildMUDcastAttestation output")
 	}
 
-	// Wire a real notify.Service with Discord enabled to test the #mudlog go-live path.
+	// Going live posts nothing, even with every consent in place: the
+	// Discord destination enabled, the operator's switch on, the broadcaster
+	// opted in and the hub's directory already listing the stream. At
+	// connect time the stream is inside its delay; the watcher (see
+	// mudcast_announce_test.go) has not asked the hub anything yet, and
+	// this 90 second stream will not reach its horizon inside this test.
 	t.Setenv("DP_NOTIFY_DISCORD_WEBHOOK", "https://discord.com/api/webhooks/123456/test-token")
 	notifySvc, err := notify.New(filepath.Join(t.TempDir(), "notify.json"))
 	if err != nil {
 		t.Fatalf("notify.New: %v", err)
 	}
-	cfg := notifySvc.View().Config
-	cfg.Discord = notify.Destination{Enabled: true, Events: []string{notify.Login}}
-	if err := notifySvc.Save(cfg); err != nil {
+	notifyConfig := notifySvc.View().Config
+	notifyConfig.Discord = notify.Destination{Enabled: true, Events: []string{notify.Login}}
+	notifyConfig.AnnounceStreamLive = true
+	if err := notifySvc.Save(notifyConfig); err != nil {
 		t.Fatalf("notifySvc.Save: %v", err)
 	}
-
 	// Invalid URL must not enqueue anything.
 	notifySvc.PublishStreamLive("Walker", "javascript:alert(1)")
 	if got := notifySvc.View().Status[notify.Discord].Queued; got != 0 {
 		t.Fatalf("discord queued for invalid URL = %d, want 0", got)
 	}
 
-	type goLiveEvent struct {
-		charName string
-		title    string
-		watchURL string
-	}
-	goLiveCh := make(chan goLiveEvent, 1)
-
 	hub := newMockMUDcastHub(t, 1)
+	shortenMUDcastAnnounce(t)
+	hub.watchURL = "https://hub.example/?stream=" + hub.streamID
+	hub.setDirectory([]mudcast.StreamSummary{{
+		StreamID: hub.streamID, State: "live", MUD: "darkpawns",
+		BroadcasterType: mudcast.BroadcasterHuman, Character: "Walker",
+	}})
 	SetMUDcastConfig(MUDcastConfig{
 		HubURL:      hub.server.URL,
+		PublicURL:   "https://hub.example",
 		MinDelaySec: 90,
 		PlayURL:     "https://darkpawns.org/play",
 		LiveURL:     "https://darkpawns.org/live",
@@ -1021,18 +1043,15 @@ func TestMUDcastEd25519AttestationAndGoLive(t *testing.T) {
 		Domain:      "darkpawns.org",
 		SigningKey:  seedB64,
 		SigningKID:  "dp-2026-01",
-		OnGoLive: func(charName, title, watchURL string) {
-			notifySvc.PublishStreamLive(charName, "https://darkpawns.org/live")
-			goLiveCh <- goLiveEvent{charName: charName, title: title, watchURL: watchURL}
-		},
 	})
 
 	s := newGMCPSession(t)
 	t.Cleanup(s.closeMUDcast)
+	s.manager.SetNotifications(notifySvc)
 	s.EnableGMCP()
 	drainQueued(t, s)
 
-	s.HandleGMCP("MUDcast.Pair", `{"title":"Attested Dungeon Run","delay_sec":30}`)
+	s.HandleGMCP("MUDcast.Pair", `{"title":"Attested Dungeon Run","delay_sec":30,"announce_discord":true}`)
 	waitForGMCP(t, s, "MUDcast.PairCode")
 	statusJSON := waitForGMCP(t, s, "MUDcast.Status")
 	var st mudcastStatus
@@ -1064,17 +1083,33 @@ func TestMUDcastEd25519AttestationAndGoLive(t *testing.T) {
 		t.Fatal("ed25519.Verify failed for wire HelloMessage.Attestation")
 	}
 
-	// Verify OnGoLive callback and #mudlog Discord notification queued cleanly.
-	select {
-	case ev := <-goLiveCh:
-		if ev.charName != s.player.GetName() || ev.title != "Attested Dungeon Run" || ev.watchURL != hub.watchURL {
-			t.Fatalf("unexpected go-live event: %+v", ev)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for OnGoLive callback")
+	// The watcher is up for this stream, and has done nothing: no
+	// directory read, nothing queued, well past the shortened first poll.
+	time.Sleep(10 * mudcastAnnouncePoll)
+	if got := hub.directoryRequestCount(); got != 0 {
+		t.Fatalf("the hub's directory was read %d times before the stream's horizon, want 0", got)
 	}
-	if got := notifySvc.View().Status[notify.Discord].Queued; got != 1 {
-		t.Fatalf("discord queued after go-live = %d, want 1", got)
+	if got := notifySvc.View().Status[notify.Discord].Queued; got != 0 {
+		t.Fatalf("discord queued at go-live = %d, want 0: nothing is announced at connect time", got)
+	}
+	if !notifySvc.StreamLiveEnabled() {
+		t.Fatal("the announcement route should be armed for this test")
+	}
+	done := s.mudcastAnnounceDone()
+	if done == nil {
+		t.Fatal("the announcement watcher was not started for a fully consented stream")
+	}
+	s.stopMUDcastInternal("stopped")
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the announcement watcher outlived its stream")
+	}
+	if got := hub.directoryRequestCount(); got != 0 {
+		t.Fatalf("the hub's directory was read %d times for a stream stopped inside its delay, want 0", got)
+	}
+	if got := notifySvc.View().Status[notify.Discord].Queued; got != 0 {
+		t.Fatalf("discord queued for a stream stopped inside its delay = %d, want 0", got)
 	}
 }
 

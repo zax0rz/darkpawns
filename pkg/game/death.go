@@ -379,7 +379,7 @@ func (w *World) HandleDeath(victim, killer combat.Combatant, attackType int) {
 			w.attitudeLootAfterKill(killer, victim)
 			w.quanLoGossipAfterKill(killer, victim)
 			if playerKiller, ok := killer.(*Player); ok && killer != victim && playerKiller.GetFlags()&(1<<PrfAutoLoot) != 0 {
-				w.DoGet(playerKiller, "all corpse")
+				w.DoGetAutoLoot(playerKiller)
 			}
 			return
 		}
@@ -415,7 +415,7 @@ func (w *World) finishMobDeath(victim, killer combat.Combatant, attackType int) 
 	if playerKiller, ok := killer.(*Player); ok && killer != victim && playerKiller.GetFlags()&(1<<PrfAutoLoot) != 0 {
 		// C damage() runs the ordinary do_get only after die_with_killer
 		// and its attitude-loot tail have returned (src/fight.c:1691-1712).
-		w.DoGet(playerKiller, "all corpse")
+		w.DoGetAutoLoot(playerKiller)
 	}
 }
 

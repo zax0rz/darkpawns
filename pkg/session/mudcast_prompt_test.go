@@ -55,7 +55,7 @@ func TestMUDcastPromptNeedsStreamedOutput(t *testing.T) {
 	flush(0, "private text alone")
 
 	// A prompt queued independently must not trigger another on private output.
-	s.captureMUDcastStatsPrompt(s.player)
+	s.captureMUDcastStatsPrompt(s.player, true)
 	sent++
 	wait()
 	flush(0, "private text after an independent prompt")

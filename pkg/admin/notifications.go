@@ -43,10 +43,17 @@ func registerNotifications(api huma.API, database *db.DB, logger *audit.AuditLog
 		if err := available(); err != nil {
 			return nil, err
 		}
+		// The switch for stream announcements is consent, so the audit line says
+		// which way it was set, by whom, and when. It is a fixed phrase: the
+		// body is flags, enumerations and event ids, with nothing else to record.
 		if err := service.Save(in.Body); err != nil {
 			return nil, notificationError(err)
 		}
-		auditAdmin(ctx, logger, "notifications.save", "event subscriptions updated", true)
+		detail := "event subscriptions updated; stream announcements off"
+		if in.Body.AnnounceStreamLive {
+			detail = "event subscriptions updated; stream announcements on"
+		}
+		auditAdmin(ctx, logger, "notifications.save", detail, true)
 		return result(), nil
 	})
 	type testOutput struct {
@@ -75,9 +82,11 @@ func registerNotifications(api huma.API, database *db.DB, logger *audit.AuditLog
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
 		operationID := "replace-notification-credentials"
 		summary := "Save encrypted destination credentials without returning secrets (HIGOD)"
+		description := "Replaces this destination's credentials; delivery uses them at once. The revision must be the current one (409 otherwise). Event selections are kept. For the discord destination, saving a webhook also turns stream announcements off (announce_stream_live), as a removal does: consent belongs to the destination, so a changed webhook must be asked again. The response carries settings and status, never the credential."
 		if method == http.MethodDelete {
 			operationID = "remove-notification-credentials"
 			summary = "Remove credentials and disable destination (HIGOD)"
+			description = "Removes this destination's credentials, disables it and keeps its event selections; the environment fallback is not used again. The revision must be the current one (409 otherwise). For the discord destination it also turns stream announcements off (announce_stream_live)."
 		}
 		schema := &huma.Schema{Type: "object", Required: []string{"revision"}, Properties: map[string]*huma.Schema{
 			"revision": {Type: "integer", Format: "int64"},
@@ -87,7 +96,7 @@ func registerNotifications(api huma.API, database *db.DB, logger *audit.AuditLog
 				schema.Properties[key] = &huma.Schema{Type: "string", WriteOnly: true}
 			}
 		}
-		huma.Register(api, huma.Operation{OperationID: operationID, Method: method, Path: "/admin/notifications/{provider}/credentials", Summary: summary, MaxBodyBytes: 4096, SkipValidateBody: true, RequestBody: &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: schema}}}, Middlewares: huma.Middlewares{gate}}, func(ctx context.Context, in *credentialInput) (*output, error) {
+		huma.Register(api, huma.Operation{OperationID: operationID, Method: method, Path: "/admin/notifications/{provider}/credentials", Summary: summary, Description: description, MaxBodyBytes: 4096, SkipValidateBody: true, RequestBody: &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: schema}}}, Middlewares: huma.Middlewares{gate}}, func(ctx context.Context, in *credentialInput) (*output, error) {
 			if err := available(); err != nil {
 				return nil, err
 			}
@@ -106,6 +115,14 @@ func registerNotifications(api huma.API, database *db.DB, logger *audit.AuditLog
 			if method == http.MethodPut {
 				credentials = &notify.Credentials{Token: input.Token, User: input.User, URL: input.URL}
 			}
+			// For the Discord destination both operations leave stream announcements
+			// off. The trail says which way the switch stands after a save
+			// (notifications.save), so it says so here too: this is its other turn.
+			// A fixed phrase; the provider name is the rest of the detail.
+			detail := in.Provider
+			if in.Provider == notify.Discord {
+				detail += "; stream announcements off"
+			}
 			if err := service.SaveCredentials(in.Provider, input.Revision, credentials); err != nil {
 				return nil, notificationError(err)
 			}
@@ -113,7 +130,7 @@ func registerNotifications(api huma.API, database *db.DB, logger *audit.AuditLog
 			if credentials == nil {
 				action = "notifications.credentials.remove"
 			}
-			auditAdmin(ctx, logger, action, in.Provider, true)
+			auditAdmin(ctx, logger, action, detail, true)
 			return result(), nil
 		})
 		// RawBody registration assigns a binary schema; restore the explicit
@@ -132,7 +149,9 @@ func notificationError(err error) error {
 	switch {
 	case errors.Is(err, notify.ErrConflict):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, notify.ErrNotReady), errors.Is(err, notify.ErrInvalid), errors.Is(err, notify.ErrCredentials):
+	case errors.Is(err, notify.ErrNotReady), errors.Is(err, notify.ErrInvalid), errors.Is(err, notify.ErrCredentials),
+		errors.Is(err, notify.ErrStreamLiveUnavailable):
+		// Each is a fixed sentence: no path, provider or credential in it.
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, notify.ErrCredentialStorage):
 		return huma.Error503ServiceUnavailable("Credential storage unavailable. Check the instance encryption key and permissions.")

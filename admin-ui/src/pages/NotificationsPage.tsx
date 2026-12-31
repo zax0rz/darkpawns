@@ -12,7 +12,7 @@ import { ChannelCredentials } from '../components/NotificationCredentials';
 import { Skeleton } from '../components/Skeleton';
 
 // Operator reference for the channels this server can configure.
-const DOCS_URL = 'https://darkpawns.org/docs/server/notifications/';
+const DOCS_URL = 'https://darkpawns.org/docs/host/notifications/';
 
 const channelNames: Record<NotificationChannel, string> = {
   discord: 'Discord alerts',
@@ -46,6 +46,7 @@ function sameEvents(left: string[] | null, right: string[] | null) {
 function unsavedChannels(config: NotificationConfig, saved: NotificationConfig) {
   return [
     config.discord.enabled !== saved.discord.enabled || !sameEvents(config.discord.events, saved.discord.events) ? channelNames.discord : '',
+    config.announce_stream_live !== saved.announce_stream_live ? 'Discord stream announcements' : '',
     config.pushover.enabled !== saved.pushover.enabled || !sameEvents(config.pushover.events, saved.pushover.events) ? channelNames.pushover : '',
     config.gossip !== saved.gossip || config.gossip_notice !== saved.gossip_notice ? channelNames.gossip : '',
     config.heartbeat !== saved.heartbeat ? channelNames.heartbeat : '',
@@ -102,6 +103,12 @@ function NotificationSettings({ initial, latest, refreshError }: { initial: Noti
         else if (channel === 'gossip') next.gossip = false;
         else next[channel] = { ...next[channel], enabled: false };
       }
+      // Consent to stream announcements goes with the Discord credentials,
+      // and the server withdraws it when they are replaced as well as when
+      // they are removed. The draft takes what the server kept: left saying
+      // on, it would carry the consent back into the next save from this
+      // page. Nothing else in the draft moves.
+      if (channel === 'discord') next.announce_stream_live = view.config.announce_stream_live;
       return next;
     });
     onCredentialDirty(channel, false);
@@ -132,7 +139,7 @@ function NotificationSettings({ initial, latest, refreshError }: { initial: Noti
       <p className="text-sm">Another administrator changed these settings. Reload before saving, or your save is refused.</p>
       <Button type="button" variant="outline" className="mt-3" onClick={reload}>Reload settings</Button>
     </div>}
-    <ChannelBlock channel="discord" icon={MessageSquare} description="Posts the selected character events to a Discord channel webhook. Point it at a staff channel or a public one, whichever the events belong in." enabled={config.discord.enabled} onEnabled={(value) => setDestination('discord', { enabled: value })} status={latest.status.discord} controlsDisabled={controlsDisabled}>
+    <ChannelBlock channel="discord" icon={MessageSquare} description="Posts the selected character events to a Discord channel webhook. Point it at a staff channel or a public one, whichever the events belong in." enabled={config.discord.enabled} onEnabled={(value) => setConfig((current) => ({ ...current, discord: { ...current.discord, enabled: value }, announce_stream_live: value ? current.announce_stream_live : false }))} status={latest.status.discord} controlsDisabled={controlsDisabled}>
       <Group title="Events">
         <p className="max-w-prose text-sm text-ink-muted">Guests and invisible staff are excluded. A message carries a character name and, for level gains, the new level: no IP address, room detail or raw log line.</p>
         <EventSelection channel="discord" selected={config.discord.events ?? []} disabled={controlsDisabled} onChange={(list) => setDestination('discord', { events: list })} />

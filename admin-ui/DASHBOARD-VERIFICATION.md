@@ -1,7 +1,7 @@
 # Dashboard and logs verification
 
 B+C extends foundation PR #2195. Data audit: [METRICS-AUDIT.md](METRICS-AUDIT.md).
-Operator documentation: [Dashboard and logs](../website-astro/src/content/docs/server/dashboard-and-logs.md).
+Operator documentation: [Dashboard and logs](../website-astro/src/content/docs/host/dashboard-and-logs.md).
 
 ## Checks
 

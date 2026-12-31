@@ -19,9 +19,13 @@ var mudcastCombatKinds = map[string]bool{
 // CombatLine implements game.CombatNarrationObserver for the manager's
 // out-of-band observer. It mirrors the report to the session that plays p and
 // nothing else: the line is already p's own copy of the text (the engine's
-// per-recipient rendering), and captureMUDcastEvent applies every stream gate
-// — live, own non-switched body, mask, and the stream's frozen scope — and
-// sanitizes and paints the text itself.
+// per-recipient rendering), and its tone says which copy it is, as the site
+// that delivered it knew (the attacker's own, the victim's own, a room
+// line's). mudcastStyleCombat sanitizes the text and paints each line in the
+// game's colour for that copy; captureMUDcastStyled then applies every
+// stream gate — live, own non-switched body, mask, private room, and the
+// stream's frozen scope — and checks the result against the palette before
+// publishing it as rendered.
 //
 // The game calls this from the violence pulse, inside the combat delivery
 // funnel. It takes the manager's read lock only to match the session, as
@@ -40,5 +44,5 @@ func (o gmcpObserver) CombatLine(p *game.Player, n game.CombatNarration) {
 	if !matches {
 		return
 	}
-	s.captureMUDcastEvent(p, MUDcastEventCombat, n.Text)
+	s.captureMUDcastStyled(p, MUDcastEventCombat, mudcastStyleCombat(mudcastCombatToneOf(n), n.Text))
 }

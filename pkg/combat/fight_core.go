@@ -178,13 +178,13 @@ func UpdatePositionAfterDamage(victim Combatant, actRoom func(roomVNum int, vict
 	// instead (fight.c:1560-1580).
 	switch newPos {
 	case PosMortally:
-		sendNarrated(victim, CombatLineCondition, "You are mortally wounded, and will die soon, if not aided.\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "You are mortally wounded, and will die soon, if not aided.\r\n")
 		emitRoomAct(actRoom, room, victim, "$n is mortally wounded, and will die soon, if not aided.", true)
 	case PosIncap:
-		sendNarrated(victim, CombatLineCondition, "You are incapacitated an will slowly die, if not aided.\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "You are incapacitated an will slowly die, if not aided.\r\n")
 		emitRoomAct(actRoom, room, victim, "$n is incapacitated and will slowly die, if not aided.", true)
 	case PosStunned:
-		sendNarrated(victim, CombatLineCondition, "You're stunned, but will probably regain consciousness again.\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "You're stunned, but will probably regain consciousness again.\r\n")
 		emitRoomAct(actRoom, room, victim, "$n is stunned, but will probably regain consciousness again.", true)
 	}
 
@@ -351,11 +351,11 @@ func emitWoundBand(victim Combatant, newPos int) {
 	}
 	switch newPos {
 	case PosMortally:
-		sendNarrated(victim, CombatLineCondition, "You are mortally wounded, and will die soon, if not aided.\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "You are mortally wounded, and will die soon, if not aided.\r\n")
 	case PosIncap:
-		sendNarrated(victim, CombatLineCondition, "You are incapacitated an will slowly die, if not aided.\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "You are incapacitated an will slowly die, if not aided.\r\n")
 	case PosStunned:
-		sendNarrated(victim, CombatLineCondition, "You're stunned, but will probably regain consciousness again.\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "You're stunned, but will probably regain consciousness again.\r\n")
 	}
 	emitRoomAct(nil, victim.GetRoom(), victim, room, true)
 }
@@ -366,7 +366,7 @@ func emitWoundBand(victim Combatant, newPos int) {
 // pipeline owns this message immediately before death_cry/raw_kill. C's
 // act() for the dead uses hide_invisible FALSE (src/fight.c:1582).
 func EmitDeathPositionMessage(victim Combatant, actRoom func(roomVNum int, victim Combatant, format string, hideInvisible bool)) {
-	sendNarrated(victim, CombatLineDeath, "You are dead!  Sorry...\r\n")
+	sendNarrated(victim, CombatToneNone, CombatLineDeath, "You are dead!  Sorry...\r\n")
 	if actRoom != nil {
 		actRoom(victim.GetRoom(), victim, deathRoomFormat, false)
 	}
@@ -520,7 +520,7 @@ func ApplySurvivingVictimDefaultArm(ch, victim Combatant, dam, newPos int) {
 	}
 	roomVNum := ch.GetRoom()
 	if dam > victim.GetMaxHP()/4 {
-		sendNarrated(victim, CombatLineCondition, "That really did HURT!\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "That really did HURT!\r\n")
 		if GetRoller().Number(0, 2) == 0 {
 			cbBroadcastPerReceiver(roomVNum, narratedRoomRender(ch, victim, CombatLineCondition, func(to Combatant) string {
 				return capitalizeFightMessage(fmt.Sprintf("%s screams in pain!", persName(victim, to)))
@@ -528,7 +528,7 @@ func ApplySurvivingVictimDefaultArm(ch, victim Combatant, dam, newPos int) {
 		}
 	}
 	if victim.GetHP() < victim.GetMaxHP()/4 {
-		sendNarrated(victim, CombatLineCondition, BleedLine(victim))
+		sendNarrated(victim, CombatToneWounded, CombatLineCondition, BleedLine(victim))
 		if cbHasMobFlag(victim, "MOB_WIMPY") && ch != victim {
 			cbDoFlee(victim)
 		}
@@ -536,7 +536,7 @@ func ApplySurvivingVictimDefaultArm(ch, victim Combatant, dam, newPos int) {
 	if !victim.IsNPC() && cbGetWimpyLev(victim) > 0 &&
 		victim != ch && newPos >= PosFighting &&
 		victim.GetHP() < cbGetWimpyLev(victim) {
-		sendNarrated(victim, CombatLineCondition, "You wimp out, and attempt to flee!\r\n")
+		sendNarrated(victim, CombatToneNone, CombatLineCondition, "You wimp out, and attempt to flee!\r\n")
 		if cbGetSkill(victim, SKILL_RETREAT) > 0 || cbGetSkill(victim, SKILL_ESCAPE) > 0 {
 			cbDoRetreat(victim)
 		} else {
@@ -890,8 +890,11 @@ func DamMessage(dam int, ch, victim Combatant, attackType int) {
 	victimLine := renderFor(victim, tier.Victim[0])
 	sendColorBracketed(ch, skillColorYellow, charLine, false, cbGetColorLevel(ch) >= colorLevelCMP)
 	sendColorBracketed(victim, skillColorRed, victimLine, true, cbGetColorLevel(victim) >= colorLevelCMP)
-	narratedSelfLine(ch, ch, victim, kind, charLine, false)
-	narratedSelfLine(victim, ch, victim, kind, victimLine, true)
+	// Each copy's tone is the code the calls above bracketed it with. The
+	// attacker and the victim may be one body: it then gets both reports,
+	// yellow then red, as C sends it both copies (fight.c:1001-1014).
+	narratedSelfLine(ch, ch, victim, kind, charLine, false, CombatToneOutgoing)
+	narratedSelfLine(victim, ch, victim, kind, victimLine, true, CombatToneIncoming)
 }
 
 // replaceMessageTokens applies the character and weapon substitutions used by

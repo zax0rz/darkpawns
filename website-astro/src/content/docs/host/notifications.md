@@ -50,9 +50,10 @@ request payload, so a character named `everyone` can't ping a channel.
 Credentials are pasted into the channel block and are write-only: the API never
 returns a saved secret, and the page only reports whether one exists and whether
 it came from the console or the server environment. Replacing a credential takes
-effect immediately, without a restart. Removing a credential also disables that
-channel, keeps its event selections, and stops the environment fallback from
-being used again.
+effect immediately, without a restart. Replacing the **Discord alerts** webhook
+also turns stream announcements off (see below). Removing a credential also
+disables that channel, keeps its event selections, and stops the environment
+fallback from being used again.
 
 Credential formats are checked against the provider:
 
@@ -122,6 +123,46 @@ While the mirror is active, the automatic MOTD notice tells players that gossip
 echoes to Discord. It's on by default and can be turned off when your own MOTD
 already discloses the mirror.
 
+## MUDcast stream announcements
+
+Go-live announcements from MUDcast broadcasts also post to the **Discord
+alerts** webhook, but their consent switch is not on this page. A HIGOD
+turns on **Announce new streams** under **Staff tools → Configuration** in
+**MUDcast broadcasting → Discord stream announcements**, saved as
+`announce_stream_live`. See
+[Configuration settings](/docs/host/admin-configuration/#mudcast-broadcasting).
+
+The switch is off by default and can only be turned on while the **Discord
+alerts** destination is set up and enabled. It never enables the destination
+itself. Pausing the destination on this page, replacing its webhook or
+removing its credentials turns `announce_stream_live` off. Removing Discord
+credentials also disables the destination as usual. Replacing the webhook
+leaves the destination enabled, with its event selections. Neither turns
+announcements back on: turn **Announce new streams** on again under
+Configuration.
+
+The consent belongs to the destination, not to one webhook, so a replacement
+withdraws it through the API as well as through the page. A settings save
+written before the change is refused, and it cannot carry the old consent
+back. A stream the hub listed while the consent was off is never announced,
+even if the switch comes back on during that stream.
+
+A webhook from `DP_NOTIFY_DISCORD_WEBHOOK` does not keep the consent across
+a restart. Each startup turns `announce_stream_live` off, because the
+environment can change the webhook between runs, and the server notes the
+withdrawal in its log. The channel's alerts are not affected. To keep the
+consent across restarts, paste the webhook under **Discord alerts** on this
+page instead. A webhook saved here is the one the consent was given to, so
+a restart leaves it on.
+
+A stream is announced only if the operator switch is on, the broadcaster
+opted in for that stream, and the hub lists the stream live in its public
+directory after its publication delay. The message is one line naming the
+broadcaster's public character name and watch link. It never carries the
+stream title, a room or stream text, and blackout or panic ends the stream's
+chance of an announcement for good. A test send from this page posts a test
+line only, never an announcement.
+
 ## Healthchecks heartbeat
 
 The heartbeat sends one request a minute while the game loop is progressing, and
@@ -142,6 +183,7 @@ schedule reports outages that didn't happen.
 | --- | --- |
 | Setup needed, switch disabled | No usable credentials. Paste them in that channel's Credentials group, then enable the channel. |
 | Save refused after another admin edited the page | The settings revision moved. Reload settings and reapply your change. |
+| Stream announcements stopped on their own | The **Discord alerts** destination was paused, its webhook was replaced or removed, or the server restarted while its webhook came from `DP_NOTIFY_DISCORD_WEBHOOK`. Each one turns the consent off. Turn **Announce new streams** on again under Configuration. To keep it across restarts, save the webhook on this page. |
 | Credential save fails with a storage message | The master key is missing, replaced or unreadable, or the settings directory isn't writable by the server account. Restore the matching key file from the same backup as the settings file, then check its access permissions. |
 | Every credential save fails on Windows with a message about the encryption key | v1.0.2 and earlier refuse every key file on Windows, including the one they create. Update to a later version. Don't delete the key file: the later version uses it. |
 | Test queued but nothing arrives | Check Delivery for the provider's answer. A rejected request records the failure and increments the skipped count. |

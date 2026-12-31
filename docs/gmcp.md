@@ -58,6 +58,7 @@ Mudlet's starter UI both add it).
 | `World` | 1 | `World.Time` |
 | `Help.Topic` | 1 | `Help.Topic` (explicit subscription only) |
 | `External.Discord` | 1 | `External.Discord.Info`, `External.Discord.Status` |
+| `MUDcast` | 1 | `MUDcast.PairCode`, `MUDcast.Status`, `MUDcast.ClipCreated`, `MUDcast.Error` (plus the `MUDcast.*` client requests below) |
 
 Sub-modules (`Char.Progression`, `Char.Skills`, `Char.Affects`, `Char.Combat`,
 `Char.Items`, `Room.Entities`, `Room.Door`) can also be enabled or disabled
@@ -69,6 +70,12 @@ modules, and are sent when configured (`DP_MUDLET_PACKAGE_URL`,
 likewise sent when `DP_DISCORD_APPLICATION_ID` or `DP_DISCORD_INVITE_URL` is
 configured, and also on client `External.Discord.Hello` / `External.Discord.Get`
 requests.
+
+`MUDcast` is listed so `Core.Supports` accepts `MUDcast 1` (the Dark Pawns
+package negotiates it), but unlike the state modules above its messages are
+events and replies to player action, not module state. The server accepts
+`MUDcast.*` requests and sends `MUDcast.*` replies whenever GMCP option 201
+is enabled, whether or not the client included `MUDcast` in `Core.Supports`.
 
 ## Server messages
 
@@ -344,7 +351,7 @@ sent.
 ### `Client.GUI`
 
 ```json
-{"version":"1.0.0","url":"https://darkpawns.org/darkpawns.xml"}
+{"version":"1.7.0","url":"https://darkpawns.org/darkpawns.xml"}
 ```
 
 On GMCP negotiation, when `DP_MUDLET_PACKAGE_URL` is set, and again as the
@@ -380,6 +387,182 @@ name and exit, so the map reveals nothing new.
 Room.Info's `area` uses the same names, so a room mapped live lands in the
 downloaded area. The two zones that share a name (`New Zone`) are told
 apart as `New Zone (zone 34)` and `New Zone (zone 36)`.
+
+## MUDcast
+
+MUDcast is native server-side streaming to a MUDcast hub. The server owns
+the stream and talks to the hub; the client only sends GMCP controls and
+reads GMCP replies. No device secret or access token is ever sent over GMCP.
+Operator and player setup, privacy rules and Discord go-live announcements
+are documented in [`docs/MUDCAST.md`](MUDCAST.md); the reference client
+commands are in [`mudlet/README.md`](../mudlet/README.md#streaming-with-mudcast-optional).
+
+The server handles the message names case-insensitively (`gmcp.go` lowercases
+the package before dispatch). A payload that must be JSON is rejected with
+`MUDcast.Error` code `invalid_request` if it is non-empty malformed JSON.
+
+### Client requests
+
+#### `MUDcast.Pair`
+
+Starts an RFC 8628 device pairing flow with the hub (also accepted under the
+alias `MUDcast.Start`). Sending it again while a pairing or stream is active
+stops and replaces the old one.
+
+```json
+{"title":"Friday raid","delay_sec":0,"allow_clips":false,"announce_discord":false,"sharing":{"combat":true,"prompt":true,"equipment":true,"socials":true,"inventory":false,"consume":false,"movement":false,"trade":false,"autoloot":false,"score":"standard","say":"mine","channels":false}}
+```
+
+An empty payload (or `{}`) is accepted. Fields:
+
+- `title` (string, optional): trimmed. Blank defaults to `<character> on <MUD name>`.
+- `delay_sec` (int, optional): requested minimum delay in seconds; negative
+  values clamp to 0. The floor sent to the hub is the largest of this value,
+  `DP_MUDCAST_MIN_DELAY`, and the operator policy's `delay_sec` (when the
+  policy store is installed). The hub can raise the delay further; read the
+  delay that actually took effect from `MUDcast.Status.effective_delay_sec`.
+- `allow_clips` (bool, optional): default `false`. Opts this stream in to
+  client clip requests; the hub enforces clip consent again on save.
+- `announce_discord` (bool, optional): default `false`. The broadcaster's
+  opt-in to one Discord go-live announcement for this stream only. It never
+  enables announcements on its own: the operator's announcement switch and
+  Discord destination, and the hub's public directory at the publication
+  horizon, must also allow it. Never saved between streams.
+- `sharing` (object, optional): per-stream event scope with the same keys as
+  the server policy's scope: `combat`, `prompt`, `equipment`, `socials`,
+  `inventory`, `consume`, `movement`, `trade`, `autoloot` (bools), `score`
+  (`"off"`, `"standard"`, `"full"`), `say` (`"off"`, `"mine"`, `"everyone"`),
+  `channels` (bool). The server narrows it field by field against its
+  policy (`policy.Narrow`): boolean categories are `policy && request`,
+  `score` and `say` take the less permissive of the two, `say` is further
+  capped at `"mine"`, and `channels` is always `false`. Unknown keys (such as
+  the retired `include_party_chat`) are ignored. Omitted `sharing` gives the
+  legacy room-only scope (no event categories).
+
+#### `MUDcast.Mask`
+
+```json
+{"mode":"map"}
+```
+
+`mode` is trimmed and lowercased: `"none"`, `"map"` or `"blackout"` (anything
+else is refused with `invalid_mask`). Requires an active stream (`not_live`
+otherwise). `"none"` and `"map"` also require a playing session
+(`unauthenticated`); `"blackout"` stays available even if the session is no
+longer playing.
+
+Local suppression starts immediately on enqueue, so nothing queued under the
+old mask publishes while the change is unconfirmed. The mask change takes
+effect when the hub acknowledges it, announced with `MUDcast.Status`.
+Blackout also permanently blocks a Discord announcement for the current
+stream, even if the mask is later lifted.
+
+#### `MUDcast.Panic`
+
+```json
+{"reason":"optional note"}
+```
+
+`reason` (string, optional) is trimmed and passed to the hub purge request.
+No playing-session gate applies: panic is a safety control. Requires a live
+stream (`not_live` otherwise).
+
+The server immediately drops unpublished buffered frames, sets local
+suppression and mask `blackout`, and replies at once with `MUDcast.Status`
+carrying `mask:"blackout"` before the hub purge finishes. Panic permanently
+ends the stream's chance of a Discord announcement. If the hub does not
+confirm the purge, the server fails closed (`panic_failed` error and
+`MUDcast.Status` `stopped`).
+
+#### `MUDcast.Clip`
+
+```json
+{"title":"Boss pull","seconds":30}
+```
+
+`title` (string, optional) defaults to `"Clip"` when blank. `seconds` (int,
+optional) must be from 0 to 3600; it is the offered clip length, and the hub
+chooses the published window.
+
+Requires a playing session (`unauthenticated`), a live stream (`not_live`),
+and `allow_clips: true` on this stream (`clips_disabled`). Only one clip save
+may be in flight at a time (`clip_failed`). `MUDcast.ClipCreated` is sent only
+after the hub confirms the save.
+
+#### `MUDcast.Stop`
+
+```json
+{}
+```
+
+Cancels a pending pairing or stops a live stream, then sends
+`MUDcast.Status` with `state:"stopped"`. Disconnecting also stops an active
+pairing or stream.
+
+### Server messages
+
+#### `MUDcast.PairCode`
+
+```json
+{"code":"DARK-1234","verify_url":"https://hub.example.org/device","verify_url_complete":"https://hub.example.org/device?code=DARK-1234","expires_in":300}
+```
+
+Sent when the hub issues a device code. `code` is the public user code to
+type on the hub's verification page; `verify_url` is that page's URL;
+`expires_in` is the code lifetime in seconds. `verify_url_complete` (the URL
+with the code pre-filled) is omitted when the hub supplies none. The Dark
+Pawns package deliberately ignores `verify_url_complete` and displays
+`verify_url` and `code` separately after validating both.
+
+#### `MUDcast.Status`
+
+```json
+{"state":"live","url":"https://hub.example.org/watch/abc123","stream_id":"str_123","effective_delay_sec":30,"mask":"none","sharing":{"combat":true,"prompt":true,"equipment":true,"socials":true,"inventory":false,"consume":false,"movement":false,"trade":false,"autoloot":false,"score":"standard","say":"mine","channels":false}}
+```
+
+```json
+{"state":"stopped"}
+```
+
+`state` is `"live"` or `"stopped"`. The fields with `omitempty` (`url`,
+`stream_id`, `effective_delay_sec`, `mask`, `sharing`) are omitted when empty
+(`effective_delay_sec` is omitted when 0):
+
+- Initial live status (hub accepted the stream): `url` (watch link),
+  `stream_id`, `effective_delay_sec` (the hub's delay), `mask` (`"none"`),
+  and `sharing` (the narrowed scope granted for this stream) only if the
+  pair request carried a `sharing` object.
+- Mask update or panic acknowledgement: `state:"live"`, `url`, `stream_id`,
+  `effective_delay_sec` (which the hub may have raised), and the new `mask`
+  (`"none"`, `"map"` or `"blackout"`). No `sharing` is attached, so a client
+  should only report the granted scope from a status that carries it.
+- Stop (from `MUDcast.Stop`, hub shutdown, unconfirmed critical frame or
+  connection loss): `state:"stopped"` with the optional fields omitted.
+
+#### `MUDcast.ClipCreated`
+
+```json
+{"url":"https://hub.example.org/clips/clip123"}
+```
+
+Sent only after the hub saved a clip requested by `MUDcast.Clip`. Its `url`
+is built from the validated clip ID returned by the hub.
+
+#### `MUDcast.Error`
+
+```json
+{"code":"not_live","message":"No active MUDcast stream"}
+```
+
+`code` is a stable machine-readable code and `message` is a short human
+explanation. Current codes: `unauthenticated`, `disabled`, `invalid_request`,
+`invalid_mask`, `not_live`, `pair_failed`, `expired_token`, `access_denied`,
+`invalid_hub_url`, `connect_failed`, `disconnected`, `mask_failed`,
+`panic_failed`, `clips_disabled`, `clip_failed`. An error does not by itself
+end a live stream (for example a refused clip leaves it running); check
+`MUDcast.Status` for stream state. Some stream failures also send
+`MUDcast.Status` `state:"stopped"` alongside the error (for example an
+unconfirmed critical frame or a dropped hub connection).
 
 ## Prompt marking (EOR)
 

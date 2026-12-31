@@ -45,7 +45,8 @@ func installMUDcastAdminPolicy(t *testing.T) string {
 func changedMUDcastAdminPolicy() admin.MUDcastPolicy {
 	return admin.MUDcastPolicy{
 		Enabled: true, DelaySec: 75, Combat: false, Prompt: true, Equipment: false,
-		Socials: false, Score: "full", Say: "everyone", Channels: true,
+		Socials: false, Score: "full", Say: "everyone", Channels: true, Inventory: true,
+		Consume: true, Movement: true, Trade: true, Autoloot: true,
 	}
 }
 
@@ -55,7 +56,7 @@ func TestMUDcastAdminStoreSavesAndReadsBack(t *testing.T) {
 
 	// Each boolean alone, so no two fields can be swapped unnoticed.
 	policies := []admin.MUDcastPolicy{changedMUDcastAdminPolicy()}
-	for _, name := range []string{"Enabled", "Combat", "Prompt", "Equipment", "Socials", "Channels"} {
+	for _, name := range []string{"Enabled", "Combat", "Prompt", "Equipment", "Socials", "Channels", "Inventory", "Consume", "Movement", "Trade", "Autoloot"} {
 		p := admin.MUDcastPolicy{Score: "off", Say: "mine"}
 		reflect.ValueOf(&p).Elem().FieldByName(name).SetBool(true)
 		policies = append(policies, p)
@@ -87,8 +88,8 @@ func TestMUDcastAdminPolicyFieldsMatch(t *testing.T) {
 		return out
 	}
 	a, s := fields(admin.MUDcastPolicy{}), fields(session.MUDcastPolicy{})
-	if !reflect.DeepEqual(a, s) || len(a) != 9 {
-		t.Errorf("admin fields %v, session fields %v; want the same nine", a, s)
+	if !reflect.DeepEqual(a, s) || len(a) != 14 {
+		t.Errorf("admin fields %v, session fields %v; want the same fourteen", a, s)
 	}
 }
 

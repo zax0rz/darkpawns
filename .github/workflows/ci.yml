@@ -60,7 +60,9 @@ jobs:
       # environment is the tested one. The race detector stays: it is the gate
       # that catches the concurrent-save and session-teardown bugs this store's
       # single writer makes possible.
-      run: go test -race -covermode=atomic -coverprofile=coverage.out $(go list ./... | grep -v /tests/unit) -v -timeout 300s
+      # The session package took 343s with race detection and atomic coverage.
+      # The Go timeout covers a whole package, including its integration tests.
+      run: go test -race -covermode=atomic -coverprofile=coverage.out $(go list ./... | grep -v /tests/unit) -v -timeout 10m
 
     - name: Coverage report + ratchet
       run: |

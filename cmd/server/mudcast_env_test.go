@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	mudcast "github.com/mudcast/mudcast/sdk/go"
+	"github.com/zax0rz/darkpawns/pkg/notify"
 	"github.com/zax0rz/darkpawns/pkg/session"
 )
 
@@ -218,10 +219,11 @@ func TestMUDcastConfigSigningKeyValidation(t *testing.T) {
 		cfg.PlayURL != "https://darkpawns.org/play" || cfg.LiveURL != "https://darkpawns.org/live" {
 		t.Fatalf("unexpected fixed defaults: %+v", cfg)
 	}
-	// No external announce is wired: a go-live callback would leak stream
-	// metadata before t_pub.
-	if cfg.OnGoLive != nil {
-		t.Fatal("OnGoLive must stay nil so no external announce fires at connect time")
+	// The link an announcement would carry is built from the hub URL
+	// validated above: nothing in the environment names another public
+	// base, so a link can never point away from the operator's hub.
+	if cfg.PublicURL != "" {
+		t.Fatalf("PublicURL = %q from the environment, want unset (it defaults to the validated hub URL)", cfg.PublicURL)
 	}
 
 	// An invalid configured key disables streaming rather than connecting
@@ -300,5 +302,68 @@ func TestMUDcastConfigIgnoresLegacyEnv(t *testing.T) {
 	}
 	if cfg.SigningKey != "" || cfg.SigningKID != "dp-2026-01" {
 		t.Fatalf("legacy signing spellings honored: %+v", cfg)
+	}
+}
+
+// Discord go-live announcements have no environment switch. The legacy
+// webhook variable still supplies the Discord destination's credentials,
+// but consent itself is one boolean in the notification routing that only
+// the console sets: a server that starts with nothing but environment
+// settings cannot announce a stream, whatever an operator might type into
+// a unit file.
+func TestMUDcastAnnounceRouteIsOffByDefault(t *testing.T) {
+	key := validMUDcastSigningKey(t)
+	base := map[string]string{"DP_MUDCAST_HUB_URL": "https://hub.example.com", "DP_MUDCAST_SIGNING_KEY": key}
+	plain, enabled, err := mudcastConfigFromEnv(mudcastLookup(base))
+	if err != nil || !enabled {
+		t.Fatalf("baseline config = (enabled=%v, err=%v)", enabled, err)
+	}
+	// Plausible spellings of a switch are not read: none changes the
+	// MUDcast configuration or fails it.
+	for _, name := range []string{
+		"DP_MUDCAST_ANNOUNCE_DISCORD", "DP_MUDCAST_DISCORD_ANNOUNCE", "DP_MUDCAST_DISCORD_WEBHOOK",
+		"DP_DISCORD_STREAM_ANNOUNCE", "DP_NOTIFY_ANNOUNCE_STREAM_LIVE", "DP_NOTIFY_STREAM_LIVE",
+		"MUDCAST_ANNOUNCE", "DP_MUDCAST_ON_GO_LIVE",
+	} {
+		values := map[string]string{"DP_MUDCAST_HUB_URL": base["DP_MUDCAST_HUB_URL"], "DP_MUDCAST_SIGNING_KEY": key, name: "1"}
+		cfg, on, err := mudcastConfigFromEnv(mudcastLookup(values))
+		if err != nil || !on || cfg != plain {
+			t.Errorf("%s changed the MUDcast configuration: (%+v, %v, %v)", name, cfg, on, err)
+		}
+	}
+
+	// Credentials alone are not consent: with the webhook in the
+	// environment the destination is ready, and the route is still off.
+	t.Setenv("DP_NOTIFY_DISCORD_WEBHOOK", "https://discord.com/api/webhooks/123456/invented-fixture")
+	service, err := notify.New(filepath.Join(t.TempDir(), "notifications.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := service.View()
+	if !view.Status[notify.Discord].Ready || view.Status[notify.Discord].Source != "environment" {
+		t.Fatalf("fixture should leave the Discord destination ready from the environment: %+v", view.Status[notify.Discord])
+	}
+	if view.Config.AnnounceStreamLive || service.StreamLiveEnabled() {
+		t.Fatal("a server that starts with only environment settings can announce streams")
+	}
+	// Enabling the destination for character events is still not consent.
+	c := view.Config
+	c.Discord = notify.Destination{Enabled: true, Events: []string{notify.Login}}
+	if err := service.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	if service.StreamLiveEnabled() {
+		t.Fatal("enabling Discord character events turned on stream announcements")
+	}
+	// Consent on top of that is the only way on, and it is refused without
+	// the destination: there is no state in which a stream can be
+	// announced while the route reads off.
+	c = service.View().Config
+	c.AnnounceStreamLive = true
+	if err := service.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	if !service.StreamLiveEnabled() {
+		t.Fatal("consent on an enabled, ready destination did not arm the route")
 	}
 }

@@ -28,9 +28,13 @@ const (
 	CombatNarrationLoot      = "loot"
 )
 
-// CombatNarration is one combat line as the player received it.
+// CombatNarration is one combat line as the player received it. Tone is the
+// colour the game gave that player's copy of it (combat.CombatLineTone):
+// decided where the line was delivered and copied here, never inferred
+// from the text or from who was fighting whom.
 type CombatNarration struct {
 	Kind string
+	Tone combat.CombatLineTone
 	Text string
 }
 
@@ -59,11 +63,13 @@ func (w *World) combatLine(receiver combat.Combatant, ev combat.CombatLineEvent)
 	if !ok {
 		return
 	}
-	observer.CombatLine(p, CombatNarration{Kind: ev.Kind, Text: ev.Line})
+	observer.CombatLine(p, CombatNarration{Kind: ev.Kind, Tone: ev.Tone, Text: ev.Line})
 }
 
 // narrateCombat reports one line the game layer has just sent body, through
 // the same gate the engine's reports pass. body must be the line's recipient.
+// The line carries no colour in C (experience, gold, levels, death cries), so
+// its tone is none.
 func (w *World) narrateCombat(body combat.Combatant, kind, line string) {
 	observer := w.combatNarrator()
 	if observer == nil || line == "" {
@@ -76,7 +82,8 @@ func (w *World) narrateCombat(body combat.Combatant, kind, line string) {
 	observer.CombatLine(p, CombatNarration{Kind: kind, Text: line})
 }
 
-// sendNarrated delivers body its own line and reports it.
+// sendNarrated delivers body its own line and reports it, without colour:
+// the game layer's own combat lines (loot, party gold) have none in C.
 func (w *World) sendNarrated(body combat.Combatant, kind, line string) {
 	combatSendMessage(body, line)
 	w.narrateCombat(body, kind, line)

@@ -5,7 +5,7 @@ see the stream. Room descriptions, visible occupants and items can identify
 people and places. Use only consenting participants and harmless test text.
 Leave clips off. Keep any separate client broadcaster stopped throughout.
 
-1. Install the matching Dark Pawns Mudlet package (1.6.0 for this candidate).
+1. Install the matching Dark Pawns Mudlet package (1.7.0 for this candidate).
    Reconnect with GMCP enabled. Check that the sidebar still updates.
 2. Type `dp live Native test`. Read the local preview. A preview alone must
    never start pairing. Type `dp live confirm` once. Approve only at the

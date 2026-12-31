@@ -23,4 +23,4 @@ and exports.
 Confirmed scope: B+C retained telemetry, charts, drilldowns and filtered raw/CSV
 exports; health and player activity first, confirmed on 2026-10-27. Data definitions
 and implementation limits are recorded in [METRICS-AUDIT.md](METRICS-AUDIT.md)
-and the [operator guide](../website-astro/src/content/docs/server/dashboard-and-logs.md).
+and the [operator guide](../website-astro/src/content/docs/host/dashboard-and-logs.md).

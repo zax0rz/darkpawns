@@ -599,10 +599,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Save encrypted destination credentials without returning secrets (HIGOD) */
+        /**
+         * Save encrypted destination credentials without returning secrets (HIGOD)
+         * @description Replaces this destination's credentials; delivery uses them at once. The revision must be the current one (409 otherwise). Event selections are kept. For the discord destination, saving a webhook also turns stream announcements off (announce_stream_live), as a removal does: consent belongs to the destination, so a changed webhook must be asked again. The response carries settings and status, never the credential.
+         */
         put: operations["replace-notification-credentials"];
         post?: never;
-        /** Remove credentials and disable destination (HIGOD) */
+        /**
+         * Remove credentials and disable destination (HIGOD)
+         * @description Removes this destination's credentials, disables it and keeps its event selections; the environment fallback is not used again. The revision must be the current one (409 otherwise). For the discord destination it also turns stream announcements off (announce_stream_live).
+         */
         delete: operations["remove-notification-credentials"];
         options?: never;
         head?: never;
@@ -1700,6 +1706,7 @@ export interface components {
             owner_identity: string;
         };
         Config: {
+            announce_stream_live: boolean;
             discord: components["schemas"]["Destination"];
             gossip: boolean;
             gossip_notice: boolean;
@@ -2116,18 +2123,23 @@ export interface components {
             role: string;
         };
         MUDcastPolicy: {
+            autoloot: boolean;
             channels: boolean;
             combat: boolean;
+            consume: boolean;
             /** Format: int64 */
             delay_sec: number;
             enabled: boolean;
             equipment: boolean;
+            inventory: boolean;
+            movement: boolean;
             prompt: boolean;
             /** @enum {string} */
             say: "off" | "mine" | "everyone";
             /** @enum {string} */
             score: "off" | "standard" | "full";
             socials: boolean;
+            trade: boolean;
         };
         MUDcastView: {
             configured: boolean;
@@ -3019,6 +3031,10 @@ export interface components {
             queued: number;
             ready: boolean;
             source: string;
+            /** Format: int64 */
+            stream_live?: number;
+            /** Format: int64 */
+            stream_live_suppressed?: number;
         };
         StatusBody: {
             commit?: string;

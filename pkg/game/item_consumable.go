@@ -104,6 +104,13 @@ func (w *World) DoDrink(ch *Player, me *MobInstance, cmd, arg string, subcmd int
 		ch.SendMessage(fmt.Sprintf("It tastes like %s.\r\n", liqName))
 		amount = 0
 	}
+	// Out of band after the player's own line. The report names the command
+	// and the container, never the liquid (out_of_band_everyday.go).
+	if subcmd == scmdDrink {
+		w.itemConsumed(ch, ConsumeDrink, item)
+	} else {
+		w.itemConsumed(ch, ConsumeSip, item)
+	}
 
 	// Clamp amount to available liquid and weight.
 	amount = min(amount, level)
@@ -239,9 +246,12 @@ func (w *World) DoEat(ch *Player, me *MobInstance, cmd, arg string, subcmd int) 
 	if subcmd == scmdEat {
 		Act(nil, false, ch, nil, item, nil, "You eat $p.", "", ToChar)
 		Act(w, true, ch, nil, item, nil, "$n eats $p.", "", ToRoom)
+		// Out of band after the player's own line (out_of_band_everyday.go).
+		w.itemConsumed(ch, ConsumeEat, item)
 	} else {
 		Act(nil, false, ch, nil, item, nil, "You nibble a little bit of $p.", "", ToChar)
 		Act(w, true, ch, nil, item, nil, "$n tastes a little bit of $p.", "", ToRoom)
+		w.itemConsumed(ch, ConsumeTaste, item)
 	}
 
 	amount := 0
