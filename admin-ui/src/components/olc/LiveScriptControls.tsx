@@ -1,5 +1,6 @@
 import type { OlcSchema } from '../../api/olc';
 import { Link } from 'react-router-dom';
+import { Checkbox } from '../ui/checkbox';
 import { ServerProposal } from './ServerProposal';
 
 interface ScriptTarget {
@@ -69,12 +70,10 @@ export function LiveScriptControls({
                   key={option.value}
                   className="flex min-h-10 items-center gap-2 border border-rule bg-paper px-3 py-2 text-sm text-ink hover:bg-paper-deep"
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={isFlagSet(value.scriptFunctions, option.value)}
                     disabled={disabled}
-                    onChange={(event) => onScriptFlag(option.value, event.currentTarget.checked)}
-                    className="h-4 w-4 accent-accent"
+                    onCheckedChange={(checked) => onScriptFlag(option.value, checked === true)}
                   />
                   <span>{option.label}</span>
                 </label>

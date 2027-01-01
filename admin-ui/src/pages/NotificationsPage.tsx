@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { Button } from '../components/ui/button';
 import { Card, CardAction, CardContent, CardHeader } from '../components/ui/card';
+import { Checkbox } from '../components/ui/checkbox';
 import { Switch } from '../components/ui/switch';
 import { ChannelCredentials } from '../components/NotificationCredentials';
 import { Skeleton } from '../components/Skeleton';
@@ -222,7 +223,7 @@ function EventSelection({ channel, selected, disabled, onChange }: { channel: 'd
   return <ul className="divide-y divide-rule border-y border-rule">
     {events.map((item) => <li key={item.id}>
       <label className="flex cursor-pointer items-start gap-3 py-2.5">
-        <input className="mt-0.5 size-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-accent" type="checkbox" checked={selected.includes(item.id)} disabled={disabled} onChange={(event) => onChange(event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />
+        <Checkbox className="mt-0.5" checked={selected.includes(item.id)} disabled={disabled} onCheckedChange={(checked) => onChange(checked === true ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />
         <span className="min-w-0">
           <span className="block text-sm">{item.name}</span>
           <span className="block text-sm text-ink-muted">{item.example}</span>

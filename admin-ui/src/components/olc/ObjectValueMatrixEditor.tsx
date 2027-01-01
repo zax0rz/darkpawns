@@ -1,3 +1,4 @@
+import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
 import { NativeSelect } from '../ui/select';
 import { useState } from 'react';
@@ -69,12 +70,10 @@ function ValueSlot({
         <div className="grid gap-2 sm:grid-cols-2">
           {(field.options || []).map((option) => (
             <label key={option.value} className="flex min-h-10 items-center gap-2 border border-rule bg-paper px-3 py-2 text-sm text-ink hover:bg-paper-deep">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={(current & 2 ** option.value) !== 0}
                 disabled={disabled}
-                onChange={() => onOperation([{ kind: 'toggle_container_flag', value: option.value }])}
-                className="h-4 w-4 accent-accent"
+                onCheckedChange={() => onOperation([{ kind: 'toggle_container_flag', value: option.value }])}
               />
               <span>{option.label}</span>
             </label>

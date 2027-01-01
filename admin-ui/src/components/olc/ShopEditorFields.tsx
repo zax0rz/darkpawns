@@ -1,4 +1,5 @@
 import { Button } from '../ui/button';
+import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
 import type { OlcPatchOperation, OlcSchema, OlcSchemaField, OlcShop } from '../../api/olc';
 import { ServerProposal } from './ServerProposal';
@@ -155,17 +156,15 @@ export function ShopEditorFields({ schema, shop, dirty, disabled = false, onOper
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {(field.options || []).map((option) => (
                       <label key={option.value} className="flex min-h-10 items-center gap-2 border border-rule bg-paper px-3 py-2 text-sm text-ink hover:bg-paper-deep">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={isSet(value, option.value)}
                           disabled={disabled}
-                          onChange={(event) => onOperation([{
+                          onCheckedChange={(checked) => onOperation([{
                             kind: operation,
                             ...(field.key === 'flags'
-                              ? { value: withBit(value, option.value, event.currentTarget.checked) }
-                              : { bit: option.value, enabled: event.currentTarget.checked }),
+                              ? { value: withBit(value, option.value, checked === true) }
+                              : { bit: option.value, enabled: checked === true }),
                           }])}
-                          className="h-4 w-4 accent-accent"
                         />
                         <span>{option.label}</span>
                       </label>

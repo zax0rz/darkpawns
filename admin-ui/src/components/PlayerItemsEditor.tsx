@@ -6,7 +6,7 @@ import { itemSearch, type ItemDraft, type ItemSource } from '../lib/playerItems'
 import { itemTypeLabel } from '../lib/gameLabels';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { NativeSelect } from './ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -93,7 +93,7 @@ function InventoryTree({ items, source, slots, occupied, disabled, onMove, onRem
 
 function ItemMove({ item, slots, occupied, disabled, nested, onMove }: { item: SavedPlayerItem; slots: NonNullable<SavedPlayer['slots']>; occupied: Set<number>; disabled: boolean; nested: boolean; onMove: (locate: number) => void }) {
   const [destination, setDestination] = useState('');
-  return <><NativeSelect className="w-auto max-w-48 text-sm" aria-label={`Move ${item.name} ${item.index + 1} to`} value={destination} disabled={disabled} onChange={event => setDestination(event.target.value)}><option value="">Move to…</option>{nested && <option value="0">Carried inventory</option>}{slots.map(slot => <option key={slot.locate} value={slot.locate} disabled={occupied.has(slot.locate) || item.count > 1}>{slot.name}{occupied.has(slot.locate) ? ' (filled)' : ''}</option>)}</NativeSelect><Button variant="outline" size="sm" disabled={disabled || destination === ''} onClick={() => onMove(Number(destination))}>{destination === '0' ? 'Take out' : 'Equip'}</Button></>;
+  return <><Select value={destination || undefined} disabled={disabled} onValueChange={setDestination}><SelectTrigger size="sm" className="max-w-48 bg-paper text-sm" aria-label={`Move ${item.name} ${item.index + 1} to`}><SelectValue placeholder="Move to…" /></SelectTrigger><SelectContent>{nested && <SelectItem value="0">Carried inventory</SelectItem>}{slots.map(slot => <SelectItem key={slot.locate} value={String(slot.locate)} disabled={occupied.has(slot.locate) || item.count > 1}>{slot.name}{occupied.has(slot.locate) ? ' (filled)' : ''}</SelectItem>)}</SelectContent></Select><Button variant="outline" size="sm" disabled={disabled || destination === ''} onClick={() => onMove(Number(destination))}>{destination === '0' ? 'Take out' : 'Equip'}</Button></>;
 }
 
 function ItemPicker({ locate, slotName, inventory, disabled, onClose, onPick }: { locate: number; slotName: string; inventory: SavedPlayerItem[]; disabled: boolean; onClose: () => void; onPick: (change: PlayerItemChange, item?: SavedPlayerItem) => void }) {

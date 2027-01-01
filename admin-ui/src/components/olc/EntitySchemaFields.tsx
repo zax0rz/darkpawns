@@ -1,3 +1,4 @@
+import { Checkbox } from '../ui/checkbox';
 import { NativeSelect } from '../ui/select';
 import type {
   OlcMob,
@@ -193,12 +194,10 @@ function FlagField({
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {(field.options || []).map((option) => (
           <label key={option.value} className="flex min-h-10 items-center gap-2 border border-rule bg-paper px-3 py-2 text-sm text-ink hover:bg-paper-deep">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={flagIsSet(entity, field, option.value, option.label, option.storage)}
               disabled={disabled}
-              onChange={(event) => onOperation([{ kind: operation, bit: option.value, enabled: event.currentTarget.checked }])}
-              className="h-4 w-4 accent-accent"
+              onCheckedChange={(checked) => onOperation([{ kind: operation, bit: option.value, enabled: checked === true }])}
             />
             <span>{option.label}</span>
           </label>

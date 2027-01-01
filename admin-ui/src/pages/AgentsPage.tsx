@@ -1,6 +1,6 @@
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { NativeSelect } from '../components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../components/ui/table';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -55,12 +55,17 @@ function AgentCard({ agent, onStatus }: { agent: AgentStatus; onStatus: (agentID
           <span className="text-ink-muted">{timeAgo(agent.last_run)}</span>
         </div>
       </div>
-      <label className="mt-4 block text-xs text-ink-muted">
-        Set status
-        <NativeSelect value={agent.status} onChange={(event) => onStatus(agent.agent_id, event.target.value)} className="mt-1 block w-full border border-rule bg-paper px-2 py-2 text-xs text-ink">
-          {AGENT_STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </NativeSelect>
-      </label>
+      <div className="mt-4 text-xs text-ink-muted">
+        <span className="mb-1 block">Set status</span>
+        <Select value={agent.status} onValueChange={(value) => onStatus(agent.agent_id, value)}>
+          <SelectTrigger aria-label={`Status for ${agent.name}`} size="sm" className="w-full bg-paper text-xs text-ink">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {AGENT_STATUSES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
     </div>
   );
 }
@@ -96,9 +101,14 @@ function FindingRow({ finding, onStatus }: { finding: Finding; onStatus: (id: nu
       </TableCell>
       <TableCell className="px-4 py-3 text-ink-muted text-xs">{finding.source}</TableCell>
       <TableCell className="px-4 py-3">
-        <NativeSelect aria-label={`Status for ${finding.title}`} value={finding.status} onChange={(event) => onStatus(finding.id, event.target.value)} className="border border-rule bg-paper px-2 py-1 text-xs text-ink">
-          {FINDING_STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </NativeSelect>
+        <Select value={finding.status} onValueChange={(value) => onStatus(finding.id, value)}>
+          <SelectTrigger aria-label={`Status for ${finding.title}`} size="sm" className="bg-paper text-xs text-ink">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {FINDING_STATUSES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </TableCell>
     </TableRow>
   );
@@ -194,40 +204,53 @@ export function AgentsPage() {
       <div className="bg-paper-deep rounded-none border border-rule overflow-hidden">
         <div className="px-4 py-3 border-b border-rule flex items-center justify-between">
           <h2 className="text-sm font-medium text-ink-muted">Findings Feed</h2>
-          <div className="flex gap-2">
-            <NativeSelect
-              value={filterSource}
-              onChange={(e) => setFilterSource(e.target.value)}
-              className="bg-paper text-ink-muted text-xs rounded-[2px] px-2 py-1 border border-rule"
-            >
-              <option value="">Source: All</option>
-              {FINDING_SOURCES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
-            <NativeSelect
-              value={filterSeverity}
-              onChange={(e) => setFilterSeverity(e.target.value)}
-              className="bg-paper text-ink-muted text-xs rounded-[2px] px-2 py-1 border border-rule"
-            >
-              <option value="">Severity: All</option>
-              {FINDING_SEVERITIES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
-            <NativeSelect
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="bg-paper text-ink-muted text-xs rounded-[2px] px-2 py-1 border border-rule"
-            >
-              <option value="">Status: All</option>
-              {FINDING_STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
+          <div className="flex flex-wrap gap-2">
+            <Select value={filterSource || 'all'} onValueChange={(value) => setFilterSource(value === 'all' ? '' : value)}>
+              <SelectTrigger aria-label="Filter by source" size="sm" className="bg-paper text-xs text-ink">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Source: All</SelectItem>
+                {FINDING_SOURCES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={filterSeverity || 'all'} onValueChange={(value) => setFilterSeverity(value === 'all' ? '' : value)}>
+              <SelectTrigger aria-label="Filter by severity" size="sm" className="bg-paper text-xs text-ink">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Severity: All</SelectItem>
+                {FINDING_SEVERITIES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={filterStatus || 'all'} onValueChange={(value) => setFilterStatus(value === 'all' ? '' : value)}>
+              <SelectTrigger aria-label="Filter by status" size="sm" className="bg-paper text-xs text-ink">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Status: All</SelectItem>
+                {FINDING_STATUSES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
         </div>
         <form onSubmit={(event) => { event.preventDefault(); findingCreateMutation.mutate(); }} className="grid gap-2 border-b border-rule bg-paper p-3 md:grid-cols-[8rem_8rem_1fr_1fr_6rem_auto]" aria-label="Add a finding">
-          <NativeSelect aria-label="Source" value={newFinding.source} onChange={(event) => setNewFinding({ ...newFinding, source: event.target.value })} className="border border-rule bg-paper-deep px-2 py-2 text-xs text-ink">
-            {FINDING_SOURCES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </NativeSelect>
-          <NativeSelect aria-label="Severity" value={newFinding.severity} onChange={(event) => setNewFinding({ ...newFinding, severity: event.target.value })} className="border border-rule bg-paper-deep px-2 py-2 text-xs text-ink">
-            {FINDING_SEVERITIES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </NativeSelect>
+          <Select value={newFinding.source} onValueChange={(value) => setNewFinding({ ...newFinding, source: value })}>
+            <SelectTrigger aria-label="Source" className="w-full bg-paper-deep text-xs text-ink">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FINDING_SOURCES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={newFinding.severity} onValueChange={(value) => setNewFinding({ ...newFinding, severity: value })}>
+            <SelectTrigger aria-label="Severity" className="w-full bg-paper-deep text-xs text-ink">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FINDING_SEVERITIES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <Input required aria-label="Title" placeholder="Finding title" value={newFinding.title} onChange={(event) => setNewFinding({ ...newFinding, title: event.target.value })} className="border border-rule bg-paper-deep px-2 py-2 text-xs text-ink" />
           <Input aria-label="File" placeholder="pkg/path/file.go" value={newFinding.file} onChange={(event) => setNewFinding({ ...newFinding, file: event.target.value })} className="border border-rule bg-paper-deep px-2 py-2 font-mono text-xs text-ink" />
           <Input type="number" min="0" aria-label="Line" value={newFinding.line} onChange={(event) => setNewFinding({ ...newFinding, line: Number(event.target.value) })} className="border border-rule bg-paper-deep px-2 py-2 text-xs text-ink" />

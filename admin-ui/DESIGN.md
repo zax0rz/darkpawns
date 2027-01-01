@@ -139,13 +139,14 @@ portalled overlays, restyled with the paperback tokens.
 - **Button:** explicit action labels; oxblood primary/destructive, ruled outline,
   paper-deep secondary, ghost navigation, and oxblood links. Shared default height
   is 2.25rem. Disabled and pending states stay recognizable.
-- **Switch:** rectangular track and thumb, ink rule, oxblood checked state, visible
-  label. Checkboxes remain for independent selections.
-- **Input and Select:** paper-filled inputs and native selects; the Radix trigger
-  inherits its containing surface. Search fields may explicitly remain transparent.
-  Ink borders, 2px corners,
-  oxblood focus outline. Errors sit beside fields. Native selects retain dense
-  schema-generated form semantics.
+- **Switch and Checkbox:** rectangular track and thumb for `Switch` and square
+  `2px` `Checkbox` (`radix-ui`), both using ink rules, oxblood checked state,
+  paper checkmark/thumb, and visible labels. Use `Switch` for immediate toggles
+  and `Checkbox` for independent multi-select options.
+- **Input and Select:** paper-filled inputs, Radix `Select` for top-level
+  toolbar/filter/picker controls, and `NativeSelect` for dense schema-generated
+  OLC forms. Ink borders, 2px corners, oxblood focus outline. Errors sit beside
+  fields.
 - **Table:** semantic headings, paper-deep header, ink row dividers, tabular
   measurements. No zebra striping; hover adds a faint oxblood wash.
 - **Dialog and AlertDialog:** paper panel, ink rule and restrained scrim; explicit

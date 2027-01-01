@@ -1,4 +1,5 @@
 import { Button } from '../ui/button';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { NativeSelect } from '../ui/select';
 import { useState } from 'react';
 import type { OlcExit, OlcRoom, RoomPatchOperation } from '../../api/olc';
@@ -103,6 +104,7 @@ function ExitFields({
   disabled: boolean;
   onOperation: (operation: RoomPatchOperation) => void;
 }) {
+  const [purgeOpen, setPurgeOpen] = useState(false);
   const commit = (kind: string, value: string) => {
     if (kind === 'set_exit_target' || kind === 'set_exit_key') {
       onOperation({ kind, direction, value: Number(value) });
@@ -179,14 +181,21 @@ function ExitFields({
         <Button variant="ghost" size="plain"
           type="button"
           disabled={disabled}
-          onClick={() => {
-            if (window.confirm(`Purge the ${direction} exit?`)) onOperation({ kind: 'purge_exit', direction });
-          }}
+          onClick={() => setPurgeOpen(true)}
           className="border border-accent px-3 py-2 text-xs font-semibold uppercase tracking-wider text-accent hover:bg-accent hover:text-paper disabled:cursor-not-allowed disabled:opacity-50"
         >
           Purge exit
         </Button>
       </div>
+      <ConfirmDialog
+        open={purgeOpen}
+        onOpenChange={setPurgeOpen}
+        title={`Purge the ${direction} exit?`}
+        description="Removes this exit and its door configuration from your draft."
+        action="Purge exit"
+        disabled={disabled}
+        onConfirm={() => { setPurgeOpen(false); onOperation({ kind: 'purge_exit', direction }); }}
+      />
     </div>
   );
 }

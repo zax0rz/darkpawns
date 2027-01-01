@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { fileEditApi, type EditableFile, type FileAction, type FileEntry, type FileRoot } from '../api/fileedit';
 import { CodeEditor } from '../components/olc/CodeEditor';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../hooks/useToast';
 import { lineDiff } from '../lib/lineDiff';
@@ -44,6 +45,7 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
   const [refusal, setRefusal] = useState('');
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [newName, setNewName] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
@@ -286,9 +288,20 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="ghost" size="plain" type="button" disabled={!canWrite || (!dirty && !isNew) || save.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => save.mutate({ file: open, content: draft })} className="border border-accent bg-accent px-3 py-2 text-xs font-semibold uppercase tracking-wider text-paper hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-40">{save.isPending ? 'Saving…' : isNew ? 'Create' : 'Save'}</Button>
-                  {isLua && !isNew && <Button variant="ghost" size="plain" type="button" disabled={!canWrite || remove.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => window.confirm(`Delete scripts/${open.path}? Anything that runs it will fail to load.`) && remove.mutate()} className="border border-rule bg-paper px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40">Delete</Button>}
+                  {isLua && !isNew && <Button variant="ghost" size="plain" type="button" disabled={!canWrite || remove.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => setDeleteOpen(true)} className="border border-rule bg-paper px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40">Delete</Button>}
                 </div>
               </div>
+              {isLua && !isNew && (
+                <ConfirmDialog
+                  open={deleteOpen}
+                  onOpenChange={setDeleteOpen}
+                  title={`Delete scripts/${open.path}?`}
+                  description="Anything in the world that runs this script will fail to load."
+                  action="Delete script"
+                  disabled={remove.isPending}
+                  onConfirm={() => { setDeleteOpen(false); remove.mutate(); }}
+                />
+              )}
               {!canWrite && <div className="mb-3 border border-rule bg-paper-deep px-4 py-3 text-sm text-ink-muted">Read only. Editing this file requires <strong className="text-ink">{writeRequirement}</strong>.</div>}
               {canWrite && <div className="mb-3 border border-accent bg-paper-deep px-4 py-3 text-sm text-ink"><strong className="text-accent">Applies immediately.</strong> {isLua ? 'The next trigger runs the saved bytes; there is no draft or undo.' : 'Players see the saved text at once; there is no draft or undo.'}</div>}
               {refusal && <div className="mb-3 border border-accent bg-paper-deep px-4 py-3 font-mono text-xs text-accent" role="alert">Not saved. {refusal}</div>}

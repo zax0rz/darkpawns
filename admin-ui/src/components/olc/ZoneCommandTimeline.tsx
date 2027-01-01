@@ -1,5 +1,6 @@
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogCancel, AlertDialogAction } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
+import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
 import { NativeSelect } from '../ui/select';
 import { useMemo, useState } from 'react';
@@ -213,12 +214,10 @@ export function ZoneCommandTimeline({ schema, commands, disabled = false, readOn
                 ))}
               </div>
               <label className="mt-3 flex items-center gap-2 text-sm text-ink">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={command.ifFlag !== 0}
                   disabled={disabled || readOnly || index === 0}
-                  onChange={(event) => onOperation([{ kind: 'modify_command', index: command.position, command: command.command, if_flag: event.currentTarget.checked ? 1 : 0, arg1: command.arg1, arg2: command.arg2, arg3: command.arg3 }])}
-                  className="h-4 w-4 accent-accent"
+                  onCheckedChange={(checked) => onOperation([{ kind: 'modify_command', index: command.position, command: command.command, if_flag: checked === true ? 1 : 0, arg1: command.arg1, arg2: command.arg2, arg3: command.arg3 }])}
                 />
                 Run only if the previous command succeeds
               </label>
@@ -236,6 +235,7 @@ export function ZoneCommandTimeline({ schema, commands, disabled = false, readOn
 }
 
 function AddCommandForm({ descriptor, disabled, onOperation }: { descriptor: OlcSchema['zoneCommands'][number]; disabled: boolean; onOperation: (operations: OlcPatchOperation[]) => void }) {
+  const [ifFlag, setIfFlag] = useState(false);
   const addCommand = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -244,12 +244,13 @@ function AddCommandForm({ descriptor, disabled, onOperation }: { descriptor: Olc
       kind: 'add_command',
       index: -1,
       command: descriptor.command,
-      if_flag: Number(data.get('if_flag') || 0),
+      if_flag: ifFlag ? 1 : 0,
       arg1: Number(data.get('arg1') || 0),
       arg2: Number(data.get('arg2') || 0),
       arg3: Number(data.get('arg3') || 0),
     }]);
     form.reset();
+    setIfFlag(false);
   };
 
   return (
@@ -273,7 +274,7 @@ function AddCommandForm({ descriptor, disabled, onOperation }: { descriptor: Olc
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-ink"><input name="if_flag" type="checkbox" value="1" disabled={disabled} className="h-4 w-4 accent-accent" /> Depends on previous success</label>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink"><Checkbox name="if_flag" value="1" checked={ifFlag} onCheckedChange={(checked) => setIfFlag(checked === true)} disabled={disabled} /> Depends on previous success</label>
         <Button variant="ghost" size="plain" type="submit" disabled={disabled} className="border border-accent bg-accent px-3 py-2 text-xs font-semibold uppercase tracking-wider text-paper hover:bg-accent-deep disabled:opacity-50">Add command</Button>
       </div>
     </form>
