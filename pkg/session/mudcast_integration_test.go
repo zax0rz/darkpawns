@@ -66,8 +66,8 @@ func TestMUDcastRoomViewHoldsToThePalette(t *testing.T) {
 // paints (the combat/prompt/equipment rendering lane). The two lanes were
 // written apart: one pinned the glow in plain text and in the plain funnel's
 // frame, the other pinned the styled frame with no glow. Together: the frame
-// is the styled one, do_equipment's spacing kept, every line in the
-// equipment colour, and the glow follows the seen item's name inside it.
+// is the styled one, do_equipment's spacing kept, and the glow, in the game's
+// colour, follows the seen item's name inside it.
 func TestMUDcastEquipmentGlowRidesTheStyledFrame(t *testing.T) {
 	m := makeTestManager(t)
 	s := scoreFixture(t, m)
@@ -96,12 +96,13 @@ func TestMUDcastEquipmentGlowRidesTheStyledFrame(t *testing.T) {
 	if !mudcastTrustedStreamText(frame) {
 		t.Fatalf("the styled equipment frame is not trusted stream text: %q", frame)
 	}
-	// One glow, the seen lamp's, and it is the lane's colour, not bare.
-	if n := strings.Count(frame, "(glowing)"); n != 1 {
+	// One glow, the seen lamp's: the word alone in the game's colour, reset
+	// before the closing paren.
+	if n := strings.Count(frame, "glowing"); n != 1 {
 		t.Fatalf("%d glows in the frame, want the seen lamp's alone: %q", n, frame)
 	}
-	if !strings.Contains(frame, screen.KGRN+"<wielded>            a tin lamp (glowing)"+screen.KNRM+"\r\n") {
-		t.Fatalf("the seen lamp's line is not whole in the equipment colour: %q", frame)
+	if !strings.Contains(frame, "\r\n<wielded>            a tin lamp ("+screen.KWHT+"glowing"+screen.KNRM+")\r\n") {
+		t.Fatalf("the seen lamp's line is not as the game paints it: %q", frame)
 	}
 }
 

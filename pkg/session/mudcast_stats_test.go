@@ -183,15 +183,21 @@ func TestMUDcastStyledPromptOmitsStaffAndStatusMarkers(t *testing.T) {
 	}
 }
 
-// equipmentFrame is the stream's equipment frame for lines of the listing:
-// each line in the stream's colour for equipment, closed before its CRLF,
-// with every space the plain text has (mudcastStatsEquipmentStyled).
+// withoutGlowInk is withoutInk for an equipment frame, whose glow words may
+// also be blue or white.
+func withoutGlowInk(s string) string {
+	return withoutInk(strings.NewReplacer(screen.KBLU, "", screen.KWHT, "").Replace(s))
+}
+
+// equipmentFrame is the stream's equipment frame for the plain listing: the
+// same bytes, with the glow words alone in show_obj_to_char's colours and reset
+// before the closing paren (mudcastStatsEquipmentStyled).
 func equipmentFrame(text string) string {
-	var b strings.Builder
-	for line := range strings.SplitSeq(strings.TrimSuffix(text, "\r\n"), "\r\n") {
-		b.WriteString(screen.KGRN + line + screen.KNRM + "\r\n")
-	}
-	return b.String()
+	return strings.NewReplacer(
+		"(blue glow)", "("+screen.KBLU+"blue glow"+screen.KNRM+")",
+		"(yellow glow)", "("+screen.KYEL+"yellow glow"+screen.KNRM+")",
+		"(glowing)", "("+screen.KWHT+"glowing"+screen.KNRM+")",
+	).Replace(text)
 }
 
 // TestMUDcastStatsEquipmentText: C's order, labels and spacing, the item the
@@ -386,8 +392,8 @@ func TestMUDcastStatsLaneEndToEnd(t *testing.T) {
 		!strings.HasPrefix(mudcastSanitize(prompt), "\r\n100H ") || !strings.HasSuffix(prompt, " > \r\n") {
 		t.Fatalf("prompt frame = %q, want %q", prompt, want)
 	}
-	// The equipment surface: one frame, do_equipment's listing in the
-	// stream's colour for equipment, the game's leading space included.
+	// The equipment surface: one frame, do_equipment's listing,
+	// uncoloured as the game sends it, the game's leading space included.
 	s.captureMUDcastStatsEquipment(s.player)
 	if got, want := outputs(1), equipmentFrame("You are using:\r\n Nothing.\r\n"); got != want {
 		t.Fatalf("equipment frame = %q, want %q", got, want)
@@ -398,10 +404,10 @@ func TestMUDcastStatsLaneEndToEnd(t *testing.T) {
 	assertNoMUDcastFrame(t, hub, 300*time.Millisecond)
 
 	// The inventory surface, granted on this stream: the capture is one
-	// frame, in the policy lane's colour for carried items, and nothing for
-	// a character carrying nothing but the frame's own two lines.
+	// uncoloured frame: for a character carrying nothing, its own two
+	// lines.
 	s.captureMUDcastStatsInventory(s.player)
-	if got, want := outputs(1), paintedInventoryText("You are carrying:\r\nNothing.\r\n"); got != want {
+	if got, want := outputs(1), "You are carrying:\r\nNothing.\r\n"; got != want {
 		t.Fatalf("inventory frame = %q, want %q", got, want)
 	}
 	assertNoMUDcastFrame(t, hub, 300*time.Millisecond)

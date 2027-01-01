@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/zax0rz/darkpawns/pkg/combat"
 	"github.com/zax0rz/darkpawns/pkg/game"
 	"github.com/zax0rz/darkpawns/pkg/spells"
 )
@@ -18,7 +19,8 @@ import (
 // by the presentation helpers (mudcast_present.go) and captured through
 // captureMUDcastStyled as they were rendered: the prompt carries the game's
 // own colour for each vital and the blank line the game put before it, and
-// the equipment keeps do_equipment's spacing. Either way the only escapes a
+// the equipment keeps do_equipment's spacing and glow colours (the inventory,
+// mudcast_inventory.go, is captured the same way). Either way the only escapes a
 // viewer can receive are the stream palette's, checked at the capture lane.
 //
 // What is deliberately never streamed, whichever category is on:
@@ -367,6 +369,12 @@ var mudcastStatsWearWhere = [...]string{
 // out: (invisible), (humming) and (covered) state an extra flag or how the
 // item is worn, and no lane has been granted them.
 func mudcastStatsEquipmentText(p *game.Player) string {
+	return mudcastStatsEquipmentListing(p, game.ObjectGlowAnnotations)
+}
+
+// mudcastStatsEquipmentListing is that listing with the glow annotations glow
+// renders, so the plain and the painted form cannot differ in anything else.
+func mudcastStatsEquipmentListing(p *game.Player, glow func(combat.Combatant, *game.ObjectInstance) string) string {
 	var b strings.Builder
 	b.WriteString("You are using:\r\n")
 	found := false
@@ -384,8 +392,8 @@ func mudcastStatsEquipmentText(p *game.Player) string {
 			if name, named := mudcastStatsEquipmentName(p, item); named {
 				// The name, then the glow the player reads after it
 				// (show_obj_to_char, src/act.informative.c:124-176).
-				b.WriteString(name)
-				b.WriteString(game.ObjectGlowAnnotations(p, item))
+				b.WriteString(mudcastSanitize(name))
+				b.WriteString(glow(p, item))
 			} else {
 				b.WriteString("Something.")
 			}
@@ -399,12 +407,15 @@ func mudcastStatsEquipmentText(p *game.Player) string {
 }
 
 // mudcastStatsEquipmentStyled is the equipment listing as the stream prints
-// it: the text above, each line in the stream's colour for equipment and
-// closed before its line break, the label's padding and the leading space of
-// " Nothing." kept. The game's do_equipment paints nothing; the colour is
-// the stream's own, the one v1.0.5 gave this category.
+// it: the text above in the pane's default colour, as do_equipment sends it,
+// with the glow words alone in show_obj_to_char's colours. The label's padding
+// and the leading space of " Nothing." are kept.
+//
+// The text does not go through mudcastStyleLines, which would strip the glow
+// colours: every other part of it is a constant of this file or a name with no
+// control byte, and the capture lane checks the result against the palette.
 func mudcastStatsEquipmentStyled(p *game.Player) mudcastStyledText {
-	return mudcastStyleLines(mudcastEventSGR[mudcastStatsCatEquipment], mudcastStatsEquipmentText(p))
+	return mudcastStyledText{mudcastStatsEquipmentListing(p, game.ObjectGlowAnnotationsStyled)}
 }
 
 // mudcastStatsEquipmentName is the name the stream may give an item p wears,

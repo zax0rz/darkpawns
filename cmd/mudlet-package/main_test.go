@@ -70,7 +70,9 @@ func TestPackageXMLRoundTrips(t *testing.T) {
 		t.Fatalf("aliases = %+v", pkg.Aliases)
 	}
 	// The one alias takes "dp" and everything after it, and nothing else:
-	// a word that only starts with "dp" still goes to the game.
+	// a word that only starts with "dp" still goes to the game. Any case
+	// of "dp" matches (the Lua side lowercases its copy and preserves the
+	// argument's case for titles), and the captured argument is unchanged.
 	alias := regexp.MustCompile(pkg.Aliases[0].Regex)
 	for input, want := range map[string]string{
 		"dp": "", "dp map": "map", "dp clear chat": "clear chat", "dp  clear  ": "clear",
@@ -84,13 +86,16 @@ func TestPackageXMLRoundTrips(t *testing.T) {
 		"dp live discord off Solo":    "live discord off Solo",
 		"dp live announce on Raid":    "live announce on Raid",
 		"dp panic":                    "panic", "dp stop": "stop",
+		"DP": "", "Dp map": "map", "dP share food on": "share food on",
+		"DP live Boss Raid": "live Boss Raid", "DP LIVE CLIPS ON Boss Raid": "LIVE CLIPS ON Boss Raid",
+		"DP live confirm Boss Raid": "live confirm Boss Raid",
 	} {
 		match := alias.FindStringSubmatch(input)
 		if match == nil || match[1] != want {
 			t.Errorf("dp alias on %q = %q, want argument %q", input, match, want)
 		}
 	}
-	for _, input := range []string{"dpx", "d p", "look dp"} {
+	for _, input := range []string{"dpx", "d p", "look dp", "DPX", "DP2", "D P", "look DP"} {
 		if alias.MatchString(input) {
 			t.Errorf("dp alias took %q, which belongs to the game", input)
 		}
@@ -709,35 +714,38 @@ check(not DarkPawns.mudcast.pendingAnnounceDiscord and not DarkPawns.mudcast.ann
 calls = {}
 DarkPawns.command("live Boss Raid")
 check(countCalls("sendGMCP") == 0, "dp live sent GMCP before confirm")
-check(echoed("[ MUDcast ] Go live? Nothing has been sent yet."), "consent notice missing opening line")
-check(echoed("typed room view") and echoed("Char.Vitals") and echoed("Char.Status") and echoed("Char.Combat") and echoed("Room.Info"), "consent notice missing typed included scope")
--- The room view is styled: the preview must state exactly which colour codes
--- reach viewers and must not keep the retired "without colour codes" claim.
-check(echoed("only the server's own fixed colour codes -- cyan room name, yellow occupants, green items, reset after every line; the description stays plain"), "consent notice missing the fixed colour claim")
-check(echoed("No colour code or other terminal code from the game text itself is streamed"), "consent notice missing the no-game-codes claim")
-check(not echoed("without colour codes"), "consent notice still says the stream carries no colour")
-check(echoed("Never requested: other players' and mobiles' speech, public") and echoed("tells, replies, whispers, asks") and echoed("party/group and clan chat") and echoed("quest chat, wiznet, mail and notes") and echoed("logins, passwords and character creation") and echoed("snoop feeds") and echoed("your command input") and echoed("output for a switched body") and echoed("Comm.Channel.Text"), "consent notice missing never-requested scope")
-check(echoed("combat: on") and echoed("prompt: on") and echoed("equipment: on") and echoed("socials: on") and echoed("score: standard") and echoed("say: mine"), "consent notice missing default sharing")
--- The equipment choice discloses the glow tags a named item keeps, so
--- consent to "equipment: on" is consent to those tags as well.
-check(echoed("visible equipment, glow tags you see on it, if any") and echoed("(blue glow), (yellow glow), (glowing) after a named item's name"), "consent notice does not disclose the equipment glow tags")
--- Inventory is the one choice that starts off, and the review says what "on" is.
-check(echoed("inventory: off") and echoed("dp share inventory off|on"), "consent notice missing the inventory choice, or showing it on")
-check(echoed("never their contents, weight or anything written on them"), "consent notice does not bound the inventory choice")
--- The everyday choices start off as well, and the review bounds each one.
-check(echoed("consume: off") and echoed("movement: off") and echoed("trade: off") and echoed("autoloot: off"), "consent notice missing an everyday choice, or showing it on")
-check(echoed("dp share consume off|on") and echoed("dp share movement off|on") and echoed("dp share trade off|on") and echoed("dp share autoloot off|on"), "consent notice missing an everyday change command")
-check(echoed("never what it held or what it did to you") and echoed("never a door's name") and echoed("never prices, your purse or the shopkeeper's words") and echoed("never coins or whose corpse"), "consent notice does not bound the everyday choices")
-check(echoed("dp share score standard|off|full") and echoed("dp share say mine|off"), "consent notice missing change commands")
-check(echoed("reports what it granted when the stream goes live") and echoed("do not assume these settings were applied"), "consent notice missing the server report claim")
+check(echoed("[MUDcast] Go live? Nothing has been sent yet."), "consent notice missing opening line")
+check(echoed("health, mana and movement") and echoed("your name, level, race and class") and echoed("your combat condition, and room information"), "consent notice missing plain included scope")
+-- The room view is styled: the preview must state that only the server's
+-- fixed colours reach viewers and must not keep retired colour copy.
+check(echoed("Room colours are the server's fixed colours only. No game") and echoed("text colours or codes are streamed"), "consent notice missing the fixed colour claim")
+check(not echoed("without colour codes") and not echoed("cyan room name"), "consent notice still uses retired colour copy")
+check(echoed("Never included: anyone else's speech, public channels, tells,") and echoed("replies, whispers, asks") and echoed("party, clan or quest chat") and echoed("snoop feeds") and echoed("typed commands") and echoed("switched-body output"), "consent notice missing never-included scope")
+check(echoed("Combat ON") and echoed("Prompt ON") and echoed("Equipment ON") and echoed("Socials ON") and echoed("Score STANDARD") and echoed("Own speech MINE"), "consent notice missing default grouped sharing")
+-- Inventory and the everyday choices start off, grouped with the rest.
+check(echoed("Inventory OFF") and echoed("Food and drink OFF") and echoed("Movement OFF") and echoed("Trade OFF") and echoed("Auto-loot OFF"), "consent notice missing a gameplay choice, or showing it on")
+-- Material privacy meanings are stated in the review itself: full score
+-- would add wealth/clan details, and own speech is what the character says.
+check(echoed("Score STANDARD: viewers see class, level, combat stats, XP and") and echoed("FULL would also show wealth and clan details"), "consent notice does not state the score privacy meaning")
+check(echoed("Own speech MINE: viewers see what your character says aloud"), "consent notice does not state the own-speech privacy meaning")
+check(echoed("Equipment may show a glow tag you can see on a named item"), "consent notice missing the equipment glow implication")
+-- Full bounds live in details; the concise review points there instead
+-- of dumping change commands or qualifier lines.
+check(echoed("dp share details") and not echoed("(blue glow)") and not echoed("never their contents") and not echoed("dp share inventory"), "consent notice dumps details instead of pointing to them")
+check(echoed("show what it actually granted") and echoed("not assume your choices were applied"), "consent notice missing the server report claim")
+check(echoed("does not remove the room view or basics above"), "consent notice missing the turning-off claim")
 check(not echoed("does not tell this package"), "consent notice still says the server reports nothing")
 check(not echoed("everyone") and not echoed("dp share channels"), "consent notice advertises unsupported sharing")
-check(echoed("never handles passwords or hub credentials"), "consent notice missing no-credentials line")
-check(not echoed("public combat") and not echoed("any other non-private") and not echoed("public-channel GMCP"), "consent notice still claims retired line tee")
-check(echoed("dp live confirm"), "consent notice missing confirm instruction")
-check(echoed("Title (sent only if you confirm): Boss Raid"), "consent notice missing armed title")
-check(echoed("Clips: off"), "consent notice missing clips-off preview")
-check(echoed("Discord announce: off") and echoed("announce_discord:false"), "consent notice missing Discord-announce-off preview")
+check(echoed("No passwords or hub credentials are asked for"), "consent notice missing no-credentials line")
+check(not echoed("public combat") and not echoed("any other non-private"), "consent notice still claims retired line tee")
+-- Plain language only: no wire names or option syntax in the review.
+for _, wire in ipairs({"allow_clips", "announce_discord", "Char.Vitals", "Char.Status", "Char.Combat", "Room.Info", "Comm.Channel", "Group.Info", "Char.Items", "Room.Entities", "MUDcast.Pair", "on|off"}) do
+  check(not echoed(wire), "consent notice contains wire syntax: " .. wire)
+end
+check(echoed("dp live confirm") and echoed("enforced"), "consent notice missing confirm or delay pointer")
+check(echoed("Title: Boss Raid"), "consent notice missing armed title")
+check(echoed("Clips: OFF -- viewers cannot save clips"), "consent notice missing clips-off preview")
+check(echoed("Discord announcement: OFF") and not echoed("announce_discord"), "consent notice missing Discord-announce-off preview")
 check(DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "Boss Raid" and DarkPawns.mudcast.pendingAllowClips == false, "dp live did not arm reviewed title + clips off")
 check(DarkPawns.mudcast.pendingAnnounceDiscord == false, "dp live did not arm Discord announce off")
 
@@ -745,7 +753,7 @@ check(DarkPawns.mudcast.pendingAnnounceDiscord == false, "dp live did not arm Di
 -- announce explicit false, and nothing else.
 DarkPawns.command("live confirm")
 check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"title":"Boss Raid"}'), "dp live confirm payload mismatch")
-check(echoed("[ MUDcast ] Requesting pairing code..."), "dp live confirm did not print pairing request notice")
+check(echoed("[MUDcast] Requesting pairing code..."), "dp live confirm did not print pairing request notice")
 check(DarkPawns.mudcast.pairing and not DarkPawns.mudcast.pending, "confirm did not enter pairing state")
 
 -- While pairing, another dp live does not spam a second Pair request.
@@ -799,7 +807,7 @@ check(countCalls("sendGMCP") == 0 and not DarkPawns.mudcast.pending, "second bar
 -- explicit off spelling previews and sends false.
 calls = {}
 DarkPawns.command("live clips Dragon Run")
-check(countCalls("sendGMCP") == 0 and echoed("Clips: on") and echoed("Title (sent only if you confirm): Dragon Run"), "clips-on preview missing")
+check(countCalls("sendGMCP") == 0 and echoed("Clips: ON") and echoed("Title: Dragon Run"), "clips-on preview missing")
 check(DarkPawns.mudcast.pendingAllowClips == true, "clips-on preview did not arm allowClips")
 DarkPawns.command("live confirm")
 check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":true,"announce_discord":false,"title":"Dragon Run"}'), "clips-on confirm payload mismatch")
@@ -807,7 +815,7 @@ gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
 fire("gmcp.MUDcast.Error")
 calls = {}
 DarkPawns.command("live clips off Solo Raid")
-check(echoed("Clips: off") and DarkPawns.mudcast.pendingAllowClips == false, "clips-off preview mismatch")
+check(echoed("Clips: OFF") and DarkPawns.mudcast.pendingAllowClips == false, "clips-off preview mismatch")
 DarkPawns.command("live confirm")
 check(sent("sendGMCP", 'MUDcast.Pair {"allow_clips":false,"announce_discord":false,"title":"Solo Raid"}'), "clips-off confirm payload mismatch")
 gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
@@ -963,7 +971,7 @@ check(not DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == nil, "
 -- Help output documents all MUDcast commands.
 calls = {}
 DarkPawns.command("")
-for _, cmd in ipairs({"dp tab <chat|room|gear>", "dp share", "dp live [title]", "dp live clips [on|off] [title]", "dp live discord [on|off] [title]", "dp live confirm", "dp mask", "dp blackout", "dp unmask", "dp panic", "dp clip [title]", "dp stop"}) do
+for _, cmd in ipairs({"dp tab <chat|room|gear>", "dp share", "dp share details", "dp share gameplay [on|off]", "dp share reset", "dp share food on|off", "dp live [title]", "dp live clips [on|off] [title]", "dp live discord [on|off] [title]", "dp live confirm", "dp mask", "dp blackout", "dp unmask", "dp panic", "dp clip [title]", "dp stop"}) do
   check(echoed(cmd), "help output missing " .. cmd)
 end
 -- Every help line fits 80 visible columns and every command row puts its
@@ -1190,7 +1198,7 @@ local s = DarkPawns.mudcast.sharing
 check(s.inventory == "on", "the inventory choice did not survive a reload")
 calls = {}
 DarkPawns.command("live Raid")
-check(find("cecho", "inventory: on"), "review does not show the inventory choice as it will be sent")
+check(find("cecho", "Inventory ON"), "review does not show the inventory choice as it will be sent")
 calls = {}
 DarkPawns.command("live confirm")
 check(find("sendGMCP", '"announce_discord":false,"sharing":{"autoloot":false,"channels":false,"combat":true,"consume":false,"equipment":true,"inventory":true,"movement":false,"prompt":true,"say":"mine","score":"standard","socials":true,"trade":false}'), "confirm did not send the inventory choice")
@@ -1223,7 +1231,7 @@ local s = DarkPawns.mudcast.sharing
 check(s.consume == "on" and s.movement == "on" and s.trade == "on" and s.autoloot == "on", "the everyday choices did not survive a reload")
 calls = {}
 DarkPawns.command("live Raid")
-check(find("cecho", "consume: on") and find("cecho", "movement: on") and find("cecho", "trade: on") and find("cecho", "autoloot: on"), "review does not show the everyday choices as they will be sent")
+check(find("cecho", "Food and drink ON") and find("cecho", "Movement ON") and find("cecho", "Trade ON") and find("cecho", "Auto-loot ON"), "review does not show the everyday choices as they will be sent")
 calls = {}
 DarkPawns.command("live confirm")
 check(find("sendGMCP", '"announce_discord":false,"sharing":{"autoloot":true,"channels":false,"combat":true,"consume":true,"equipment":true,"inventory":false,"movement":true,"prompt":true,"say":"mine","score":"standard","socials":true,"trade":true}'), "confirm did not send the everyday choices, or sent inventory too")
@@ -1238,21 +1246,20 @@ DarkPawns.command("live confirm")
 check(not find("sendGMCP", "MUDcast"), "confirm after a trade change sent without a review")
 `)
 
-	// Every sharing row fits 80 visible columns (cecho tags stripped) at
-	// the defaults, at the longest value of every row at once, and at the
-	// other extremes, both in "dp share" and in the sharing block inside
-	// "dp live". The exact change commands, the reset instruction and the
-	// consent qualifiers stay present.
+	// Every concise and detail line fits 80 visible columns (cecho tags
+	// stripped) at the defaults, at the longest value of every row at
+	// once, and at the other extremes, in bare "dp share", in
+	// "dp share details" and in the review inside "dp live". Bare and
+	// live stay concise (grouped states, no change-command dump); only
+	// details carries the exact change commands and consent qualifiers.
 	run(`
 local s = DarkPawns.mudcast.sharing
-local function checkWidth(label, rowsOnly)
+local function checkWidth(label)
   for _, c in ipairs(calls) do
     if c.name == "cecho" then
       local visible = c.args[1]:gsub("<[^>]*>", "")
       for line in (visible .. "\n"):gmatch("(.-)\n") do
-        if not rowsOnly or line:sub(1, 4) == "    " then
-          check(#line <= 80, label .. " exceeds 80 columns (" .. #line .. "): " .. line)
-        end
+        check(#line <= 80, label .. " exceeds 80 columns (" .. #line .. "): " .. line)
       end
     end
   end
@@ -1263,27 +1270,34 @@ local function echoed(text)
   end
   return false
 end
+s.combat = "on"; s.prompt = "on"; s.equipment = "on"; s.inventory = "off"; s.consume = "off"; s.movement = "off"; s.trade = "off"; s.autoloot = "off"; s.socials = "on"; s.score = "standard"; s.say = "mine"
 calls = {}
 DarkPawns.command("share")
-checkWidth("default dp share line", false)
-check(echoed("dp share combat on|off") and echoed("dp share prompt on|off") and echoed("dp share equipment on|off") and echoed("dp share inventory off|on") and echoed("dp share consume off|on") and echoed("dp share movement off|on") and echoed("dp share trade off|on") and echoed("dp share autoloot off|on") and echoed("dp share socials on|off") and echoed("dp share score standard|off|full") and echoed("dp share say mine|off"), "dp share missing an exact change command")
-check(echoed("dp share reset") and echoed("restores the defaults"), "dp share missing the reset instruction")
-check(echoed("never their contents, weight or anything written on them"), "dp share does not bound the inventory choice")
-check(echoed("never the input line") and echoed("full adds wealth and clan details") and echoed("excluding forced commands and server aliases") and echoed("no server aliases or freeform emotes") and echoed("(blue glow), (yellow glow), (glowing) after a named item's name"), "dp share dropped a consent qualifier")
-check(echoed("never what it held or what it did to you") and echoed("never a door's name") and echoed("never prices, your purse or the shopkeeper's words") and echoed("never coins or whose corpse"), "dp share dropped an everyday consent qualifier")
+checkWidth("default dp share line")
+check(echoed("Combat ON") and echoed("Inventory OFF") and echoed("Food and drink OFF") and echoed("Score STANDARD") and echoed("Own speech MINE"), "dp share does not show grouped actual states")
+check(not echoed("dp share combat on|off") and not echoed("(blue glow)") and not echoed("never their contents"), "bare dp share dumps details instead of staying concise")
+calls = {}
+DarkPawns.command("share details")
+checkWidth("dp share details line")
+check(echoed("dp share combat on|off") and echoed("dp share prompt on|off") and echoed("dp share equipment on|off") and echoed("dp share inventory off|on") and echoed("dp share consume off|on") and echoed("dp share movement off|on") and echoed("dp share trade off|on") and echoed("dp share autoloot off|on") and echoed("dp share socials on|off") and echoed("dp share score standard|off|full") and echoed("dp share say mine|off"), "dp share details missing an exact change command")
+check(echoed("dp share food off|on"), "dp share details missing the food alias change command")
+check(echoed("dp share reset") and echoed("restore the defaults"), "dp share details missing the reset instruction")
+check(echoed("never their contents, weight or anything written on them"), "dp share details does not bound the inventory choice")
+check(echoed("never the input line") and echoed("full adds wealth and clan details") and echoed("excluding forced commands and server aliases") and echoed("no server aliases or freeform emotes") and echoed("(blue glow), (yellow glow), (glowing) after a named item's name"), "dp share details dropped a consent qualifier")
+check(echoed("never what it held or what it did to you") and echoed("never a door's name") and echoed("never prices, your purse or the shopkeeper's words") and echoed("never coins or whose corpse"), "dp share details dropped an everyday consent qualifier")
 s.combat = "off"; s.prompt = "off"; s.equipment = "off"; s.inventory = "off"; s.consume = "off"; s.movement = "off"; s.trade = "off"; s.autoloot = "off"; s.socials = "off"; s.score = "standard"; s.say = "mine"
 calls = {}
 DarkPawns.command("share")
-checkWidth("longest-value dp share line", false)
+checkWidth("longest-value dp share line")
 calls = {}
 DarkPawns.command("live Raid")
-checkWidth("dp live sharing row", true)
-check(echoed("dp share inventory off|on") and echoed("never their contents, weight or anything written on them"), "dp live sharing block missing inventory choice or bound")
+checkWidth("dp live review line")
+check(echoed("Inventory OFF") and echoed("Food and drink OFF") and not echoed("allow_clips") and not echoed("dp share inventory"), "dp live review missing grouped choices, or leaking wire/detail dump")
 s.combat = "on"; s.prompt = "on"; s.equipment = "on"; s.inventory = "on"; s.consume = "on"; s.movement = "on"; s.trade = "on"; s.autoloot = "on"; s.socials = "on"; s.score = "full"; s.say = "off"
 calls = {}
 DarkPawns.command("share")
-checkWidth("alternate-value dp share line", false)
-check(echoed("inventory: on") and echoed("consume: on") and echoed("movement: on") and echoed("trade: on") and echoed("autoloot: on") and echoed("score: full") and echoed("say: off"), "dp share shows wrong values")
+checkWidth("alternate-value dp share line")
+check(echoed("Inventory ON") and echoed("Food and drink ON") and echoed("Movement ON") and echoed("Trade ON") and echoed("Auto-loot ON") and echoed("Score FULL") and echoed("Own speech OFF"), "dp share shows wrong grouped values")
 `)
 	saved, err := os.ReadFile(path)
 	if err != nil {
@@ -1353,8 +1367,7 @@ check(not DarkPawns.mudcast.pendingAnnounceDiscord and not DarkPawns.mudcast.ann
 calls = {}
 DarkPawns.command("live Raid")
 check(not find("sendGMCP", "MUDcast"), "dp live sent before confirm")
-check(echoed("Discord announce: off") and echoed("announce_discord:false"), "default preview does not show Discord announce off")
-check(not echoed("announce_discord:true"), "default preview shows Discord announce on")
+check(echoed("Discord announcement: OFF") and not echoed("announce_discord"), "default preview does not show Discord announcement off in plain language")
 check(DarkPawns.mudcast.pendingAnnounceDiscord == false, "plain dp live armed Discord announce")
 calls = {}
 DarkPawns.command("live confirm")
@@ -1370,11 +1383,11 @@ local m = DarkPawns.mudcast
 calls = {}
 DarkPawns.command("live discord on Raid")
 check(not find("sendGMCP", "MUDcast"), "dp live discord sent before confirm")
-check(echoed("Discord announce: on") and echoed("announce_discord:true"), "discord-on preview missing")
-check(echoed("If the server operator has enabled Discord go-live announcements"), "disclosure is not conditional on the operator switch")
-check(echoed("may post one line") and echoed("public character name") and echoed("hub watch link"), "disclosure does not say what may be posted")
-check(echoed("Never the title, a room, or anything from the stream"), "disclosure does not bound the announcement")
-check(echoed("for this stream only and is not saved"), "disclosure does not limit the choice to this stream")
+check(echoed("Discord announcement: ON") and not echoed("announce_discord"), "discord-on preview missing")
+check(echoed("server operator has enabled announcements"), "disclosure is not conditional on the operator switch")
+check(echoed("may post your") and echoed("character name and watch link"), "disclosure does not say what may be posted")
+check(echoed("title, a room, or anything from the stream"), "disclosure does not bound the announcement")
+check(echoed("this stream only, not saved"), "disclosure does not limit the choice to this stream")
 check(m.pendingAnnounceDiscord == true and m.pendingAllowClips == false, "discord-on review armed the wrong options")
 calls = {}
 DarkPawns.command("live confirm")
@@ -1400,7 +1413,7 @@ pairError()
 
 calls = {}
 DarkPawns.command("live discord off Raid4")
-check(echoed("Discord announce: off") and m.pendingAnnounceDiscord == false, "discord-off preview mismatch")
+check(echoed("Discord announcement: OFF") and m.pendingAnnounceDiscord == false, "discord-off preview mismatch")
 DarkPawns.command("live confirm")
 check(find("sendGMCP", '"announce_discord":false') and find("sendGMCP", '"title":"Raid4"}'), "discord-off payload mismatch")
 pairError()
@@ -1490,7 +1503,7 @@ local m = DarkPawns.mudcast
 check(not m.pendingAnnounceDiscord and not m.announceDiscord, "Discord announce choice survived a reload")
 calls = {}
 DarkPawns.command("live Raid")
-check(echoed("Discord announce: off"), "reloaded preview is not off by default")
+check(echoed("Discord announcement: OFF"), "reloaded preview is not off by default")
 `)
 	saved, err := os.ReadFile(filepath.Join(home, "darkpawns-mudcast-share.txt"))
 	if err != nil {
@@ -1498,5 +1511,332 @@ check(echoed("Discord announce: off"), "reloaded preview is not off by default")
 	}
 	if strings.Contains(string(saved), "announce") {
 		t.Errorf("saved preferences carry a Discord announce choice: %q", saved)
+	}
+}
+
+// TestMUDcastShareCompactUX: the compact accessible follow-up. A single
+// change prints one specific line and no menu; bare "dp share" prints
+// grouped actual states; "dp share details" keeps the full explanations;
+// "dp share gameplay" sets the five extra categories together, lists
+// each change and preserves every other choice (score and own speech
+// included); "food" aliases consume. Viewing sends nothing and keeps a
+// pending review, while saved changes still cancel it, warn that a
+// requested stream is unchanged, and warn on a failed save. The
+// "dp live" review is concise plain language at 80 columns with no wire
+// syntax. Synthetic fixtures only: the stub records GMCP, nothing is
+// broadcast.
+func TestMUDcastShareCompactUX(t *testing.T) {
+	_, scripts, err := Scripts(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	L := lua.NewState()
+	defer L.Close()
+	L.SetGlobal("mudletHome", lua.LString(home))
+	if err := L.DoString(mudletStub); err != nil {
+		t.Fatal(err)
+	}
+	for _, script := range scripts {
+		if err := L.DoString(script.Source); err != nil {
+			t.Fatalf("%s fails on load: %v", script.Name, err)
+		}
+	}
+	const scenario = `
+local function check(ok, msg) if not ok then error(msg, 2) end end
+local s = DarkPawns.mudcast.sharing
+local function echoed(text)
+  for _, c in ipairs(calls) do
+    if c.name == "cecho" and c.args[1]:find(text, 1, true) then return true end
+  end
+  return false
+end
+local function outbound()
+  local n = 0
+  for _, c in ipairs(calls) do
+    if c.name == "sendGMCP" or c.name == "send" then n = n + 1 end
+  end
+  return n
+end
+local function visibleLines()
+  local lines = {}
+  for _, c in ipairs(calls) do
+    if c.name == "cecho" then
+      local visible = c.args[1]:gsub("<[^>]*>", "")
+      for line in (visible .. "\n"):gmatch("(.-)\n") do
+        if #line > 0 then table.insert(lines, line) end
+      end
+    end
+  end
+  return lines
+end
+local function checkWidth(label)
+  for _, line in ipairs(visibleLines()) do
+    check(#line <= 80, label .. " exceeds 80 columns (" .. #line .. "): " .. line)
+  end
+end
+local function pairError()
+  gmcp.MUDcast = { Error = { code = "pair_failed", message = "cancelled" } }
+  fire("gmcp.MUDcast.Error")
+end
+
+-- One specific line, no menu dump, nothing outbound.
+calls = {}
+DarkPawns.command("share consume on")
+local lines = visibleLines()
+check(#lines == 1 and lines[1] == "[MUDcast] Food and drink (consume): ON for next stream.", "single change did not print exactly its one line: " .. table.concat(lines, " | "))
+check(outbound() == 0 and s.consume == "on", "single change sent something, or did not take")
+
+calls = {}
+DarkPawns.command("share food off")
+lines = visibleLines()
+check(#lines == 1 and lines[1] == "[MUDcast] Food and drink (consume): OFF for next stream.", "food alias line wrong")
+check(s.consume == "off" and s.food == nil and outbound() == 0, "food alias set a non-canonical key or sent something")
+calls = {}
+DarkPawns.command("share FOOD ON")
+check(s.consume == "on" and echoed("Food and drink (consume): ON"), "uppercase food alias did not take")
+
+calls = {}
+DarkPawns.command("share score full")
+lines = visibleLines()
+check(#lines == 1 and lines[1] == "[MUDcast] Score (score): FULL for next stream.", "score change line wrong")
+calls = {}
+DarkPawns.command("share say off")
+lines = visibleLines()
+check(#lines == 1 and lines[1] == "[MUDcast] Own speech (say): OFF for next stream.", "say change line wrong")
+DarkPawns.command("share prompt off")
+
+-- Gameplay sets the five together, lists each, preserves the rest.
+calls = {}
+DarkPawns.command("share gameplay")
+lines = visibleLines()
+check(#lines == 7, "gameplay printed " .. #lines .. " lines, want heading + five + unchanged")
+check(lines[2] == "[MUDcast] Inventory (inventory): ON for next stream.", "gameplay inventory line wrong")
+check(lines[3] == "[MUDcast] Food and drink (consume): ON for next stream.", "gameplay consume line wrong")
+check(lines[4] == "[MUDcast] Movement (movement): ON for next stream.", "gameplay movement line wrong")
+check(lines[5] == "[MUDcast] Trade (trade): ON for next stream.", "gameplay trade line wrong")
+check(lines[6] == "[MUDcast] Auto-loot (autoloot): ON for next stream.", "gameplay autoloot line wrong")
+check(lines[7] == "[MUDcast] Other choices unchanged.", "gameplay did not state other choices unchanged")
+check(s.inventory == "on" and s.consume == "on" and s.movement == "on" and s.trade == "on" and s.autoloot == "on", "gameplay did not turn the five on")
+check(s.score == "full" and s.say == "off" and s.prompt == "off" and s.combat == "on", "gameplay changed a choice outside the five (score/say especially)")
+check(s.gameplay == nil and outbound() == 0, "gameplay stored a group key or sent something")
+calls = {}
+DarkPawns.command("share gameplay off")
+check(echoed("Inventory (inventory): OFF") and echoed("Auto-loot (autoloot): OFF"), "gameplay off did not list the five off")
+check(s.inventory == "off" and s.consume == "off" and s.score == "full" and s.say == "off", "gameplay off changed the wrong choices")
+calls = {}
+DarkPawns.command("share gameplay yes")
+check(echoed("nothing changed") and s.inventory == "off" and outbound() == 0, "an invalid gameplay value changed something")
+
+-- Reset is one summary line on the happy path and restores defaults.
+calls = {}
+DarkPawns.command("share reset")
+lines = visibleLines()
+check(#lines == 1 and lines[1] == "[MUDcast] Sharing reset to defaults for next stream.", "reset did not print exactly its one line")
+check(s.combat == "on" and s.score == "standard" and s.say == "mine" and s.inventory == "off" and s.consume == "off", "reset did not restore defaults")
+check(outbound() == 0, "reset sent something")
+
+-- Viewing keeps a pending review; details keeps every qualifier.
+DarkPawns.command("live Raid")
+check(DarkPawns.mudcast.pending, "setup did not arm a review")
+calls = {}
+DarkPawns.command("share")
+lines = visibleLines()
+check(#lines == 6, "bare dp share printed " .. #lines .. " lines, want 6 concise lines")
+checkWidth("bare dp share")
+check(echoed("Combat ON, Prompt ON, Equipment ON, Socials ON") and echoed("Gameplay: Inventory OFF, Food and drink OFF") and echoed("Movement OFF, Trade OFF, Auto-loot OFF") and echoed("Score STANDARD. Own speech MINE"), "bare dp share missing grouped actual states")
+check(not echoed("on|off") and not echoed("(blue glow)") and not echoed("never their contents"), "bare dp share dumped details")
+check(DarkPawns.mudcast.pending and outbound() == 0, "bare dp share cancelled a review or sent something")
+calls = {}
+DarkPawns.command("share details")
+lines = visibleLines()
+check(#lines >= 30, "dp share details printed only " .. #lines .. " lines, want the full explanations")
+checkWidth("dp share details")
+check(echoed("dp share combat on|off") and echoed("dp share say mine|off") and echoed("(blue glow), (yellow glow), (glowing) after a named item's name") and echoed("never prices, your purse or the shopkeeper's words"), "dp share details dropped full explanations")
+check(echoed("dp share food off|on"), "dp share details missing the food alias change command")
+check(DarkPawns.mudcast.pending and outbound() == 0, "dp share details cancelled a review or sent something")
+-- The preserved review still confirms with exactly the frozen defaults.
+calls = {}
+DarkPawns.command("live confirm")
+check(echoed("Requesting pairing code") and outbound() == 1, "confirm after viewing did not send the one pairing request")
+for _, c in ipairs(calls) do
+  if c.name == "sendGMCP" then
+    check(c.args[1]:find('"sharing":{"autoloot":false,"channels":false,"combat":true,"consume":false,"equipment":true,"inventory":false,"movement":false,"prompt":true,"say":"mine","score":"standard","socials":true,"trade":false}', 1, true), "confirm after viewing sent wrong sharing: " .. c.args[1])
+  end
+end
+pairError()
+
+-- A gameplay change cancels a pending review like any other change.
+DarkPawns.command("live Raid2")
+calls = {}
+DarkPawns.command("share gameplay on")
+check(echoed("earlier review is cancelled") and not DarkPawns.mudcast.pending, "gameplay kept the old review")
+calls = {}
+DarkPawns.command("live confirm")
+check(outbound() == 0 and not DarkPawns.mudcast.pending, "confirm after a gameplay change sent without review")
+
+-- Confirmation refusals fit 80 columns too, and a confirm while pairing
+-- or already live says so instead of asking for a review.
+calls = {}
+DarkPawns.command("live confirm")
+checkWidth("nothing to confirm")
+check(echoed("Nothing to confirm: no reviewed stream is pending") and outbound() == 0 and not DarkPawns.mudcast.pending, "nothing-to-confirm refusal wrong")
+DarkPawns.command("live RaidC")
+calls = {}
+DarkPawns.command("live confirm Other")
+checkWidth("title changed confirm")
+check(echoed("Title changed since review -- nothing was sent") and outbound() == 0 and DarkPawns.mudcast.pendingTitle == "Other", "changed-title refusal wrong")
+pairError()
+calls = {}
+DarkPawns.command("live confirm Fresh")
+checkWidth("nothing reviewed confirm")
+check(echoed("Nothing reviewed yet -- nothing was sent") and outbound() == 0 and DarkPawns.mudcast.pending and DarkPawns.mudcast.pendingTitle == "Fresh", "nothing-reviewed re-preview wrong")
+pairError()
+DarkPawns.command("live RaidP")
+DarkPawns.command("live confirm")
+check(DarkPawns.mudcast.pairing, "setup did not enter pairing for confirm refusal")
+calls = {}
+DarkPawns.command("live confirm")
+checkWidth("confirm while pairing")
+check(echoed("Pairing already in progress -- nothing was sent") and outbound() == 0, "confirm while pairing not refused specifically")
+pairError()
+gmcp.MUDcast = { Status = { state = "live", mask = "none", effective_delay_sec = 30 } }
+calls = {}
+fire("gmcp.MUDcast.Status")
+checkWidth("live without granted report")
+check(echoed("did NOT confirm a sharing scope"), "unconfirmed granted report missing")
+calls = {}
+DarkPawns.command("live confirm")
+checkWidth("confirm while live")
+check(echoed("Already live -- nothing was sent") and outbound() == 0, "confirm while live not refused specifically")
+gmcp.MUDcast = { Status = { state = "stopped", mask = "none" } }
+fire("gmcp.MUDcast.Status")
+
+-- While pairing, a change warns the requested stream is unchanged.
+DarkPawns.command("live Raid3")
+DarkPawns.command("live confirm")
+check(DarkPawns.mudcast.pairing, "setup did not enter pairing")
+calls = {}
+DarkPawns.command("share trade on")
+check(echoed("Trade (trade): ON for next stream") and echoed("already requested is NOT changed"), "change while pairing missed the unchanged warning")
+check(outbound() == 0, "dp share while pairing sent something")
+pairError()
+
+-- A failed save still warns, keeps the choice only in memory, and
+-- still cancels the pending review.
+DarkPawns.command("live Raid4")
+local homeDir = mudletHome
+local blocker = io.open(homeDir .. "/blocker", "w")
+check(blocker ~= nil, "setup could not create the blocker file")
+blocker:write("x")
+blocker:close()
+mudletHome = homeDir .. "/blocker"
+calls = {}
+DarkPawns.command("share movement on")
+check(echoed("Movement (movement): ON for next stream"), "failed-save change line missing")
+check(echoed("Could not save them to this profile") and echoed("earlier review is cancelled"), "failed save missed its warning or kept the review")
+check(s.movement == "on" and not DarkPawns.mudcast.pending and outbound() == 0, "failed save did not keep the in-memory choice, review, or sent something")
+mudletHome = homeDir
+
+-- Reset also cancels a pending review.
+DarkPawns.command("live Raid5")
+calls = {}
+DarkPawns.command("share reset")
+check(echoed("Sharing reset to defaults") and echoed("earlier review is cancelled") and not DarkPawns.mudcast.pending, "reset kept the old review")
+
+-- The live review: concise, plain, 80 columns, no wire syntax, with
+-- title, grouped choices, score/speech meanings, exclusions, clips,
+-- conditional Discord, delay, details and confirm all stated.
+s.score = "full"; s.say = "mine"; s.inventory = "on"
+calls = {}
+DarkPawns.command("live clips on discord on Boss Raid")
+lines = visibleLines()
+checkWidth("dp live review")
+check(#lines <= 38, "dp live review printed " .. #lines .. " lines, want concise (<=38)")
+check(outbound() == 0, "dp live review sent something")
+check(echoed("Title: Boss Raid"), "review missing exact title")
+check(echoed("Score FULL also lets viewers see wealth and clan details"), "review missing full-score meaning")
+check(echoed("Own speech MINE: viewers see what your character says aloud"), "review missing own-speech meaning")
+check(echoed("Never included: anyone else's speech, public channels, tells,") and echoed("snoop feeds") and echoed("switched-body output"), "review missing exclusions")
+check(echoed("Clips: ON -- viewers may save clips"), "review missing clips-on meaning")
+check(echoed("Discord announcement: ON") and echoed("server operator has enabled announcements") and echoed("character name and watch link"), "review missing conditional Discord meaning")
+check(echoed("after the enforced") and echoed("delay (shown once live)"), "review missing the delay")
+check(echoed("dp share details") and echoed("Type dp live confirm"), "review missing details/confirm pointers")
+for _, wire in ipairs({"allow_clips", "announce_discord", "Char.Vitals", "Char.Status", "Char.Combat", "Room.Info", "Comm.Channel", "Group.Info", "Char.Items", "Room.Entities", "MUDcast.Pair", "on|off", "GMCP"}) do
+  check(not echoed(wire), "review contains wire syntax: " .. wire)
+end
+check(DarkPawns.mudcast.pendingAllowClips == true and DarkPawns.mudcast.pendingAnnounceDiscord == true, "review did not arm clips+Discord")
+
+calls = {}
+s.score = "off"; s.say = "off"
+DarkPawns.command("live")
+checkWidth("dp live review (score/say off)")
+check(echoed("Title: (none)") and echoed("Score OFF: viewers cannot see your score") and echoed("Own speech OFF: viewers cannot see your room speech"), "review with score/say off states the wrong meanings")
+check(not echoed("says aloud"), "review with say off still promises own speech")
+
+-- A very long title wraps inside 80 columns and stays exact in state.
+local longTitle = string.rep("word", 30)
+calls = {}
+DarkPawns.mudcast.askLive(longTitle, false, false)
+checkWidth("dp live review (long title)")
+check(echoed("Title: wordwordword") and DarkPawns.mudcast.pendingTitle == longTitle, "long title not stated exactly or not wrapped")
+pairError()
+
+-- An uppercase argument, as captured from "DP ...", still routes in Lua
+-- (the alias regex itself is covered in TestPackageXMLRoundTrips).
+calls = {}
+DarkPawns.command("LIVE CLIPS ON Upper Raid")
+check(DarkPawns.mudcast.pendingTitle == "Upper Raid" and DarkPawns.mudcast.pendingAllowClips == true and outbound() == 0, "uppercase LIVE argument did not arm the reviewed title and clips")
+pairError()
+
+-- A title containing <>: cecho would act on those characters, so the
+-- preview strips them. The stripped title is the one armed and sent, so
+-- exactly the approved (previewed) title is sent -- never the raw one.
+calls = {}
+DarkPawns.command("live a<b>c Raid")
+checkWidth("dp live review (angle title)")
+check(echoed("Title: abc Raid") and DarkPawns.mudcast.pendingTitle == "abc Raid" and outbound() == 0, "angle title preview and armed title differ")
+calls = {}
+DarkPawns.command("live confirm a<b>c Raid")
+check(outbound() == 0 and echoed("Title changed since review") and DarkPawns.mudcast.pendingTitle == "abc Raid", "confirm naming the raw angle title sent a title other than the previewed one")
+calls = {}
+DarkPawns.command("live confirm abc Raid")
+check(outbound() == 1 and echoed("Requesting pairing code"), "confirm naming the previewed title did not send")
+for _, c in ipairs(calls) do
+  if c.name == "sendGMCP" then
+    check(c.args[1]:find('"title":"abc Raid"', 1, true), "sent title differs from the previewed title: " .. c.args[1])
+    check(not c.args[1]:find('"title":"a<b>c Raid"', 1, true), "sent the raw angle title instead of the previewed one")
+  end
+end
+pairError()
+calls = {}
+DarkPawns.command("live <>")
+check(DarkPawns.mudcast.pendingTitle == "" and echoed("Title: (none)") and outbound() == 0, "angle-only title did not become the previewed none title")
+calls = {}
+DarkPawns.command("live confirm")
+check(outbound() == 1, "confirm of the angle-only (none) title did not send")
+for _, c in ipairs(calls) do
+  if c.name == "sendGMCP" then
+    check(c.args[1]:find('"title":""', 1, true), "angle-only title sent a non-empty title: " .. c.args[1])
+  end
+end
+pairError()
+`
+	if err := L.DoString(scenario); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(filepath.Join(home, "darkpawns-mudcast-share.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"score=standard\n", "say=mine\n", "movement=off\n", "inventory=off\n"} {
+		if !strings.Contains(string(saved), line) {
+			t.Errorf("saved preferences lack %q after final reset: %q", line, saved)
+		}
+	}
+	for _, bad := range []string{"food=", "gameplay=", "announce"} {
+		if strings.Contains(string(saved), bad) {
+			t.Errorf("saved preferences carry non-canonical key %q: %q", bad, saved)
+		}
 	}
 }

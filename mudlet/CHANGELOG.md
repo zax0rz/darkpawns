@@ -4,6 +4,34 @@ Every change to `src/` bumps `VERSION` and adds an entry here. The server
 announces the version through GMCP `Client.GUI`, and Mudlet reinstalls the
 package when it changes, so an unbumped change never reaches players.
 
+## 1.7.1 (unreleased)
+
+- Compact, accessible sharing controls: `dp share` now prints grouped
+  choices in a few short lines, and `dp share details` keeps the full
+  explanations. Changing one choice prints one specific line (for
+  example `[MUDcast] Food and drink (consume): ON for next stream.`),
+  with no menu dump. `dp share food` is an alias for `consume`, now
+  shown in `dp` help (`dp share food on|off`) and in `dp share details`.
+- The `dp` alias accepts any case (`DP`, `Dp`, `dP`); the argument's
+  case is preserved for titles. A `dp live` title containing `<` or `>`
+  previews with those characters stripped (cecho safety) and exactly
+  that previewed title is armed and sent on confirm.
+- `dp share gameplay [on|off]` sets Inventory, Food and drink,
+  Movement, Trade and Auto-loot together (bare `gameplay` means on),
+  lists each choice, and leaves every other choice — including score
+  and own speech — unchanged.
+- Confirmation refusals (`dp live confirm` with nothing pending, a
+  changed title while confirming, and a confirm while pairing or
+  already live) and the "server did not confirm a sharing scope" report
+  now fit 80 columns like the review; a confirm while pairing or live
+  says so directly instead of asking for a fresh review.
+- The `dp live` review is concise plain language wrapped at 80 columns
+  with no wire names: it states the title, grouped choices, the
+  privacy meaning of full score and own speech, what is never
+  included, clips, the conditional Discord announcement and the
+  enforced delay, and how to see details or confirm. Consent
+  mechanics are unchanged.
+
 ## 1.7.0 (unreleased)
 
 - Use `dp share` to review sharing choices in an 80-column window.

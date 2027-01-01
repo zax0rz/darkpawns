@@ -364,7 +364,7 @@ func TestMUDcastStatsEquipmentNamesOnlyThePrototype(t *testing.T) {
 	}
 	assertNameStreamCarriesNoMarker(t, nameStreamText, "equipment text")
 
-	frame, ok := mudcastEventText(MUDcastEventEquipment, mudcastStatsEquipmentText(p))
+	frame, ok := mudcastEventText(mudcastStatsEquipmentText(p))
 	if !ok {
 		t.Fatal("the equipment text did not fit one frame")
 	}
@@ -653,17 +653,17 @@ func TestMUDcastStatsEquipmentNameStreamsThroughTheLane(t *testing.T) {
 	if after := playerText(t, s); after != before {
 		t.Fatalf("the player's equipment bytes changed under a live stream\n--- with stream ---\n%s\n--- without ---\n%s", after, before)
 	}
-	const want = "\x1b[32mYou are using:\x1b[0m\r\n" +
-		"\x1b[32m<used as light>      a brass lantern (glowing)\x1b[0m\r\n" +
-		"\x1b[32m<worn on body>       Something.\x1b[0m\r\n" +
-		"\x1b[32m<worn on feet>       Something.\x1b[0m\r\n" +
-		"\x1b[32m<wielded>            Something.\x1b[0m\r\n" +
-		"\x1b[32m<worn on face>       Something.\x1b[0m\r\n"
+	const want = "You are using:\r\n" +
+		"<used as light>      a brass lantern (\x1b[37mglowing\x1b[0m)\r\n" +
+		"<worn on body>       Something.\r\n" +
+		"<worn on feet>       Something.\r\n" +
+		"<wielded>            Something.\r\n" +
+		"<worn on face>       Something.\r\n"
 	frame := waitMUDcastOutput(t, hub)
 	if frame != want {
 		t.Fatalf("equipment frame = %q, want %q", frame, want)
 	}
-	assertStreamTextIsClean(t, "equipment frame", withoutInk(frame))
+	assertStreamTextIsClean(t, "equipment frame", withoutGlowInk(frame))
 	assertNoMUDcastOutput(t, hub, "one command is one frame")
 
 	// No frame of any kind, from the pairing to now, carries a custom name.

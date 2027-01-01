@@ -57,6 +57,25 @@ local function parseLiveOptions(rest, restLower)
   return rest, clips, announce
 end
 
+-- A confirm while pairing or live can never send: the pending review was
+-- already consumed by the Pair request or by going live. Say which state
+-- refuses it, instead of the generic nothing-to-confirm text (which would
+-- send the player to "dp live" only to be refused there too). Prints the
+-- refusal and returns true when it applies; sends and arms nothing.
+local function refuseConfirmForState()
+  if DarkPawns.mudcast.pairing then
+    cecho("\n<ansi_white>[ MUDcast ] Pairing already in progress -- nothing was sent.<reset>\n")
+    cecho("<ansi_white>[ MUDcast ] Enter the code at the hub, or type <yellow>dp stop<ansi_white> to cancel.<reset>\n")
+    return true
+  end
+  if DarkPawns.mudcast.state == "live" then
+    cecho("\n<ansi_white>[ MUDcast ] Already live -- nothing was sent.<reset>\n")
+    cecho("<ansi_white>[ MUDcast ] Type <yellow>dp stop<ansi_white> before starting a new stream.<reset>\n")
+    return true
+  end
+  return false
+end
+
 function DarkPawns.command(argument)
   local raw = (argument or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
   local lower = raw:lower()
@@ -88,24 +107,33 @@ function DarkPawns.command(argument)
     -- Discord announce (both off by default); sends nothing.
     DarkPawns.mudcast.askLive("", false, false)
   elseif lower == "live confirm" then
-    if DarkPawns.mudcast.pending then
+    if refuseConfirmForState() then
+      -- Pairing or live: refused above; nothing sent, nothing armed.
+    elseif DarkPawns.mudcast.pending then
       -- Send ONLY the previously reviewed title + clips + Discord choices.
       DarkPawns.mudcast.live(DarkPawns.mudcast.pendingTitle or "", DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     else
-      cecho("\n<ansi_white>[ MUDcast ] Nothing to confirm: no reviewed stream is pending, so nothing was sent. Type <yellow>dp live [title]<reset><ansi_white> (or <yellow>dp live clips [title]<reset><ansi_white> for clips, <yellow>dp live discord [title]<reset><ansi_white> for a Discord announcement) to review it first.<reset>\n")
+      cecho("\n<ansi_white>[ MUDcast ] Nothing to confirm: no reviewed stream is pending,<reset>\n")
+      cecho("<ansi_white>so nothing was sent. Type <yellow>dp live [title]<reset><ansi_white> to review it first.<reset>\n")
+      cecho("<ansi_white>For clips, type <yellow>dp live clips [title]<reset><ansi_white>; for a Discord announcement,<reset>\n")
+      cecho("<ansi_white>type <yellow>dp live discord [title]<reset><ansi_white>.<reset>\n")
     end
   elseif lower:sub(1, 13) == "live confirm " then
     -- Confirm-with-title sends only when it exactly matches the reviewed
     -- pending title (case preserved from raw). Any change is rejected --
     -- nothing is sent -- and re-previewed for a fresh review.
     local wanted = raw:sub(14)
-    if DarkPawns.mudcast.pending and wanted == (DarkPawns.mudcast.pendingTitle or "") then
+    if refuseConfirmForState() then
+      -- Pairing or live: refused above; nothing sent, nothing armed.
+    elseif DarkPawns.mudcast.pending and wanted == (DarkPawns.mudcast.pendingTitle or "") then
       DarkPawns.mudcast.live(wanted, DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     elseif DarkPawns.mudcast.pending then
-      cecho("\n<ansi_white>[ MUDcast ] Title changed since review -- nothing was sent. Review the new options, then confirm:<reset>\n")
+      cecho("\n<ansi_white>[ MUDcast ] Title changed since review -- nothing was sent.<reset>\n")
+      cecho("<ansi_white>[ MUDcast ] Review the new options, then confirm:<reset>\n")
       DarkPawns.mudcast.askLive(wanted, DarkPawns.mudcast.pendingAllowClips == true, DarkPawns.mudcast.pendingAnnounceDiscord == true)
     else
-      cecho("\n<ansi_white>[ MUDcast ] Nothing reviewed yet -- nothing was sent. Review these options first, then confirm:<reset>\n")
+      cecho("\n<ansi_white>[ MUDcast ] Nothing reviewed yet -- nothing was sent.<reset>\n")
+      cecho("<ansi_white>[ MUDcast ] Review these options first, then confirm:<reset>\n")
       DarkPawns.mudcast.askLive(wanted, false, false)
     end
   elseif lower:sub(1, 5) == "live " then
@@ -147,7 +175,11 @@ function DarkPawns.command(argument)
       { "dp clear chat", "clear the chat window" },
       { "dp tab <chat|room|gear>", "switch the lower dock tab" },
       { "dp map", "load world map (replaces hand-made)" },
-      { "dp share", "see/change MUDcast sharing; sends nothing" },
+      { "dp share", "grouped sharing choices; sends nothing" },
+      { "dp share details", "full sharing explanations; sends nothing" },
+      { "dp share gameplay [on|off]", "five gameplay choices on/off together" },
+      { "dp share food on|off", "Food and drink (consume alias)" },
+      { "dp share reset", "restore sharing defaults" },
       { "dp live [title]", "review a live stream; sends nothing" },
       { "dp live clips [on|off] [title]", "review with clips on/off (bare = on)" },
       { "dp live discord [on|off] [title]", "review Discord announce on/off (bare = on)" },

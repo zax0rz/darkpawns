@@ -551,16 +551,16 @@ func TestCaptureMUDcastEventScopeAndSafety(t *testing.T) {
 	s, _ := pairMUDcastLive(t, hub, 0, policyTestSharing)
 
 	// Allowed categories, as the stream renders them: sanitized, trimmed,
-	// one trusted colour per painted category, CRLF-terminated.
+	// default colour whatever the category, CRLF-terminated.
 	for _, tc := range []struct {
 		category, text, want string
 	}{
-		{MUDcastEventCombat, "You pound the rat hard.\r\nThe rat is dead!\r\n", "\x1b[31mYou pound the rat hard.\x1b[0m\r\n\x1b[31mThe rat is dead!\x1b[0m\r\n"},
+		{MUDcastEventCombat, "You pound the rat hard.\r\nThe rat is dead!\r\n", "You pound the rat hard.\r\nThe rat is dead!\r\n"},
 		{MUDcastEventPrompt, "<100hp 50m 100mv>", "<100hp 50m 100mv>\r\n"},
-		{MUDcastEventEquipment, "You are using:\r\n  a wooden sword\r\n", "\x1b[32mYou are using:\x1b[0m\r\n\x1b[32ma wooden sword\x1b[0m\r\n"},
-		{MUDcastEventSocials, "Alice bows to you.", "\x1b[33mAlice bows to you.\x1b[0m\r\n"},
+		{MUDcastEventEquipment, "You are using:\r\n  a wooden sword\r\n", "You are using:\r\na wooden sword\r\n"},
+		{MUDcastEventSocials, "Alice bows to you.", "Alice bows to you.\r\n"},
 		{MUDcastEventScore, "Level: 5\r\n\r\nGold: 0\r\n", "Level: 5\r\nGold: 0\r\n"},
-		{MUDcastEventSaySelf, "You say, 'hello'", "\x1b[33mYou say, 'hello'\x1b[0m\r\n"},
+		{MUDcastEventSaySelf, "You say, 'hello'", "You say, 'hello'\r\n"},
 	} {
 		s.captureMUDcastEvent(s.player, tc.category, tc.text)
 		if got := waitMUDcastOutput(t, hub); got != tc.want {
@@ -569,16 +569,16 @@ func TestCaptureMUDcastEventScopeAndSafety(t *testing.T) {
 	}
 
 	// Everything the text can carry that a terminal acts on is removed;
-	// the only escapes left are the category's own colour and reset.
+	// no escape is left.
 	hostile := "\x1b]52;c;ZXhmaWxl\x07\x1b[41mBob\x1b[0m\x07\x1b(B says hi\x00\x7f\x9b\n\ttabbed"
 	s.captureMUDcastEvent(s.player, MUDcastEventSaySelf, hostile)
 	// The OSC paste, the background colour, the reset, the lone BEL, the
 	// charset selection, NUL, DEL and the C1 byte are all gone; the tab and
 	// the line break survive, as they do in the room view.
-	if got := waitMUDcastOutput(t, hub); got != "\x1b[33mBob says hi\x1b[0m\r\n\x1b[33mtabbed\x1b[0m\r\n" {
+	if got := waitMUDcastOutput(t, hub); got != "Bob says hi\r\ntabbed\r\n" {
 		t.Errorf("hostile say rendered %q", got)
 	}
-	// An unpainted category keeps no colour at all, not one its text named.
+	// The plain funnel keeps no colour at all, not one its text named.
 	s.captureMUDcastEvent(s.player, MUDcastEventScore, "\x1b[31mred\x1b[0m")
 	if got := waitMUDcastOutput(t, hub); got != "red\r\n" {
 		t.Errorf("score kept a colour from its text: %q", got)

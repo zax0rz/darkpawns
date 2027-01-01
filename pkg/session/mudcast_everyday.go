@@ -59,7 +59,7 @@ import (
 // an order) did not author the act, so nothing of it is offered.
 //
 // The text is plain. C prints every one of these lines without colour, so
-// the stream carries no colour for them either (mudcastEventSGR).
+// the stream carries no colour for them either (mudcastEventText).
 
 // mudcastEverydayOffered reports whether an everyday event for p may be read
 // at all: a stream is live, the session is playing its own, non-switched

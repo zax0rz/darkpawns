@@ -83,6 +83,7 @@ src/act.informative.c:do_gen_ps	pkg/session/gen_ps_cmds.go	cmdVersion	primary
 src/act.informative.c:do_help	pkg/session/cmd_info.go	cmdHelp	primary
 src/act.informative.c:do_inventory	pkg/game/item_views.go	(World).DoInventory	primary
 src/act.informative.c:do_inventory	pkg/session/mudcast_inventory.go	mudcastInventoryProjection	split
+src/act.informative.c:do_inventory	pkg/session/mudcast_inventory_render.go	mudcastInventoryStyled	split
 src/act.informative.c:do_look	pkg/game/look.go	(World).DoLookForSpell	primary
 src/act.informative.c:do_score	pkg/game/mob.go	positionStatus	primary
 src/act.informative.c:do_score	pkg/game/player.go	(Player).CarriedWeight	split

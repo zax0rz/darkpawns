@@ -100,7 +100,7 @@ func TestMUDcastStatsEquipmentGlowMatchesPlayerEquipment(t *testing.T) {
 			t.Fatal(err)
 		}
 		playerText = playerSink()
-		stream, ok := mudcastEventText(MUDcastEventEquipment, mudcastStatsEquipmentText(p))
+		stream, ok := mudcastEventText(mudcastStatsEquipmentText(p))
 		if !ok {
 			t.Fatalf("%s: the equipment text did not fit one frame", step)
 		}
@@ -229,14 +229,14 @@ func TestMUDcastStatsEquipmentGlowNegatives(t *testing.T) {
 	if want := "<wielded>            a blue ladle  (glowing)\r\n"; !strings.Contains(player, want) {
 		t.Fatalf("fixture: the player's equipment lacks %q: %q", want, player)
 	}
-	stream, _ := mudcastEventText(MUDcastEventEquipment, mudcastStatsEquipmentText(p))
+	stream, _ := mudcastEventText(mudcastStatsEquipmentText(p))
 	if !strings.Contains(withoutInk(stream), "<wielded>            a blue ladle  (glowing)\r\n") {
 		t.Fatalf("stream lacks the ladle's line as the player reads it: %q", stream)
 	}
 }
 
 // Through the lane: a stream granted equipment receives the glow, painted
-// as the lane paints equipment, in one frame with the listing; the same
+// as the game paints it, in one frame with the listing; the same
 // capture publishes nothing without the grant.
 func TestMUDcastStatsEquipmentGlowStreamsThroughTheLane(t *testing.T) {
 	hub := newMockMUDcastHub(t, 1)
@@ -246,23 +246,24 @@ func TestMUDcastStatsEquipmentGlowStreamsThroughTheLane(t *testing.T) {
 	s.mudcast.sharing = MUDcastSharing{Equipment: true}
 	s.mudcast.mu.Unlock()
 
-	if err := s.player.Equipment.SetSlot(game.SlotWield, detailItem(99025, "a pale sword", detailFlagGlow)); err != nil {
+	if err := s.player.Equipment.SetSlot(game.SlotWield, detailItem(99025, "a pale sword", detailFlagGlow, detailFlagBless)); err != nil {
 		t.Fatal(err)
 	}
 	s.player.SetAffect(detailAffDetectMagic, true)
+	s.player.SetAffect(detailAffDetectAlign, true)
 	if err := s.player.Equipment.SetSlot(game.SlotBody, detailItem(99021, "a felt vest", detailFlagMagic, detailFlagHum)); err != nil {
 		t.Fatal(err)
 	}
 
 	s.captureMUDcastStatsEquipment(s.player)
 	stream := detailOutput(t, hub)
-	want := "\x1b[32mYou are using:\x1b[0m\r\n" +
-		"\x1b[32m<worn on body>       a felt vest (yellow glow)\x1b[0m\r\n" +
-		"\x1b[32m<wielded>            a pale sword (glowing)\x1b[0m\r\n"
+	want := "You are using:\r\n" +
+		"<worn on body>       a felt vest (\x1b[33myellow glow\x1b[0m)\r\n" +
+		"<wielded>            a pale sword (\x1b[34mblue glow\x1b[0m) (\x1b[37mglowing\x1b[0m)\r\n"
 	if stream != want {
 		t.Fatalf("equipment frame = %q, want %q", stream, want)
 	}
-	assertStreamTextIsClean(t, "equipment frame", withoutInk(stream))
+	assertStreamTextIsClean(t, "equipment frame", withoutGlowInk(stream))
 
 	// Without the grant the same capture is silent.
 	s.mudcast.mu.Lock()
