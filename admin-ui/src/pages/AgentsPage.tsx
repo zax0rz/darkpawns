@@ -21,6 +21,12 @@ function timeAgo(dateStr: string): string {
   return `${diffDay}d ago`;
 }
 
+// Statuses are stored as free strings, so a value outside the offered list
+// has no item to portal into the trigger; show the raw value instead.
+function statusLabel(options: readonly { value: string; label: string }[], value: string): string {
+  return options.find((option) => option.value === value)?.label ?? value;
+}
+
 function AgentCard({ agent, onStatus }: { agent: AgentStatus; onStatus: (agentID: string, status: string) => void }) {
   const statusColor =
     agent.status === 'active'
@@ -58,8 +64,8 @@ function AgentCard({ agent, onStatus }: { agent: AgentStatus; onStatus: (agentID
       <div className="mt-4 text-xs text-ink-muted">
         <span className="mb-1 block">Set status</span>
         <Select value={agent.status} onValueChange={(value) => onStatus(agent.agent_id, value)}>
-          <SelectTrigger aria-label={`Status for ${agent.name}`} size="sm" className="w-full bg-paper text-xs text-ink">
-            <SelectValue />
+          <SelectTrigger aria-label={`Set status for ${agent.name}`} size="sm" className="w-full bg-paper text-xs text-ink">
+            <SelectValue>{statusLabel(AGENT_STATUSES, agent.status)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {AGENT_STATUSES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
@@ -102,8 +108,8 @@ function FindingRow({ finding, onStatus }: { finding: Finding; onStatus: (id: nu
       <TableCell className="px-4 py-3 text-ink-muted text-xs">{finding.source}</TableCell>
       <TableCell className="px-4 py-3">
         <Select value={finding.status} onValueChange={(value) => onStatus(finding.id, value)}>
-          <SelectTrigger aria-label={`Status for ${finding.title}`} size="sm" className="bg-paper text-xs text-ink">
-            <SelectValue />
+          <SelectTrigger aria-label={`Set status for ${finding.title}`} size="sm" className="bg-paper text-xs text-ink">
+            <SelectValue>{statusLabel(FINDING_STATUSES, finding.status)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {FINDING_STATUSES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}

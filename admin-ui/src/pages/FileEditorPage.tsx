@@ -45,7 +45,8 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
   const [refusal, setRefusal] = useState('');
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [newName, setNewName] = useState('');
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePath, setDeletePath] = useState<string | null>(null);
+  const filesHeadingRef = useRef<HTMLHeadingElement>(null);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
@@ -91,11 +92,13 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
     setDraft(file.data.content);
     setConflict(null);
     setRefusal('');
+    setDeletePath(null);
   } else if (resolution.data && !resolution.data.exists && resolution.data !== seededFrom) {
     setSeededFrom(resolution.data);
     setDirectory(parentDirectory(resolution.data.path));
     setOpen({ path: resolution.data.path, etag: null, serverContent: '' });
     setDraft('');
+    setDeletePath(null);
   }
 
   const writeAction: FileAction | undefined = listing.data?.actions?.find((action) => action.key === 'write');
@@ -163,6 +166,8 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
       setSearchParams({});
       queryClient.invalidateQueries({ queryKey: ['file-listing', root] });
       showToast(`${path} deleted`, 'success');
+      // The Delete button unmounted with the file; land on the file list.
+      filesHeadingRef.current?.focus();
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.status === 412) {
@@ -232,7 +237,7 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
       <div className="grid gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <aside className="border border-rule bg-paper-deep p-3">
           <div className="flex items-center justify-between border-b border-rule pb-3">
-            <h2 className="text-sm font-semibold text-ink">Files</h2>
+            <h2 ref={filesHeadingRef} tabIndex={-1} className="text-sm font-semibold text-ink outline-none">Files</h2>
             {isLua && directory && <Button variant="ghost" size="plain" type="button" className="text-xs text-accent hover:underline" onClick={() => setDirectory(parentDirectory(directory))}>Up</Button>}
           </div>
           {isLua && <p className="mt-2 break-all font-mono text-[11px] text-ink-muted">scripts/{directory}</p>}
@@ -288,18 +293,18 @@ export function FileEditorPage({ root }: { root: FileRoot }) {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="ghost" size="plain" type="button" disabled={!canWrite || (!dirty && !isNew) || save.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => save.mutate({ file: open, content: draft })} className="border border-accent bg-accent px-3 py-2 text-xs font-semibold uppercase tracking-wider text-paper hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-40">{save.isPending ? 'Saving…' : isNew ? 'Create' : 'Save'}</Button>
-                  {isLua && !isNew && <Button variant="ghost" size="plain" type="button" disabled={!canWrite || remove.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => setDeleteOpen(true)} className="border border-rule bg-paper px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40">Delete</Button>}
+                  {isLua && !isNew && <Button variant="ghost" size="plain" type="button" disabled={!canWrite || remove.isPending} title={canWrite ? undefined : `Requires ${writeRequirement}`} onClick={() => setDeletePath(open.path)} className="border border-rule bg-paper px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40">Delete</Button>}
                 </div>
               </div>
               {isLua && !isNew && (
                 <ConfirmDialog
-                  open={deleteOpen}
-                  onOpenChange={setDeleteOpen}
+                  open={deletePath !== null && deletePath === open.path}
+                  onOpenChange={(next) => { if (!next) setDeletePath(null); }}
                   title={`Delete scripts/${open.path}?`}
                   description="Anything in the world that runs this script will fail to load."
                   action="Delete script"
                   disabled={remove.isPending}
-                  onConfirm={() => { setDeleteOpen(false); remove.mutate(); }}
+                  onConfirm={() => { setDeletePath(null); remove.mutate(); }}
                 />
               )}
               {!canWrite && <div className="mb-3 border border-rule bg-paper-deep px-4 py-3 text-sm text-ink-muted">Read only. Editing this file requires <strong className="text-ink">{writeRequirement}</strong>.</div>}
