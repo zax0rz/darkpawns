@@ -3,7 +3,7 @@ title: "Play in Mudlet"
 description: "Set up Mudlet for Dark Pawns: connect over TLS, get the dock with your health, a map of the whole world and chat, and fix it if the dock goes missing."
 type: guide
 audience: players
-verified: v1.0.1
+verified: v1.0.7
 ---
 
 Mudlet is a free MUD client for Windows, macOS and Linux. The first time you connect it to Dark Pawns, it installs a package that adds a dock: your health, a map of the whole world, and a chat window. The game's text stays exactly what every other player sees.
@@ -47,6 +47,7 @@ The package adds one word, `dp`. Everything else you type goes to the game untou
 | `dp clear chat` | clear the chat window |
 | `dp map` | load the world map, replacing this profile's map |
 | `dp share` | review what a stream may include and change it (sends nothing) |
+| `dp share gameplay [on\|off]` | turn inventory, food and drink, movement, trade and auto-loot on or off together |
 | `dp live [title]` | preview a broadcast with your title, clips and Discord announce choices (sends nothing) |
 | `dp live confirm` | send the reviewed choices and ask for a hub pairing code |
 | `dp mask`, `dp blackout`, `dp unmask` | hide room and map data from viewers, suppress stream content, clear the mask |
@@ -58,18 +59,22 @@ The game's own `clear` sends terminal codes that Mudlet doesn't act on. Use `dp 
 
 ## Broadcast your session
 
+`dp share` shows your saved preferences. `dp live` previews one broadcast.
+Neither starts a stream. You approve it in your browser.
+
 If the server operator has set up a MUDcast hub, the Dark Pawns package can
 ask the server to broadcast your session. Streaming runs on the server, not
 in Mudlet, and viewers watch on the hub after a delay. The server default
 minimum delay is 30 seconds; the operator or the hub can set a longer one.
 
-1. Type `dp share` to check what your stream may include. Your choices are
-   saved in this Mudlet profile, and Mudlet sends nothing yet. The server
-   narrows them to what its own settings allow.
+1. Type `dp share` to see your saved choices. Use `dp share details` for
+   the full list. Mudlet saves changes in this profile. The server can
+   limit what you share.
 2. Type `dp live`, `dp live clips on` or `dp live discord on`, with a title
    you like after the command (for example `dp live Saturday run`). The
    package prints the exact choices for this stream. Clips and Discord
-   announcements are both off unless you turn them on here.
+   announcements are both off unless you turn them on for this broadcast.
+   For example, use `dp live discord on Saturday run` to request a post.
 3. Read the review, then type `dp live confirm`. Mudlet asks the server for
    a pairing code and shows the code with a hub web address. Open that
    address in your browser, check the domain, and enter the code on the
@@ -95,8 +100,11 @@ them.
 By default `combat`, `prompt`, `equipment` and `socials` are on, `score` is
 `standard`, and `say` is `mine` (your own room speech only). `inventory`,
 `consume`, `movement`, `trade` and `autoloot` start off and each needs both
-your `dp share` choice and the operator's setting. `say` `everyone` and
-public channels are never available.
+your `dp share` choice and the operator's setting. Type `dp share gameplay`
+or `dp share gameplay on` to turn all five on together, or
+`dp share gameplay off` to turn all five off together. Every other choice,
+including `score` and your own speech, stays unchanged. `say` `everyone`
+and public channels are never available.
 
 With `equipment` on, named items you can see are listed by their world short
 name along with the glow tags your own equipment screen shows you:
