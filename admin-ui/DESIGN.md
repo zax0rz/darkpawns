@@ -120,7 +120,8 @@ Below 768px a bottom navigation bar remains available. The toolbar is 3rem high;
 working-area padding changes from 1rem to 1.5rem at 768px. Inside `<main>`,
 standard pages sit in a centered `72rem` (`max-w-6xl`) container matching the
 main site's `--max-width`, form-heavy pages (`Configuration`, `Notifications`,
-`Builder guide`, `Updates`) tighten to `64rem` (`max-w-5xl`), `Logs` widens to
+`Builder guide`, `Updates`) tighten to `64rem` (`max-w-5xl`), `Logs`, `MOTD`,
+and the workshop script/text editors widen to
 `80rem` (`max-w-7xl`), and `Terminal` stays full-bleed so wide viewports never
 stretch controls across the screen. Wide tables scroll within the working area.
 Role-filtered groups and primary save placement remain.

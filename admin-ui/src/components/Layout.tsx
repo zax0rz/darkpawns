@@ -93,10 +93,14 @@ export function Layout() {
 
   const isMobile = breakpoint === 'mobile';
   const isTablet = breakpoint === 'tablet';
+  const normalizedPathname = pathname.replace(/\/+$/, '') || '/';
   const mainContainerClass =
-    pathname === '/admin/webclient'
+    normalizedPathname === '/admin/webclient'
       ? 'h-full w-full'
-      : pathname === '/admin/operations/logs'
+      : normalizedPathname === '/admin/operations/logs' ||
+          normalizedPathname === '/admin/staff/motd' ||
+          normalizedPathname === '/admin/workshop/scripts' ||
+          normalizedPathname === '/admin/workshop/text'
         ? 'mx-auto w-full max-w-7xl'
         : 'mx-auto w-full max-w-6xl';
 
