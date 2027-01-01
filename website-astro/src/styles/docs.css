@@ -34,6 +34,7 @@
   --sl-color-hairline-shade: var(--ink);
   --sl-content-width: 45rem;
   --sl-sidebar-width: 17rem;
+  --docs-shell-max: 90rem;
   --sl-nav-height: 8.66rem;
   --sl-text-h1: clamp(2.25rem, 4.5vw, 3.25rem);
   --sl-line-height: 1.65;
@@ -125,3 +126,22 @@ starlight-tabs [role='tab'] { white-space: nowrap; }
 /* Starlight rounds its link cards; ours are ruled boxes like the rest of the site. */
 .sl-link-card { border-color: var(--rule); border-radius: 2px; }
 .card-grid { margin-bottom: var(--space-md-plus); }
+
+/* Keep the three-column reading spread anchored together on ultrawide screens
+   instead of pinning the sidebars to opposite viewport edges. */
+@media (min-width: 90rem) {
+  .main-frame {
+    width: 100%;
+    max-inline-size: var(--docs-shell-max);
+    margin-inline: auto;
+  }
+
+  .sidebar-pane {
+    inset-inline-start: max(0px, calc((100% - var(--docs-shell-max)) / 2));
+    border-inline-start: 1px solid var(--ink);
+  }
+
+  .right-sidebar {
+    width: var(--sl-sidebar-width);
+  }
+}

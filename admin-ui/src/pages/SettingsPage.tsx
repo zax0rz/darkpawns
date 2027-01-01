@@ -257,7 +257,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <h1 className="text-2xl font-bold text-ink">Configuration</h1>
       <p className="text-sm text-ink-muted">Server settings. Secrets are stored encrypted and never shown again.</p>
 
