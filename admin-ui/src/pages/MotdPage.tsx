@@ -5,7 +5,8 @@ import { fileEditApi, type EditableFile } from '../api/fileedit';
 import { ApiError } from '../api/client';
 import { Input } from '../components/ui/input';
 import { Button } from '../components/ui/button';
-import { NativeSelect } from '../components/ui/select';
+import { Switch } from '../components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { MotdPreview } from '../components/MotdPreview';
 import { Skeleton } from '../components/Skeleton';
@@ -114,7 +115,7 @@ export function MotdPage() {
               <p className="text-xs text-ink-muted">Snippets only change your draft. Check the Discord invite before saving. If Notifications already adds the gossip notice, leave it out here.</p>
               <details className="text-sm"><summary className="cursor-pointer text-accent underline underline-offset-4">Color codes</summary><p className="mt-2 font-mono text-xs leading-relaxed">&amp;r red · &amp;g green · &amp;b blue · &amp;c cyan · &amp;m magenta · &amp;y yellow · &amp;w white · &amp;d black. Uppercase makes colors bright. &amp;n resets; &amp;&amp; prints &amp;.</p></details>
             </section>
-            <section className="min-w-0 space-y-3" aria-label="Live preview"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg">Telnet preview</h2><div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={colour} onChange={e => setColour(e.target.checked)} />Color</label><label className="sr-only" htmlFor="motd-columns">Preview width</label><NativeSelect id="motd-columns" value={columns} onChange={e => setColumns(Number(e.target.value))}>{[40, 80, 100].map(n => <option key={n} value={n}>{n} columns</option>)}</NativeSelect></div></div>
+            <section className="min-w-0 space-y-3" aria-label="Live preview"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg">Telnet preview</h2><div className="flex flex-wrap items-center gap-3"><label className="flex cursor-pointer items-center gap-2 text-sm"><Switch size="sm" aria-label="Color" checked={colour} onCheckedChange={checked => setColour(checked)} />Color</label><label className="sr-only" htmlFor="motd-columns">Preview width</label><Select value={String(columns)} onValueChange={value => setColumns(Number(value))}><SelectTrigger id="motd-columns" className="bg-paper"><SelectValue /></SelectTrigger><SelectContent>{[40, 80, 100].map(n => <SelectItem key={n} value={String(n)}>{n} columns</SelectItem>)}</SelectContent></Select></div></div>
               <MotdPreview text={doc.draft} columns={columns} colour={colour} /><p className="text-xs text-ink-muted">Lines wrap at the selected width, as in a telnet client. Scroll sideways on a narrow screen. Automatic notices are not included.</p>
             </section>
           </div>

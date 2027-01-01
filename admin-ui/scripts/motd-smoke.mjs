@@ -67,7 +67,8 @@ try {
   await page.getByRole('link', { name: 'Dashboard', exact: true }).first().click();
   await expect(page).toHaveURL(/\/admin\/staff\/motd$/);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByLabel('Preview width').selectOption('40');
+  await page.getByLabel('Preview width').click();
+  await page.getByRole('option', { name: '40 columns' }).click();
   await page.waitForTimeout(4000);
   await page.locator('main').evaluate(el => el.scrollTop = 0);
   await page.screenshot({ path: resolve(out, 'mobile.png'), fullPage: true });

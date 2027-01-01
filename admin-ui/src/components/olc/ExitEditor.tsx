@@ -1,6 +1,7 @@
 import { Button } from '../ui/button';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { NativeSelect } from '../ui/select';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { OlcExit, OlcRoom, RoomPatchOperation } from '../../api/olc';
 import type { OlcSchema } from '../../api/olc';
 import { ServerProposal } from './ServerProposal';
@@ -53,7 +54,7 @@ export function ExitEditor({ schema, room, dirty, disabled = false, onOperation 
               }}
               className="border border-rule bg-paper"
             >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
+              <summary id={`exit-${direction}-summary`} className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
                 <span>{exitTitle(direction)}</span>
                 <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                   {exit ? 'present' : 'empty'}
@@ -103,6 +104,8 @@ function ExitFields({
   disabled: boolean;
   onOperation: (operation: RoomPatchOperation) => void;
 }) {
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const purgeConfirmed = useRef(false);
   const commit = (kind: string, value: string) => {
     if (kind === 'set_exit_target' || kind === 'set_exit_key') {
       onOperation({ kind, direction, value: Number(value) });
@@ -179,14 +182,28 @@ function ExitFields({
         <Button variant="ghost" size="plain"
           type="button"
           disabled={disabled}
-          onClick={() => {
-            if (window.confirm(`Purge the ${direction} exit?`)) onOperation({ kind: 'purge_exit', direction });
-          }}
+          onClick={() => { purgeConfirmed.current = false; setPurgeOpen(true); }}
           className="border border-accent px-3 py-2 text-xs font-semibold uppercase tracking-wider text-accent hover:bg-accent hover:text-paper disabled:cursor-not-allowed disabled:opacity-50"
         >
           Purge exit
         </Button>
       </div>
+      <ConfirmDialog
+        open={purgeOpen}
+        onOpenChange={setPurgeOpen}
+        title={`Purge the ${direction} exit?`}
+        description="Removes this exit and its door configuration from your draft."
+        action="Purge exit"
+        disabled={disabled}
+        onConfirm={() => { purgeConfirmed.current = true; setPurgeOpen(false); onOperation({ kind: 'purge_exit', direction }); }}
+        onCloseAutoFocus={(event) => {
+          // A confirmed purge unmounts the button that opened the dialog, so
+          // there is nothing to restore focus to; land on this exit's summary.
+          if (!purgeConfirmed.current) return;
+          const summary = document.getElementById(`exit-${direction}-summary`);
+          if (summary) { event.preventDefault(); summary.focus(); }
+        }}
+      />
     </div>
   );
 }

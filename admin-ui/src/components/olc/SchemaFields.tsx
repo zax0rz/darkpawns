@@ -1,3 +1,4 @@
+import { Checkbox } from '../ui/checkbox';
 import { NativeSelect } from '../ui/select';
 import type { OlcRoom, OlcSchema, OlcSchemaField, RoomPatchOperation } from '../../api/olc';
 import { ServerProposal } from './ServerProposal';
@@ -105,18 +106,16 @@ export function SchemaFields({ schema, room, dirty, disabled = false, onOperatio
                       key={option.value}
                       className="flex min-h-10 items-center gap-2 border border-rule bg-paper px-3 py-2 text-sm text-ink hover:bg-paper-deep"
                     >
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={isFlagSet(room.flags, option.value)}
                         disabled={disabled}
-                        onChange={(event) =>
+                        onCheckedChange={(checked) =>
                           onOperation({
                             kind: FIELD_OPERATIONS[field.key] || 'set_room_flag',
                             bit: option.value,
-                            enabled: event.currentTarget.checked,
+                            enabled: checked === true,
                           })
                         }
-                        className="h-4 w-4 accent-accent"
                       />
                       <span>{option.label}</span>
                     </label>
