@@ -234,9 +234,9 @@ export function SettingsPage() {
     validateRestore.mutate(parsed);
   };
 
-  if (!hasRole('admin')) return <p className="text-ink-muted">Configuration requires implementor authority.</p>;
-  if (isLoading) return <p className="text-ink-muted animate-pulse">Loading settings…</p>;
-  if (error || !view) return <p className="text-accent" role="alert">Settings unavailable: {(error as Error | null)?.message ?? 'unknown error'}</p>;
+  if (!hasRole('admin')) return <div className="mx-auto max-w-5xl space-y-6"><p className="text-ink-muted">Configuration requires implementor authority.</p></div>;
+  if (isLoading) return <div className="mx-auto max-w-5xl space-y-6"><p className="text-ink-muted animate-pulse">Loading settings…</p></div>;
+  if (error || !view) return <div className="mx-auto max-w-5xl space-y-6"><p className="text-accent" role="alert">Settings unavailable: {(error as Error | null)?.message ?? 'unknown error'}</p></div>;
 
   const sessions = { ...view.sessions, ...((drafts.sessions as object) ?? {}) };
   const access = { ...view.access, ...((drafts.access as object) ?? {}) };
@@ -257,7 +257,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <h1 className="text-2xl font-bold text-ink">Configuration</h1>
       <p className="text-sm text-ink-muted">Server settings. Secrets are stored encrypted and never shown again.</p>
 

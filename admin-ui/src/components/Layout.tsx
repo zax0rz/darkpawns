@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dial
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem } from './ui/dropdown-menu';
 import { Button } from './ui/button';
 import { useState, useEffect, useCallback } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { useCommandPalette } from '../hooks/useCommandPalette';
@@ -71,6 +71,7 @@ export function Layout() {
   const connectionStatus = useConnectionStatus();
   const { open, openPalette, closePalette } = useCommandPalette();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const breakpoint = useBreakpoint();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -92,6 +93,16 @@ export function Layout() {
 
   const isMobile = breakpoint === 'mobile';
   const isTablet = breakpoint === 'tablet';
+  const normalizedPathname = pathname.replace(/\/+$/, '') || '/';
+  const mainContainerClass =
+    normalizedPathname === '/admin/webclient'
+      ? 'h-full w-full'
+      : normalizedPathname === '/admin/operations/logs' ||
+          normalizedPathname === '/admin/staff/motd' ||
+          normalizedPathname === '/admin/workshop/scripts' ||
+          normalizedPathname === '/admin/workshop/text'
+        ? 'mx-auto w-full max-w-7xl'
+        : 'mx-auto w-full max-w-6xl';
 
   return (
     <div className="flex h-screen bg-paper text-ink font-serif transition-colors duration-200">
@@ -142,7 +153,9 @@ export function Layout() {
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-paper">
-          <Outlet />
+          <div className={mainContainerClass}>
+            <Outlet />
+          </div>
         </main>
 
         {/* Mobile bottom tab bar */}

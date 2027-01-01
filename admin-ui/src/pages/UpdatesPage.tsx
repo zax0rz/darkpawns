@@ -121,7 +121,7 @@ export function UpdatesPage() {
     onError: (err: Error) => showToast(`Update failed to start: ${err.message}`, 'error'),
   });
 
-  if (!hasRole('admin')) return <p className="text-ink-muted">Updates require implementor authority.</p>;
+  if (!hasRole('admin')) return <div className="mx-auto max-w-5xl space-y-6"><p className="text-ink-muted">Updates require implementor authority.</p></div>;
 
   const body = status as StatusBody | undefined;
   const waiting = requested !== null && statusError !== null;
@@ -133,7 +133,7 @@ export function UpdatesPage() {
   const retryOnly = failedVersion !== undefined && (!check || check.latest_version === failedVersion);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <h1 className="text-2xl font-bold text-ink">Updates</h1>
 
       <section className="border border-rule bg-paper-deep p-4">
